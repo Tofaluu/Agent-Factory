@@ -1,0 +1,86 @@
+-- What the agents' records say. The importer owns every table here except cause_labels, which belongs to the reader.
+-- Foreign keys are checked at commit, so an import can write the tables in any order.
+
+CREATE TABLE IF NOT EXISTS tickets (
+  id           text PRIMARY KEY CHECK (id ~ '^[A-Z]+-[0-9]+$'),
+  title        text NOT NULL,
+  status       text NOT NULL,
+  main_status  text,                       -- what the main branch says, when a worktree has a newer copy
+  assigned     text,
+  reviewer     text,
+  file_changed timestamptz,
+  source       text NOT NULL);
+
+-- One turn of one agent: a build, an automatic check or a review.
+CREATE TABLE IF NOT EXISTS attempts (
+  id         text PRIMARY KEY,
+  ticket_id  text NOT NULL REFERENCES tickets DEFERRABLE INITIALLY DEFERRED,
+  role       text NOT NULL CHECK (role IN ('build', 'check', 'review')),
+  actor      text,
+  round      integer,
+  started_at timestamptz,
+  ended_at   timestamptz,
+  day_only   boolean NOT NULL DEFAULT false,  -- only the date was written down
+  outcome    text CHECK (outcome IN ('approved', 'changes needed', 'no clear verdict', 'skipped', 'passed', 'failed', 'handed over', 'blocked')),
+  source     text NOT NULL);
+CREATE INDEX IF NOT EXISTS attempts_by_ticket ON attempts (ticket_id, ended_at);
+
+CREATE TABLE IF NOT EXISTS findings (
+  id         text PRIMARY KEY,
+  attempt_id text NOT NULL REFERENCES attempts DEFERRABLE INITIALLY DEFERRED,
+  position   integer NOT NULL,
+  name       text,
+  summary    text NOT NULL,
+  suggested_cause text,
+  suggested_topic text);
+CREATE INDEX IF NOT EXISTS findings_by_attempt ON findings (attempt_id);
+
+CREATE TABLE IF NOT EXISTS check_results (
+  attempt_id text NOT NULL REFERENCES attempts DEFERRABLE INITIALLY DEFERRED,
+  suite      text NOT NULL,
+  passed     boolean NOT NULL,
+  seconds    real,
+  reason     text,
+  PRIMARY KEY (attempt_id, suite));
+
+CREATE TABLE IF NOT EXISTS commits (
+  sha       text NOT NULL,
+  ticket_id text NOT NULL REFERENCES tickets DEFERRABLE INITIALLY DEFERRED,
+  at        timestamptz NOT NULL,
+  subject   text NOT NULL,
+  is_merge  boolean NOT NULL,
+  PRIMARY KEY (ticket_id, sha));
+
+-- One agent's conversation. ticket_id is empty when the work was shared or could not be matched; matched_by says why.
+CREATE TABLE IF NOT EXISTS sessions (
+  id         text PRIMARY KEY,
+  tool       text NOT NULL CHECK (tool IN ('codex', 'claude')),
+  ticket_id  text REFERENCES tickets DEFERRABLE INITIALLY DEFERRED,
+  attempt_id text REFERENCES attempts DEFERRABLE INITIALLY DEFERRED,
+  agent      text NOT NULL,
+  work       text NOT NULL CHECK (work IN ('build', 'review', 'coordinate', 'unknown')),
+  model      text,
+  started_at timestamptz NOT NULL,
+  matched_by text NOT NULL);
+CREATE INDEX IF NOT EXISTS sessions_by_ticket ON sessions (ticket_id);
+
+CREATE TABLE IF NOT EXISTS session_days (
+  session_id text NOT NULL REFERENCES sessions DEFERRABLE INITIALLY DEFERRED,
+  day        date NOT NULL,
+  new_input  bigint NOT NULL CHECK (new_input >= 0),
+  reused_input bigint NOT NULL CHECK (reused_input >= 0),
+  output     bigint NOT NULL CHECK (output >= 0),
+  PRIMARY KEY (session_id, day));
+
+CREATE TABLE IF NOT EXISTS notes (name text PRIMARY KEY, text text NOT NULL, at timestamptz);
+
+-- How far each session log has been read, so a refresh reads only what is new.
+CREATE TABLE IF NOT EXISTS log_positions (path text PRIMARY KEY, position bigint NOT NULL, state jsonb NOT NULL);
+
+CREATE TABLE IF NOT EXISTS imports (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, started_at timestamptz NOT NULL, seconds real NOT NULL, changed integer NOT NULL);
+
+-- The reader's own judgement of why a review sent work back. Never touched by an import, and stronger than a suggestion.
+CREATE TABLE IF NOT EXISTS cause_labels (
+  finding_id text PRIMARY KEY,
+  cause      text NOT NULL CHECK (cause IN ('unclear_ticket', 'bug', 'missing_test', 'regression', 'environment', 'scope', 'paperwork')),
+  set_at     timestamptz NOT NULL DEFAULT now());
