@@ -1,0 +1,38 @@
+// The shapes the server answers with. Times are ISO strings.
+export type State = 'needs you' | 'running' | 'sent back' | 'approved' | 'waiting for review' | 'in progress' | 'blocked' | 'quiet' | 'not started' | 'done'
+export type Cause = 'unclear_ticket' | 'bug' | 'missing_test' | 'regression' | 'environment' | 'scope' | 'paperwork' | 'missing_proof'
+
+export interface Ticket {
+  id: string; title: string; status: string; main_status: string | null; assigned: string | null; reviewer: string | null; state: State; disagrees: boolean
+  last_seen: string | null; first_commit: string | null; merged_at: string | null; reviews: number; sent_back: number
+  running_id: string | null; running_role: string | null; running_actor: string | null; running_since: string | null
+}
+export interface Agent { tool: Tool; agent: string; work: string; model: string | null; ticket_id: string | null; started_at: string; last_active: string }
+export interface Now { tickets: Ticket[]; agents: Agent[]; note: Partial<Record<'Wave' | 'Status' | 'Remaining' | 'Blockers', string>>; note_at: string | null; imported_at: string | null; problem: string }
+
+export interface Finding { id: string; name: string | null; summary: string; topic: string | null; cause: Cause | null; yours: boolean }
+export interface Attempt {
+  id: string; role: 'build' | 'check' | 'review'; actor: string | null; round: number | null; started_at: string | null; ended_at: string | null; day_only: boolean
+  outcome: 'approved' | 'changes needed' | 'no clear verdict' | 'skipped' | 'passed' | 'failed' | 'handed over' | 'blocked' | null
+  findings: Finding[]; failed: { suite: string; reason: string | null }[]
+}
+export interface Tokens { new_input: number; reused_input: number; output: number }
+export type Tool = 'codex' | 'claude'
+export interface Story {
+  ticket: Ticket; attempts: Attempt[]; commits: { sha: string; at: string; subject: string; is_merge: boolean }[]
+  repeats: { topic: string; reviews: number }[]; tokens: (Tokens & { tool: Tool; work: string; sessions: number })[]
+}
+export interface Patterns {
+  weeks: { week: string; tickets: number; at_once: number }[]
+  rounds: { reviews: number; tickets: number; ids: string[] }[]
+  causes: { cause: Cause | 'none'; findings: number; tickets: number; yours: number }[]
+  repeats: { id: string; title: string; topic: string; reviews: number; of_reviews: number }[]
+  builders: { builder: string; tickets: number; at_once: number }[]
+  checks: { suite: string; failures: number; runs: number; timeouts: number; usual_seconds: number | null }[]
+}
+export interface Costs {
+  days: (Tokens & { day: string; tool: Tool })[]
+  work: (Tokens & { tool: Tool; work: string; sessions: number })[]
+  tickets: (Tokens & { id: string; title: string; review_input: number; reviews: number })[]
+  sessions: (Tokens & { id: string; tool: Tool; agent: string; work: string; model: string | null; ticket_id: string | null; started_at: string; last_day: string })[]
+}

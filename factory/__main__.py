@@ -1,0 +1,64 @@
+"""python -m factory           starts the dashboard if it is not running, then opens it
+python -m factory stop      stops it, database included
+python -m factory serve     what the first one starts in the background"""
+import ctypes, json, logging, socket, subprocess, sys, time, urllib.error, urllib.request, webbrowser
+from . import config, postgres
+
+HOME = "http://127.0.0.1:%d" % config.WEB_PORT
+
+
+def answers():
+    try:
+        with urllib.request.urlopen(HOME + "/api/health", timeout=3) as r: return json.load(r).get("app") == "agent-factory"
+    except (OSError, ValueError): return False
+
+
+def serve():
+    config.DATA.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(filename=config.DATA / "dashboard.log", filemode="w", level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
+    door = socket.socket()
+    try: door.bind(("127.0.0.1", config.WEB_PORT))                         # first, so a second copy ends here and never touches the database
+    except OSError: logging.error("port %d is already in use", config.WEB_PORT); return 1
+    try:
+        import uvicorn
+        postgres.start()
+        from . import server
+        web = uvicorn.Server(uvicorn.Config(server.app, log_config=None, timeout_graceful_shutdown=5)); server.server.quit = lambda: setattr(web, "should_exit", True)
+        web.run(sockets=[door])
+    except Exception: logging.exception("the dashboard stopped"); return 1
+    finally: postgres.stop()
+    return 0
+
+
+def tell(text):
+    if sys.stdout is None and sys.platform == "win32": ctypes.windll.user32.MessageBoxW(0, text, "Agent factory", 0x10)
+    else: print(text)
+
+
+def start():
+    if not answers():
+        background = subprocess.Popen([sys.executable, "-m", "factory", "serve"], cwd=config.HERE, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        until = time.time() + 90
+        while not answers():
+            if background.poll() is not None or time.time() > until:
+                tell("The dashboard could not start. The reason is at the end of\n%s" % (config.DATA / "dashboard.log")); return 1
+            time.sleep(0.3)
+    if "--quiet" not in sys.argv: webbrowser.open(HOME)
+    return 0
+
+
+def stop():
+    if not answers(): print("It was not running."); return 0
+    urllib.request.urlopen(urllib.request.Request(HOME + "/api/stop", method="POST", headers={"x-dashboard": "1"}), timeout=5).close()
+    until = time.time() + 60
+    while (config.DATA / "pg/postmaster.pid").exists() or answers():
+        if time.time() > until: print("It is taking long to stop. See %s" % (config.DATA / "dashboard.log")); return 1
+        time.sleep(0.3)
+    print("Stopped."); return 0
+
+
+if __name__ == "__main__":
+    what = next((a for a in sys.argv[1:] if not a.startswith("-")), "start")
+    sys.exit({"start": start, "stop": stop, "serve": serve}.get(what, lambda: print(__doc__) or 2)())

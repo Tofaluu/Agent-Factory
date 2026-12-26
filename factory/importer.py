@@ -3,7 +3,7 @@
     python -m factory.importer"""
 import datetime as dt, json, re, subprocess, time
 import psycopg
-from . import config, sessions, words
+from . import config, schema, sessions, words
 from .rows import Rows
 
 UTC = dt.timezone.utc
@@ -12,6 +12,7 @@ JOB = re.compile(r"([A-Z]+-\d+)-(.+?)(?:-\d{8}\w*)?$")                      # C-
 
 
 def changed(p): return dt.datetime.fromtimestamp(p.stat().st_mtime, UTC).replace(microsecond=0) if p.exists() else None
+def said_in(p): return words.answer(read(p))
 def read(p): return p.read_text(encoding="utf-8", errors="replace") if p.exists() else ""
 
 
@@ -44,7 +45,7 @@ def jobs(rows, tid, folders):
     for job in folders:
         actor = JOB.match(job.name)[2]
         if (job / "prompt.txt").exists() or (job / "result.txt").exists():                 # started by hand; no result yet: still running, or stopped
-            text = read(job / "result.txt"); said = words.verdict(text)
+            text = said_in(job / "result.txt"); said = words.verdict(text)
             if words.same_review(text) and words.same_review(text) in in_loops: continue   # the same review, also filed under its loop
             role = "review" if words.work_of(actor) == "review" or said in ("approved", "changes needed") else "build"
             attempt(rows, job.name, tid, role, text, "handed over" if text and role == "build" else said, changed(job / "prompt.txt"), changed(job / "result.txt"), actor,
@@ -64,7 +65,7 @@ def jobs(rows, tid, folders):
                 for suite, passed, seconds, reason in words.suites(text):
                     rows.put("check_results", (key, suite), attempt_id=key + "/check", suite=suite, passed=passed, seconds=seconds, reason=reason)
             if f("reviewer-result").exists() or f("reviewer-prompt").exists():
-                text = read(f("reviewer-result"))
+                text = said_in(f("reviewer-result"))
                 attempt(rows, key + "/review", tid, "review", text, words.verdict(text), changed(f("reviewer-prompt")), changed(f("reviewer-result")), loop.get("reviewer"), n,
                         f("reviewer-result") if text else f("reviewer-prompt"))
 
@@ -97,8 +98,10 @@ def orchestrator_note(rows):
 
 
 def suggestions(rows):
-    data = json.loads(read(config.HERE / "factory/suggested_causes.json") or "{}").get("findings", {})
-    for f in rows.get("findings").values():
+    """Reasons that Claude read out of the findings once, and the bullets that turned out to be notes on what was fine."""
+    file = json.loads(read(config.HERE / "factory/suggested_causes.json") or "{}"); data, notes = file.get("findings", {}), set(file.get("not_findings", []))
+    for key, f in list(rows.get("findings").items()):
+        if f["id"] in notes: del rows.get("findings")[key]; continue
         if f["id"] in data: f["suggested_cause"], f["suggested_topic"] = data[f["id"]]
 
 
@@ -119,7 +122,7 @@ def run(url=None):
     began = time.time(); started = dt.datetime.now(UTC)
     with psycopg.connect(url or config.database()) as db:
         db.execute("SELECT pg_advisory_xact_lock(8321)")                                    # one import at a time
-        db.execute(read(config.HERE / "sql/schema.sql"))
+        schema.apply(db)
         rows, moved = collect({p: (n, s) for p, n, s in db.execute("SELECT path, position, state FROM log_positions")})
         count = rows.write(db, TABLES)
         with db.cursor() as c:

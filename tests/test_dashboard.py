@@ -1,0 +1,138 @@
+"""Runs the whole path on a small made-up project: files -> importer -> PostgreSQL -> API. python -m unittest discover tests
+Needs the dashboard's PostgreSQL to be running. Uses its own database, factory_test, never the real one."""
+import datetime as dt, json, os, subprocess, tempfile, unittest
+from pathlib import Path
+
+HOME = Path(__file__).resolve().parent.parent
+TMP = tempfile.TemporaryDirectory(ignore_cleanup_errors=True); ROOT = Path(TMP.name); REPO = ROOT / "Game"
+password = (HOME / ".data/password").read_text().strip()
+os.environ.update(FACTORY_REPO=str(REPO), FACTORY_DATA=str(ROOT / "data"), FACTORY_CODEX_LOGS=str(ROOT / "codex"), FACTORY_CLAUDE_LOGS=str(ROOT / "claude"),
+                  FACTORY_DATABASE_URL="postgresql://factory:%s@127.0.0.1:8322/factory_test" % password)
+import psycopg
+from fastapi.testclient import TestClient
+from factory import config, importer, server, words
+
+NOW = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+stamp = lambda minutes: (NOW - dt.timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z")
+
+
+def write(path, text, minutes=60):
+    path.parent.mkdir(parents=True, exist_ok=True); path.write_text(text, encoding="utf-8"); at = (NOW - dt.timedelta(minutes=minutes)).timestamp(); os.utime(path, (at, at)); return path
+
+
+def git(*args): subprocess.run(["git", "-C", str(REPO), "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True, capture_output=True)
+def lines(*rows): return "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in rows)
+def ticket(tid, title, status): write(REPO / ("docs/tickets/%s-x.md" % tid), "# %s %s\n\n- **Status:** %s\n- **Assigned:** codex  **Reviewer:** claude\n" % (tid, title, status))
+def total(at, new, reused, out): return {"timestamp": at, "type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {
+    "input_tokens": new + reused, "cached_input_tokens": reused, "output_tokens": out, "total_tokens": new + reused + out}}}}
+def meta(sid, at, cwd, agent): return {"timestamp": at, "type": "session_meta", "payload": {"id": sid, "timestamp": at, "cwd": str(cwd), "source": {"subagent": {"thread_spawn": {"agent_path": "/root/" + agent}}}}}
+def said(at, mid, new, out, cwd): return {"type": "assistant", "timestamp": at, "cwd": str(cwd), "message": {"id": mid, "model": "claude-x", "usage": {"input_tokens": new, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 5, "output_tokens": out}}}
+
+
+def build():
+    JOBS = REPO / "Saved/agent_jobs"
+    ticket("C-001", "Sent back", "review"); ticket("C-002", "Finished", "done (merged)"); ticket("C-003", "Nobody began", "open"); ticket("K-004", "Twin of C-004", "open"); ticket("C-004", "Running", "in progress")
+    write(REPO / "STATE.md", "# State\nWave: One\n\n**Status** Fine\n**Blockers** Await owner.\n\n### Older\n**Blockers** Old text\n")
+    git("init", "-q"); git("add", "."); git("commit", "-qm", "[C-002] Merge"); git("commit", "-qm", "[C-004] Start", "--allow-empty")
+    first = "changes needed\n\n- [finding:late-reply] Fix the [reply](<C:/x y/a.py:3>). It is **late**.\n- [finding:no-test] Add a test.\n- Checks passed.\n"
+    for n, text in ((1, first), (2, "changes needed\n- [finding:late-reply] Still late.\n")):
+        job = JOBS / ("C-001-codex-2026010%dT000000Z" % n)
+        write(job / "prompt.txt", "go", 90 - n * 10); write(job / "result.txt", text, 85 - n * 10)
+    loop = JOBS / "C-002-codex-20260101T000000Z"; write(loop / "loop.json", '{"worker":"codex","reviewer":"claude"}')
+    write(loop / "round-1-worker-prompt.txt", "go", 50); write(loop / "round-1-worker-result.txt", "Done.", 48); write(loop / "round-1-worker-output.txt", "", 48)
+    write(loop / "round-1-check.txt", "PASS tools/a.py (ok, 1.5 s)\nFAIL tools/b.py (timed out after 60 s, 60.0 s)\ncheck: red\n", 46)
+    write(loop / "round-1-reviewer-prompt.txt", "go", 45); write(loop / "round-1-reviewer-result.txt", "red\nOpenAI Codex v1\n- quoted rule\n- another\ncodex\nchanges needed\n- Only this.\ntokens used\n9", 44)
+    write(loop / "round-2-reviewer-prompt.txt", "go", 43); write(loop / "round-2-reviewer-result.txt", "approved\n\n- All good.", 40)
+    write(JOBS / "C-004-codex-20260101T000000Z/prompt.txt", "go", 5); write(JOBS / "C-004-codex-20260101T000000Z/notes.txt", "")
+    codex = ROOT / "codex/2026"
+    write(codex / "a.jsonl", lines(meta("s-a", stamp(4), REPO, "worker004"), total(stamp(3), 100, 50, 10), total(stamp(2), 150, 90, 15)))
+    write(codex / "b.jsonl", lines(meta("s-b", stamp(300), REPO, "audit"), total(stamp(299), 7, 0, 1)))
+    write(codex / "c.jsonl", lines(meta("s-c", stamp(300), ROOT / "Other", "worker004"), total(stamp(299), 9999, 0, 1)))
+    write(ROOT / "claude/x-Game-wt-C-001/s1.jsonl", lines({"type": "user", "timestamp": stamp(200), "cwd": str(REPO.parent / "Game-wt/C-001"), "message": {"content": "SECRET WORDS"}},
+          said(stamp(199), "m1", 20, 3, REPO.parent / "Game-wt/C-001"), said(stamp(199), "m1", 20, 8, REPO.parent / "Game-wt/C-001"), said(stamp(198), "m2", 30, 1, REPO.parent / "Game-wt/C-001")))
+
+
+def picture(): return {str(p): (p.stat().st_size, p.stat().st_mtime_ns) for p in REPO.rglob("*") if p.is_file()}
+
+
+class Dashboard(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with psycopg.connect(config.database()) as db: db.execute("DROP SCHEMA public CASCADE"); db.execute("CREATE SCHEMA public")
+        build(); cls.before = picture(); server.EVERY = 3600; importer.run(); cls.app = TestClient(server.app, base_url="http://127.0.0.1"); cls.app.__enter__()
+        cls.now = cls.app.get("/api/now").json(); cls.tickets = {t["id"]: t for t in cls.now["tickets"]}
+
+    @classmethod
+    def tearDownClass(cls): cls.app.__exit__(None, None, None); TMP.cleanup()
+
+    def rows(self, query, *values):
+        with psycopg.connect(config.database()) as db: return db.execute(query, values).fetchall()
+
+    def story(self, tid): return self.app.get("/api/tickets/" + tid).json()
+
+    def test_states(self):
+        self.assertEqual({k: v["state"] for k, v in self.tickets.items()}, {"C-001": "sent back", "C-002": "done", "C-003": "not started", "K-004": "not started", "C-004": "running"})
+        self.assertEqual((self.tickets["C-001"]["reviews"], self.tickets["C-001"]["sent_back"]), (2, 2))
+
+    def test_findings_are_only_what_was_asked(self):
+        first, second = [a for a in self.story("C-001")["attempts"]]
+        self.assertEqual([f["summary"] for f in first["findings"]], ["Fix the reply. It is late.", "Add a test."])
+        self.assertEqual(self.story("C-001")["repeats"], [{"topic": "late reply", "reviews": 2}])
+        transcript = next(a for a in self.story("C-002")["attempts"] if a["findings"])
+        self.assertEqual([f["summary"] for f in transcript["findings"]], ["Only this."])
+
+    def test_checks(self):
+        failed = [a["failed"] for a in self.story("C-002")["attempts"] if a["failed"]]
+        self.assertEqual(failed, [[{"suite": "tools/b.py", "reason": "timed out after 60 s"}]])
+
+    def test_tokens(self):
+        self.assertEqual(self.rows("SELECT sum(new_input), sum(reused_input), sum(output) FROM session_days WHERE session_id = 's-a'"), [(150, 90, 15)])
+        self.assertEqual(self.rows("SELECT sum(new_input), sum(reused_input), sum(output) FROM session_days WHERE session_id = 'claude:s1'"), [(50, 10, 9)])     # m1 is logged twice, counted once
+
+    def test_sessions_are_matched_or_left_open(self):
+        self.assertEqual(dict(self.rows("SELECT id, ticket_id FROM sessions")), {"s-a": "C-004", "s-b": None, "claude:s1": "C-001"})      # K-004 has the same number but no work; another project is left out
+        self.assertEqual([(a["agent"], a["ticket_id"]) for a in self.now["agents"]], [("worker004", "C-004")])
+
+    def test_what_was_said_is_never_stored(self):
+        for table, in self.rows("SELECT tablename FROM pg_tables WHERE schemaname = 'public'"):
+            self.assertNotIn("SECRET", str(self.rows('SELECT * FROM "%s"' % table)))
+
+    def test_note(self): self.assertEqual((self.now["note"]["Blockers"], self.now["note"]["Wave"]), ("Await owner.", "One"))
+
+    def test_import_again_changes_nothing_here_or_there(self):
+        self.assertEqual(importer.run()[0], 0); self.assertEqual(picture(), self.before)
+
+    def test_growing_log_is_read_on(self):
+        log = ROOT / "codex/2026/b.jsonl"; old = log.read_bytes(); more = lines(total(stamp(1), 10, 2, 3)).encode()
+        with open(log, "ab") as f: f.write(more[:40])
+        importer.run(); self.assertEqual(self.rows("SELECT sum(new_input) FROM session_days WHERE session_id = 's-b'"), [(7,)])          # half a line waits
+        with open(log, "ab") as f: f.write(more[40:])
+        importer.run(); self.assertEqual(self.rows("SELECT sum(new_input), sum(output) FROM session_days WHERE session_id = 's-b'"), [(10, 3)])
+        log.write_bytes(old); importer.run(); self.assertEqual(self.rows("SELECT sum(new_input) FROM session_days WHERE session_id = 's-b'"), [(7,)])
+
+    def test_labels(self):
+        finding = self.story("C-001")["attempts"][0]["findings"][0]["id"]; put = lambda **a: self.app.put("/api/labels", json={"finding_id": finding, "cause": "scope"} | a, headers={"x-dashboard": "1"})
+        self.assertEqual(self.app.put("/api/labels", json={"finding_id": finding, "cause": "scope"}).status_code, 403)
+        self.assertEqual((put(cause="nonsense").status_code, put(finding_id="none").status_code, put().status_code), (422, 404, 200)); importer.run()
+        got = self.story("C-001")["attempts"][0]["findings"][0]; self.assertEqual((got["cause"], got["yours"]), ("scope", True))
+        self.assertEqual(json.loads((config.DATA / "your-labels.json").read_text()), {finding: "scope"})
+        put(cause=None); self.assertFalse(self.story("C-001")["attempts"][0]["findings"][0]["yours"])
+
+    def test_failed_import_keeps_the_last_good_one(self):
+        tickets = REPO / "docs/tickets"; tickets.rename(REPO / "docs/away")
+        try:
+            with self.assertRaises(RuntimeError): importer.run()
+        finally: (REPO / "docs/away").rename(tickets)
+        self.assertEqual(len(self.app.get("/api/now").json()["tickets"]), 5)
+
+    def test_pages_and_limits(self):
+        for path in ("/api/patterns", "/api/costs?days=30", "/api/health"): self.assertEqual(self.app.get(path).status_code, 200, path)
+        self.assertEqual((self.app.get("/api/tickets/X-9").status_code, self.app.get("/api/costs?days=0").status_code), (404, 422))
+        self.assertEqual(self.app.get("/api/now", headers={"host": "evil.example"}).status_code, 400)
+        self.assertEqual(self.app.post("/api/stop").status_code, 403)
+
+    def test_verdicts(self):
+        for text, want in (("approved\n", "approved"), ("**Changes needed**\n- x", "changes needed"), ("green\napprove", "approved"), ("I could not decide.", "no clear verdict"), ("", None)): self.assertEqual(words.verdict(text), want, text)
+
+
+if __name__ == "__main__": unittest.main()

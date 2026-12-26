@@ -10,4 +10,8 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["httpx"]
+dev = [
+    "httpx",
+    "ruff>=0.17.8",
+    "websockets>=17.4",
+]

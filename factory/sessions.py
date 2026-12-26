@@ -38,7 +38,7 @@ def codex_line(line, state):
         if not t: return
         total = [t["input_tokens"] - t["cached_input_tokens"], t["cached_input_tokens"], t["output_tokens"]]; old = state["total"]
         if sum(total) < sum(old): old = [0, 0, 0]
-        add(state, local_day(r["timestamp"]), *[max(0, a - b) for a, b in zip(total, old)]); state["total"] = total
+        state["last"] = r["timestamp"]; add(state, local_day(r["timestamp"]), *[max(0, a - b) for a, b in zip(total, old)]); state["total"] = total
     elif not state.get("model") and b'"turn_context"' in line[:200]: state["model"] = json.loads(line)["payload"].get("model")
 
 
@@ -51,7 +51,7 @@ def claude_line(line, state):
     if r.get("type") != "assistant" or not m.get("usage"): return
     u = m["usage"]; now = [u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0), u.get("cache_read_input_tokens", 0), u.get("output_tokens", 0)]
     if m.get("model") and not m["model"].startswith("<"): state["model"] = m["model"]
-    day = local_day(r["timestamp"])
+    day = local_day(r["timestamp"]); state["last"] = r["timestamp"]
     if state.get("message") == m.get("id"):                                      # one answer is logged in several pieces, each with the total so far
         add(state, state["message_day"], *[a - b for a, b in zip(now, state["message_use"])])
     else: state["message_day"] = day; add(state, day, *now)
@@ -83,15 +83,15 @@ def collect(rows, positions, tickets, worked):
             tid, how = inside[1], "ran in the ticket's folder"; work = work_from(agent)
             near = min(((abs((begin - at).total_seconds()), key, role) for begin, key, role in starts.get(tid, [])), default=(999,))
             if near[0] < 120: attempt = near[1]; work = "review" if near[2] == "review" else "build"
-        elif m := re.search(r"[a-z]0*(\d{2,3})(?:final)?$", agent):
-            same = numbers.get(m[1], set()); close = [t for t in same if any(abs(c - at.timestamp()) < 6 * 3600 for c in worked.get(t, []))]
+        elif m := re.search(r"[a-z](\d{2,3})(?:final)?$", agent):
+            same = numbers.get(m[1].lstrip("0"), set()); close = [t for t in same if any(abs(c - at.timestamp()) < 6 * 3600 for c in worked.get(t, []))]
             if len(close) == 1: tid, how = close[0], "agent's name and time"; work = work_from(agent)
             elif same: how = "could be " + ", ".join(sorted(close or same))
         elif tool == "codex" and not s.get("child") and not s.get("by_hand"): work, how = "coordinate", "runs the other agents, many tickets"
         elif tool == "claude" and "subagents" not in path.parts and cwd.endswith("/" + config.REPO.name): work, how = "coordinate", "ran in the main folder, many tickets"
         key = s.get("id") or "claude:" + path.stem
         rows.put("sessions", key, id=key, tool=tool, ticket_id=tid, attempt_id=attempt, agent=agent or ("codex" if tool == "codex" else "claude"), work=work,
-                 model=s.get("model"), started_at=at, matched_by=how)
+                 model=s.get("model"), started_at=at, last_active=max(at, dt.datetime.fromisoformat(s.get("last", s["at"]).replace("Z", "+00:00"))), matched_by=how)
         for day, (new_input, reused, output) in s["days"].items():
             if new_input or reused or output: rows.put("session_days", (key, day), session_id=key, day=day, new_input=max(0, new_input), reused_input=max(0, reused), output=max(0, output))
     return moved

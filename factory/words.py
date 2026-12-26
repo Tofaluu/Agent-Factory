@@ -7,6 +7,12 @@ def plain(text):
     return re.sub(r"\s+", " ", text).replace("**", "").strip()
 
 
+def answer(text):
+    """The reviewer's answer. Some early jobs saved Codex's whole transcript, which quotes entire files; only its last message counts."""
+    if "OpenAI Codex v" in text[:200]: text = re.split(r"(?m)^codex$", text)[-1].split("\nERROR:")[0].split("\ntokens used")[0]
+    return text
+
+
 def verdict(text):
     for line in text.splitlines():
         line = line.strip().lower().strip("*`#- ")

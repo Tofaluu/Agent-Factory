@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   work       text NOT NULL CHECK (work IN ('build', 'review', 'coordinate', 'unknown')),
   model      text,
   started_at timestamptz NOT NULL,
+  last_active timestamptz NOT NULL,        -- the last time it used tokens
   matched_by text NOT NULL);
 CREATE INDEX IF NOT EXISTS sessions_by_ticket ON sessions (ticket_id);
 
@@ -82,5 +83,5 @@ CREATE TABLE IF NOT EXISTS imports (id integer GENERATED ALWAYS AS IDENTITY PRIM
 -- The reader's own judgement of why a review sent work back. Never touched by an import, and stronger than a suggestion.
 CREATE TABLE IF NOT EXISTS cause_labels (
   finding_id text PRIMARY KEY,
-  cause      text NOT NULL CHECK (cause IN ('unclear_ticket', 'bug', 'missing_test', 'regression', 'environment', 'scope', 'paperwork')),
+  cause      text NOT NULL,             -- the server allows only the known reasons
   set_at     timestamptz NOT NULL DEFAULT now());
