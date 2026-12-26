@@ -6,7 +6,7 @@ export const stateWords: Record<State, string> = {
 }
 export const stateTone: Partial<Record<State, string>> = { 'needs you': 'you', 'sent back': 'bad', blocked: 'bad', approved: 'good', done: 'good' }
 export const causeWords: Record<Cause, string> = {
-  missing_proof: 'Proof from the game missing', bug: 'Bug in the work', unclear_ticket: 'Unclear or impossible ticket', missing_test: 'Missing or weak test', regression: 'A fix broke something else',
+  missing_proof: 'Proof that it works missing', bug: 'Bug in the work', unclear_ticket: 'Unclear or impossible ticket', missing_test: 'Missing or weak test', regression: 'A fix broke something else',
   environment: 'Tools or test setup', scope: 'Outside the ticket', paperwork: 'Notes or records wrong',
 }
 export const toolWords = { codex: 'Codex', claude: 'Claude' }
@@ -17,7 +17,8 @@ export const jobOf = (work: string, ticket: string | null) => doing[work] ?? (ti
 export const plural = (n: number, one: string, many = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : many}`
 export const compact = (n: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
 export const percent = (part: number, whole: number) => (whole ? Math.round((100 * part) / whole) : 0) + '%'
-export const shortDay = (iso: string) => new Date(iso.slice(0, 10) + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+/** A bare day stays that day; a moment is shown on this PC's calendar, not on the UTC one. */
+export const shortDay = (iso: string) => new Date(iso.length > 10 ? iso : iso + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 
 export function when(iso: string | null, dayOnly = false) {
   if (!iso) return 'time not recorded'

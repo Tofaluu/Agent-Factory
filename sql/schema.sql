@@ -1,4 +1,4 @@
--- What the agents' records say. The importer owns every table here except cause_labels, which belongs to the reader.
+-- What the agents' records say. The importer owns every table here except the last three, which belong to the reader.
 -- Foreign keys are checked at commit, so an import can write the tables in any order.
 
 CREATE TABLE IF NOT EXISTS tickets (
@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS findings (
   name       text,
   summary    text NOT NULL,
   suggested_cause text,
-  suggested_topic text);
+  suggested_topic text,
+  suggested_from text);                  -- 'claude', or 'same name': another finding of that name has this reason
 CREATE INDEX IF NOT EXISTS findings_by_attempt ON findings (attempt_id);
 
 CREATE TABLE IF NOT EXISTS check_results (
@@ -87,3 +88,9 @@ CREATE TABLE IF NOT EXISTS cause_labels (
   finding_id text PRIMARY KEY,
   cause      text NOT NULL,             -- the server allows only the known reasons
   set_at     timestamptz NOT NULL DEFAULT now());
+
+-- What the reader changed in the way of working, to compare the time before and after it.
+CREATE TABLE IF NOT EXISTS changes (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, day date NOT NULL, text text NOT NULL);
+
+-- Alerts the reader hid. One comes back when it gets worse than it was then.
+CREATE TABLE IF NOT EXISTS hidden_alerts (key text PRIMARY KEY, level bigint NOT NULL);

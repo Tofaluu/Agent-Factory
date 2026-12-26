@@ -14,7 +14,7 @@ header p { margin: 0 0 0 auto; font-size: 14px }
 nav { display: flex; flex-wrap: wrap; gap: 0 20px }
 nav [aria-current] { box-shadow: inset 0 -3px #fff }
 main { max-width: 1240px; margin: auto; padding: 28px max(4vw, 16px) 72px; outline: 0 }
-h1 { font-size: clamp(26px, 3.4vw, 38px); line-height: 1.12; margin: 0 0 14px; font-weight: 650; text-wrap: balance }
+h1 { font-size: 32px; line-height: 1.15; margin: 0 0 14px; font-weight: 650; text-wrap: balance }
 h2 { font-size: 20px; margin: 40px 0 8px; font-weight: 650 }
 h2 small { color: var(--soft); font-weight: 400; font-size: 15px }
 p { max-width: 75ch; margin: 8px 0 }
@@ -23,8 +23,10 @@ a { color: var(--link) }
 .big { font-size: 18px }
 :focus-visible { outline: 3px solid var(--link); outline-offset: 2px }
 header :focus-visible { outline-color: #fff }
-.note { background: var(--youbg); padding: 14px 18px; margin: 20px 0 }
-.note h2 { margin: 0 0 4px; color: var(--you) }
+.note { background: var(--zone); padding: 14px 18px; margin: 20px 0; border-radius: 4px }
+.note h2 { margin: 0 0 4px }
+.note.you { background: var(--youbg) }
+.note.you h2 { color: var(--you) }
 .note .quiet { color: inherit }
 .warn { background: var(--badbg); color: var(--bad); padding: 12px 18px; max-width: none }
 
@@ -40,11 +42,11 @@ header :focus-visible { outline-color: #fff }
 .tag.good, .strip .good { background: var(--goodbg); color: var(--good) }
 .tag.you { background: var(--youbg); color: var(--you) }
 footer { max-width: 1240px; margin: auto; padding: 0 max(4vw, 16px) 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 14px }
-footer button { font: inherit; min-height: 44px; padding: 8px 16px; border: 1px solid var(--soft); border-radius: 4px; background: var(--bg); color: inherit; cursor: pointer }
-footer button:hover { background: var(--zone) }
-.agents { list-style: none; margin: 14px 0; padding: 0; display: grid; gap: 6px }
+.agents { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px }
+.agents .quiet { display: block; font-size: 14px }
 code { font: 0.92em/1.4 Consolas, monospace; overflow-wrap: anywhere }
 .strip { display: flex; flex-wrap: wrap; gap: 6px; margin: 22px 0; padding: 0; list-style: none }
+.strip svg { width: 14px; height: 14px; margin-left: 5px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
 .strip button { font: inherit; font-weight: 650; min-width: 48px; height: 44px; border: 0; border-radius: 4px; cursor: pointer }
 
 .line { list-style: none; margin: 16px 0 0; padding: 0 }
@@ -65,6 +67,8 @@ label { font-weight: 600 }
 .filters label { display: grid; gap: 4px }
 input, select { font: inherit; padding: 8px 12px; min-height: 44px; max-width: 100%; border: 1px solid var(--soft); border-radius: 4px; background: var(--bg); color: inherit }
 input { width: 340px }
+input[type=date] { width: auto }
+label input, label select { font-weight: 400 }
 .cause select { font-size: 14px; min-height: 32px; padding: 3px 8px }
 
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 56px }
@@ -89,6 +93,7 @@ figure { margin: 12px 0 0 }
 .tip { margin: 0 48px }
 
 details { margin-top: 20px }
+summary small { color: var(--soft); font-weight: 400; font-size: 14px }
 summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 600 }
 .scroll { overflow-x: auto }
 table { border-collapse: collapse; margin-top: 8px }
@@ -103,4 +108,55 @@ th:first-child, td:first-child { text-align: left; padding-left: 0 }
   .bars li { grid-template-columns: 1fr auto }
   .track { grid-row: 2; grid-column: 1 / -1 }
   .scroll td:first-child { min-width: 190px }
+}
+
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+button { font: inherit; min-height: 44px; padding: 8px 16px; border: 1px solid var(--soft); border-radius: 4px; background: var(--bg); color: inherit; cursor: pointer }
+button:hover { background: var(--zone) }
+button:active { transform: scale(.98) }
+button.plain:hover { background: none; text-decoration-thickness: 2px }
+button.plain { border: 0; background: none; color: var(--link); padding: 0; text-decoration: underline; min-height: 32px }
+.filters { align-items: end }
+.attention ul { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line) }
+.attention li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 24px; padding: 12px 8px; border-bottom: 1px solid var(--line) }
+.attention li > div { flex: 1 1 420px }
+.attention h3 { font-size: 17px; font-weight: 600; margin: 0 }
+.attention p { margin: 2px 0 0 }
+.attention li button { font-size: 14px }
+.changes { list-style: none; padding: 0; max-width: 820px }
+.changes li { display: grid; grid-template-columns: 64px 1fr auto auto; gap: 16px; align-items: center; border-bottom: 1px solid var(--line); padding: 6px 0 }
+.changes .when { text-align: left }
+.compare { width: 100%; max-width: 900px }
+.compare th[scope=row] { color: inherit; font-size: 16px }
+.compare small { display: block; color: var(--soft); font-weight: 400; font-size: 14px }
+.compare td b { font-size: 20px; font-weight: 650 }
+.pairs .track { display: grid; gap: 2px }
+.pairs .track i { height: 9px }
+.pairs i.was, .legend i.was { background: var(--soft) }
+.open { list-style: none; padding: 0; max-width: 80ch }
+.open > li { border-top: 1px solid var(--line); padding: 14px 0 }
+
+.desk { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 0 48px; align-items: start }
+.desk aside > section { margin: 40px 0 0 }
+.desk aside h2 { margin-top: 0 }
+.desk .rows a { grid-template-columns: 64px minmax(0, 1fr) 176px 104px }
+.compare td { white-space: nowrap }
+::selection { background: var(--brand); color: #fff }
+input, select, progress { accent-color: var(--brand) }
+@media (prefers-reduced-motion: no-preference) { button { transition: transform 120ms cubic-bezier(.23, 1, .32, 1) } }
+
+@media (max-width: 1020px) {
+  .desk { display: block }
+}
+@media (max-width: 760px) {
+  h1 { font-size: 26px }
+  .desk .rows a { grid-template-columns: 64px minmax(0, 1fr) }
+  .changes li { grid-template-columns: 64px 1fr }
+  .changes button { grid-column: 2; justify-self: start }
+  input, .filters label, .filters select { width: 100% }
+  .compare thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  .compare tr { display: grid; grid-template-columns: 1fr 1fr; padding: 12px 0; border-bottom: 1px solid var(--line) }
+  .compare th, .compare td { display: block; text-align: left; border: 0; padding: 2px 0 }
+  .compare th[scope=row], .compare td:last-child { grid-column: 1 / -1 }
+  .compare td[data-label]::before { content: attr(data-label); display: block; color: var(--soft); font-size: 14px }
 }

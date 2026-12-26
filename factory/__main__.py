@@ -1,5 +1,6 @@
 """python -m factory           starts the dashboard if it is not running, then opens it
 python -m factory stop      stops it, database included
+python -m factory demo      shows a made-up project instead of yours
 python -m factory serve     what the first one starts in the background"""
 import ctypes, json, logging, socket, subprocess, sys, time, urllib.error, urllib.request, webbrowser
 from . import config, postgres
@@ -60,6 +61,11 @@ def stop():
     print("Stopped."); return 0
 
 
+def demo():
+    from . import demo
+    return demo.run()
+
+
 if __name__ == "__main__":
     what = next((a for a in sys.argv[1:] if not a.startswith("-")), "start")
-    sys.exit({"start": start, "stop": stop, "serve": serve}.get(what, lambda: print(__doc__) or 2)())
+    sys.exit({"start": start, "stop": stop, "serve": serve, "demo": demo}.get(what, lambda: print(__doc__) or 2)())

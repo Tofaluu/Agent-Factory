@@ -9,7 +9,8 @@ TREES = REPO.parent / (REPO.name + "-wt")
 CODEX_LOGS = Path(os.environ.get("FACTORY_CODEX_LOGS", Path.home() / ".codex/sessions"))
 CLAUDE_LOGS = Path(os.environ.get("FACTORY_CLAUDE_LOGS", Path.home() / ".claude/projects"))
 POSTGRES = Path(os.environ.get("FACTORY_POSTGRES", Path.home() / "Tools/postgresql/bin"))
-DB_PORT, WEB_PORT = 8322, 8321
+DB_PORT, WEB_PORT = 8322, int(os.environ.get("FACTORY_PORT", 8321))
+DEMO = "FACTORY_DEMO" in os.environ
 
 
 def database(name="factory"):

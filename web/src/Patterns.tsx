@@ -22,7 +22,7 @@ export function PatternsPage() {
     <p className="quiet">Claude suggested most of these reasons from the review’s words. You can correct them on a ticket’s page, and your choice counts.</p>
     <Bars rows={decided.map(c => ({ key: c.cause, label: causeWords[c.cause as keyof typeof causeWords], size: c.findings, text: `${plural(c.findings, 'finding')} in ${plural(c.tickets, 'ticket')}` }))} />
     {gap && gap.reviews_in_prose > 0 && <p className="quiet">{plural(gap.reviews_in_prose, 'more review')} sent work back in running text without a list. Read those on the ticket’s own file.</p>}
-    {open > 0 && <p className="quiet">{plural(open, 'finding')} without a reason yet.</p>}
+    {open > 0 && <p><a href="#/reasons">Choose a reason for {plural(open, 'finding')}</a></p>}
     <h2>Problems that kept coming back</h2>
     <p className="quiet">The same problem in three or more reviews of one ticket. Often the ticket itself needs changing.</p>
     {repeats.length ? <ul className="rows plain">{repeats.map(r => <li key={r.id + r.topic}><a href={'#/t/' + r.id}><b>{r.id}</b><span>{r.topic}<small>{r.title}</small></span><span className="when">{r.reviews} of {plural(r.of_reviews, 'review')}</span></a></li>)}</ul> : <p>None.</p>}

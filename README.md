@@ -1,7 +1,9 @@
 # Agent factory dashboard
 
 Shows what a team of coding agents (Codex and Claude) is doing on one project, from the records they already leave behind.
-It answers four questions: who is working, which tickets are stuck or waiting on a person, why reviews send work back, and where the tokens go.
+It answers five questions: who is working, what needs a person now, why reviews send work back, whether a change to the way of working helped, and where the tokens go.
+
+![The Now page with made-up data](docs/now.png)
 
 It never writes to the watched project, uses no AI while running, and only this PC can open it.
 
@@ -11,14 +13,23 @@ Set it up once (below), then double-click **Agent factory** on the desktop. It s
 
 | Page | What it is for |
 |---|---|
-| Now | Agents at work, the coordinator's latest note, and tickets that are running, under way, quiet or waiting on you |
+| Now | What needs attention first: tickets that wait for you, go round in circles, are approved but not merged, take unusually long or went quiet, checks that keep failing, and a conversation that became expensive. Then agents at work and every ticket under way |
 | All tickets | Find any ticket |
 | A ticket | Every review in order, what it asked for, problems that came back, tokens. You can correct the reason for each finding |
-| Patterns | How often work passes at once, why it is sent back, which problems keep returning, which checks fail |
+| Compare | Two periods side by side, such as before and after a new rule. It says "better" or "worse" only when chance is an unlikely cause, and "too few tickets" when it cannot say. Note your changes here |
+| Patterns | How often work passes at once, why it is sent back, which problems keep returning, which checks fail. Findings without a reason can be sorted here one after another |
 | Costs | Tokens by day, by kind of work, by ticket and by conversation |
 
-Two things it stores cannot be read again: your own reasons (a copy is kept in `.data/your-labels.json`), and the token counts of session logs that Codex or Claude
+Three things it stores cannot be read again: your own reasons and noted changes (copies are kept in `.data/your-labels.json` and `.data/your-changes.json`), and the token counts of session logs that Codex or Claude
 have deleted since. Keep the `.data` folder if you want to keep those.
+
+## Try it without a project
+
+```
+.venv\Scripts\python -m factory demo
+```
+
+This shows an invented ferry-booking project at http://127.0.0.1:8331, in its own database. Your records are not touched. It needs the set-up below, except the shortcut.
 
 ## How it works
 
@@ -42,10 +53,12 @@ Decisions worth knowing:
 - **Nothing private is stored.** From session logs it keeps numbers, times, folders, model and agent names, never what was said.
 - **Suggested reasons are marked.** A model can read the findings once and suggest a reason for each (`suggested_causes.json` in the data folder, optional
   and not in this repository). Yours always win.
-- **Changing the schema is safe.** All tables except your reasons are rebuilt from the records.
+- **One answer is enough.** When you give a finding a reason, others with the same name get it too, as long as all reasons for that name agree.
+- **"Better" needs evidence.** Compare shuffles the tickets of both periods 1,000 times and reports a difference only if fewer than 5% of the shuffles make one as large.
+- **Changing the schema is safe.** All tables except your reasons, noted changes and hidden alerts are rebuilt from the records.
 
 Limits: token counts are not dollars. A turn that never wrote a result shows as running for 90 minutes. Reviews done in an app, without a result file, are
-taken from the ticket's own text and have only a date. New findings get no suggested reason until someone gives them one. It expects this one
+taken from the ticket's own text and have only a date. New findings get no suggested reason until someone gives one of that name a reason. It expects this one
 project's layout: tickets in `docs/tickets/`, job folders in `Saved/agent_jobs/` and a `STATE.md`.
 
 ## Set up on another PC

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
-import type { Ticket } from './types'
-import { ago, plural, stateTone, stateWords } from './words'
+import { put } from './data'
+import type { Cause, Finding, Ticket } from './types'
+import { ago, causeWords, plural, stateTone, stateWords } from './words'
 
 export function Rows({ tickets }: { tickets: Ticket[] }) {
   return <ul className="rows">{tickets.map(t => <li key={t.id}><a href={'#/t/' + t.id}>
@@ -11,6 +12,22 @@ export function Rows({ tickets }: { tickets: Ticket[] }) {
       {t.reviews > 0 && <small>{t.sent_back ? `sent back in ${t.sent_back} of ${plural(t.reviews, 'review')}` : plural(t.reviews, 'review')}</small>}</span>
     <span className="when">{t.state === 'running' ? `${t.running_role} started ${ago(t.running_since)}` : ago(t.state === 'done' ? t.merged_at ?? t.last_seen : t.last_seen)}</span>
   </a></li>)}</ul>
+}
+
+/** One finding and the reason for it, which the reader can change. */
+export function Problem({ finding: f, changed, children }: { finding: Finding; changed: () => void; children?: ReactNode }) {
+  const [error, setError] = useState(''), cut = f.summary.search(/(?<=\.)\s+(?=[A-Z`])/), topic = f.topic ?? f.name?.replaceAll('-', ' ')
+  const choose = (cause: string) => put('/api/labels', { finding_id: f.id, cause: cause || null })
+    .then(() => { setError(''); changed() }, (e: Error) => setError(e.message))
+  return <li>
+    {children}
+    {topic && <b className="topic">{topic}</b>}
+    <span><Words text={cut < 0 ? f.summary : f.summary.slice(0, cut)} /></span>{cut >= 0 && <span className="quiet"><Words text={f.summary.slice(cut)} /></span>}
+    <label className="cause">Reason <select value={f.cause ?? ''} onChange={e => choose(e.target.value)}>
+      <option value="">{f.yours ? 'Use the suggestion' : 'Not decided'}</option>{(Object.keys(causeWords) as Cause[]).map(c => <option key={c} value={c}>{causeWords[c]}</option>)}</select>
+      <span className="quiet">{f.yours ? 'set by you' : !f.cause ? '' : f.suggested_from === 'same name' ? 'as for others with this name' : 'suggested by Claude'}</span></label>
+    {error && <p className="warn" role="alert">{error}</p>}
+  </li>
 }
 
 /** The records mark code with backticks. */

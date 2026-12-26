@@ -8,9 +8,11 @@ export interface Ticket {
   running_id: string | null; running_role: string | null; running_actor: string | null; running_since: string | null
 }
 export interface Agent { tool: Tool; agent: string; work: string; model: string | null; ticket_id: string | null; started_at: string; last_active: string }
-export interface Now { tickets: Ticket[]; agents: Agent[]; note: Partial<Record<'Wave' | 'Status' | 'Remaining' | 'Blockers', string>>; note_at: string | null; imported_at: string | null; problem: string }
+export interface Alert { key: string; kind: 'owner' | 'loop' | 'unmerged' | 'slow' | 'check' | 'conversation' | 'quiet'; about: string | null; title: string | null; level: number; detail: string | null; amount: number | null; at: string | null }
+export interface Now { tickets: Ticket[]; agents: Agent[]; attention: Alert[]; hidden: number; demo: boolean; note: Partial<Record<'Wave' | 'Status' | 'Remaining' | 'Blockers', string>>; note_at: string | null; imported_at: string | null; problem: string }
 
-export interface Finding { id: string; name: string | null; summary: string; topic: string | null; cause: Cause | null; yours: boolean }
+export interface Finding { id: string; name: string | null; summary: string; topic: string | null; cause: Cause | null; yours: boolean; suggested_from: 'claude' | 'same name' | null }
+export interface Open extends Finding { ticket_id: string; title: string; day: string }
 export interface Attempt {
   id: string; role: 'build' | 'check' | 'review'; actor: string | null; round: number | null; started_at: string | null; ended_at: string | null; day_only: boolean
   outcome: 'approved' | 'changes needed' | 'no clear verdict' | 'skipped' | 'passed' | 'failed' | 'handed over' | 'blocked' | null
@@ -31,6 +33,9 @@ export interface Patterns {
   gaps: { reviews_in_prose: number; done_without_approval: number }[]
   checks: { suite: string; failures: number; runs: number; timeouts: number; usual_seconds: number | null }[]
 }
+export interface Change { id: number; day: string; text: string }
+export interface Measure { key: 'at_once' | 'reviews' | 'hours' | 'tokens'; before: number | null; after: number | null; n_before: number; n_after: number; verdict: 'better' | 'worse' | 'unclear' | 'too few' }
+export interface Compared { measures: Measure[]; finished: [number, number]; tokens: [number, number]; first_day: string | null; causes: { cause: Cause | 'none'; before: number; after: number }[] }
 export interface Costs {
   days: (Tokens & { day: string; tool: Tool })[]
   work: (Tokens & { tool: Tool; work: string; sessions: number })[]

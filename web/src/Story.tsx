@@ -1,22 +1,7 @@
-import { useState } from 'react'
-import { ask, useData } from './data'
-import { Waiting, Words } from './parts'
-import type { Attempt, Cause, Finding, Story } from './types'
-import { ago, causeWords, lasted, plural, stateTone, stateWords, toolWords, took, when } from './words'
-
-function Problem({ finding: f, changed }: { finding: Finding; changed: () => void }) {
-  const [error, setError] = useState(''), cut = f.summary.search(/(?<=\.)\s+(?=[A-Z`])/), topic = f.topic ?? f.name?.replaceAll('-', ' ')
-  const choose = (cause: string) => ask('/api/labels', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-dashboard': '1' }, body: JSON.stringify({ finding_id: f.id, cause: cause || null }) })
-    .then(() => { setError(''); changed() }, (e: Error) => setError(e.message))
-  return <li>
-    {topic && <b className="topic">{topic}</b>}
-    <span><Words text={cut < 0 ? f.summary : f.summary.slice(0, cut)} /></span>{cut >= 0 && <span className="quiet"><Words text={f.summary.slice(cut)} /></span>}
-    <label className="cause">Reason <select value={f.cause ?? ''} onChange={e => choose(e.target.value)}>
-      <option value="">{f.yours ? 'Use the suggestion' : 'Not decided'}</option>{(Object.keys(causeWords) as Cause[]).map(c => <option key={c} value={c}>{causeWords[c]}</option>)}</select>
-      <span className="quiet">{f.yours ? 'set by you' : f.cause ? 'suggested by Claude' : ''}</span></label>
-    {error && <p className="warn" role="alert">{error}</p>}
-  </li>
-}
+import { useData } from './data'
+import { Problem, Waiting } from './parts'
+import type { Attempt, Story } from './types'
+import { ago, lasted, plural, stateTone, stateWords, toolWords, took, when } from './words'
 
 const isVerdict = (a: Attempt) => a.role === 'review' && (a.outcome === 'approved' || a.outcome === 'changes needed')
 const isBad = (a: Attempt) => a.outcome === 'changes needed' || a.outcome === 'failed' || a.outcome === 'blocked'
@@ -49,7 +34,7 @@ export function StoryPage({ id }: { id: string }) {
     {t.state === 'running' && <p>A {t.running_role} by {t.running_actor ?? 'an agent'} started {ago(t.running_since)} and has not answered yet.</p>}
     {t.state === 'quiet' && t.last_seen && <p className="warn">Nothing has happened here for {lasted(t.last_seen)}. It may be forgotten.</p>}
     {reviews.length > 1 && <ol className="strip" aria-label="Go to a review">{reviews.map((r, i) => <li key={r.id}>
-      <button type="button" className={isBad(r) ? 'bad' : 'good'} aria-label={`Review ${i + 1}, ${isBad(r) ? 'sent back' : 'approved'}`} onClick={() => jump(i + 1)}>{i + 1} {isBad(r) ? '↩' : '✓'}</button></li>)}</ol>}
+      <button type="button" className={isBad(r) ? 'bad' : 'good'} aria-label={`Review ${i + 1}, ${isBad(r) ? 'sent back' : 'approved'}`} onClick={() => jump(i + 1)}>{i + 1}<svg viewBox="0 0 16 16" aria-hidden="true"><path d={isBad(r) ? 'M6 3 2.5 6.5 6 10M3 6.5h6.5a4 4 0 0 1 0 8H7' : 'm3 8.5 3.5 3.5L13 4.5'} /></svg></button></li>)}</ol>}
     {repeats.length > 0 && <section className="note"><h2>The same problem came back</h2>{repeats.map(r => <p key={r.topic}><b>{r.topic}</b>, in {r.reviews} of {plural(reviews.length, 'review')}</p>)}
       <p className="quiet">When this happens, check whether the ticket asks for something impossible or too broad.</p></section>}
     <h2>What happened</h2>

@@ -1,4 +1,5 @@
-"""The dashboard's web server. Only this PC can reach it. The one thing a page can change is the reader's own label for a finding."""
+"""The dashboard's web server. Only this PC can reach it. A page can change only what the reader wrote: reasons, noted
+changes and hidden alerts."""
 import datetime as dt, json, logging, re, threading
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -7,13 +8,13 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from . import config, importer, postgres, schema
+from . import compare, config, importer, postgres, schema
 
 EVERY = 60                                                                # seconds between imports
 SQL = {p.stem: p.read_text(encoding="utf-8") for p in (config.HERE / "sql").glob("*.sql")}
-LABELS = config.DATA / "your-labels.json"                                 # everything else can be imported again, these cannot
+LABELS, CHANGES = config.DATA / "your-labels.json", config.DATA / "your-changes.json"      # everything else can be imported again, these cannot
 log = logging.getLogger("factory")
 
 
@@ -42,6 +43,8 @@ async def life(app):
         schema.apply(db)
         if LABELS.exists() and not db.execute("SELECT 1 FROM cause_labels LIMIT 1").fetchone():      # a new database: bring the reader's labels back
             with db.cursor() as c: c.executemany("INSERT INTO cause_labels (finding_id, cause) VALUES (%s, %s)", list(json.loads(LABELS.read_text(encoding="utf-8")).items()))
+        if CHANGES.exists() and not db.execute("SELECT 1 FROM changes LIMIT 1").fetchone():
+            with db.cursor() as c: c.executemany("INSERT INTO changes (day, text) VALUES (%(day)s, %(text)s)", json.loads(CHANGES.read_text(encoding="utf-8")))
     worker = threading.Thread(target=server.keep_importing, daemon=True); worker.start()
     yield
     server.stop.set(); worker.join(20); server.pool.close()
@@ -82,9 +85,9 @@ def stop():
 def now():
     """Every ticket and where it stands, the coordinator's newest note, and how fresh all this is."""
     with server.pool.connection() as db:
-        notes = {n["name"]: n for n in db.execute("SELECT * FROM notes")}; last = db.execute("SELECT max(started_at) AS at FROM imports").fetchone()["at"]
-    return {"tickets": ask("tickets", id=None), "agents": ask("agents"), "note": {k: n["text"] for k, n in notes.items()}, "note_at": notes.get("Status", {}).get("at"),
-            "imported_at": last, "problem": server.problem}
+        notes = {n["name"]: n for n in db.execute("SELECT * FROM notes")}; last = db.execute("SELECT max(started_at) AS at FROM imports").fetchone()["at"]; hidden = db.execute("SELECT count(*) AS n FROM hidden_alerts").fetchone()["n"]
+    return {"tickets": ask("tickets", id=None), "agents": ask("agents"), "attention": ask("attention", today=dt.date.today()), "note": {k: n["text"] for k, n in notes.items()}, "note_at": notes.get("Status", {}).get("at"),
+            "hidden": hidden, "demo": config.DEMO, "imported_at": last, "problem": server.problem}
 
 
 @app.get("/api/tickets/{tid}")
@@ -102,6 +105,63 @@ def patterns(): return {part: ask("patterns_" + part) for part in ("weeks", "rou
 def costs(days: int = Query(30, ge=1, le=3650)): return {part: ask("costs_" + part, days=days, today=dt.date.today()) for part in ("days", "work", "tickets", "sessions")}
 
 
+@app.get("/api/reasons")
+def reasons(): return ask("reasons")
+
+
+@app.get("/api/compare")
+def compared(before_from: dt.date, before_to: dt.date, after_from: dt.date, after_to: dt.date):
+    if before_from > before_to or after_from > after_to: raise HTTPException(422, "A period ends before it starts")
+    spans = {"before_from": before_from, "before_to": before_to, "after_from": after_from, "after_to": after_to}
+    measures, finished = compare.measures(ask("compare_tickets"), (before_from, before_to), (after_from, after_to)); tokens = ask("compare_tokens", **spans)[0]
+    return {"measures": measures, "finished": finished, "tokens": [tokens["before"], tokens["after"]], "first_day": tokens["first_day"], "causes": ask("compare_causes", **spans)}
+
+
+def keep(path, what):
+    """A copy outside the database, written whole or not at all."""
+    path.parent.mkdir(parents=True, exist_ok=True); part = path.with_suffix(".part"); part.write_text(json.dumps(what, indent=1, ensure_ascii=False, default=str), encoding="utf-8"); part.replace(path)
+
+
+class Change(BaseModel):
+    day: dt.date
+    text: str = Field(min_length=1, max_length=200, pattern=r"\S")
+
+
+@app.get("/api/changes")
+def changes():
+    with server.pool.connection() as db: return db.execute("SELECT id, day, text FROM changes ORDER BY day DESC, id DESC").fetchall()
+
+
+@app.post("/api/changes")
+def add_change(new: Change):
+    with server.pool.connection() as db: made = db.execute("INSERT INTO changes (day, text) VALUES (%s, %s) RETURNING id", (new.day, new.text.strip())).fetchone()
+    keep(CHANGES, [{"day": c["day"], "text": c["text"]} for c in reversed(changes())]); return made
+
+
+@app.delete("/api/changes/{number}")
+def drop_change(number: int):
+    with server.pool.connection() as db: gone = db.execute("DELETE FROM changes WHERE id = %s", (number,)).rowcount
+    if not gone: raise HTTPException(404, "There is no such change")
+    keep(CHANGES, [{"day": c["day"], "text": c["text"]} for c in reversed(changes())]); return {"ok": True}
+
+
+class Hide(BaseModel):
+    key: str = Field(max_length=300)
+    level: int
+
+
+@app.put("/api/hidden")
+def hide(what: Hide):
+    """Hides an alert until it gets worse."""
+    with server.pool.connection() as db: db.execute("INSERT INTO hidden_alerts VALUES (%s, %s) ON CONFLICT (key) DO UPDATE SET level = excluded.level", (what.key, what.level))
+    return {"ok": True}
+
+
+@app.delete("/api/hidden")
+def show_all():
+    with server.pool.connection() as db: return {"shown": db.execute("DELETE FROM hidden_alerts").rowcount}
+
+
 class Label(BaseModel):
     finding_id: str
     cause: Literal["unclear_ticket", "bug", "missing_test", "regression", "environment", "scope", "paperwork", "missing_proof"] | None
@@ -115,7 +175,7 @@ def label(new: Label):
         if new.cause: db.execute("INSERT INTO cause_labels (finding_id, cause) VALUES (%s, %s) ON CONFLICT (finding_id) DO UPDATE SET cause = excluded.cause, set_at = now()", (new.finding_id, new.cause))
         else: db.execute("DELETE FROM cause_labels WHERE finding_id = %s", (new.finding_id,))
         mine = db.execute("SELECT finding_id, cause FROM cause_labels ORDER BY finding_id").fetchall()
-    LABELS.parent.mkdir(parents=True, exist_ok=True); part = LABELS.with_suffix(".part"); part.write_text(json.dumps({r["finding_id"]: r["cause"] for r in mine}, indent=1), encoding="utf-8"); part.replace(LABELS)
+    keep(LABELS, {r["finding_id"]: r["cause"] for r in mine})
     return {"ok": True}
 
 

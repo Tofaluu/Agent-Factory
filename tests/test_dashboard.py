@@ -10,7 +10,7 @@ os.environ.update(FACTORY_REPO=str(REPO), FACTORY_DATA=str(ROOT / "data"), FACTO
                   FACTORY_DATABASE_URL="postgresql://factory:%s@127.0.0.1:8322/factory_test" % password)
 import psycopg
 from fastapi.testclient import TestClient
-from factory import config, importer, server, words
+from factory import compare, config, importer, server, words
 
 NOW = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
 stamp = lambda minutes: (NOW - dt.timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z")
@@ -148,6 +148,45 @@ class Dashboard(unittest.TestCase):
             path.write_bytes(old + ("\n### Review (claude, %s)\n\nchanges needed\n- Something earlier.\n\n" % day + heads).encode()); importer.run()
             self.assertEqual({f["id"]: f["summary"] for a in self.story("C-003")["attempts"] for f in a["findings"]}[finding], "Fix it.")        # an added review does not move the others' reasons
         finally: path.write_bytes(old); os.utime(path, ns=(at, at)); importer.run()
+
+    def test_attention(self):
+        alerts = lambda: {a["key"]: a for a in self.app.get("/api/now").json()["attention"]}; hide = lambda key, level: self.app.put("/api/hidden", json={"key": key, "level": level}, headers={"x-dashboard": "1"})
+        self.assertNotIn("loop:C-001", alerts())                                      # sent back twice: not yet a loop
+        job = REPO / "Saved/agent_jobs/C-001-codex-20260103T000000Z"; third = write(job / "result.txt", "changes needed\n- [finding:late-reply] Late again.\n", 50); write(job / "prompt.txt", "go", 55)
+        try:
+            importer.run(); got = alerts()["loop:C-001"]; self.assertEqual((got["level"], got["detail"], got["amount"]), (3, "late reply", 3))
+            self.assertEqual(hide("loop:C-001", 3).status_code, 200); self.assertNotIn("loop:C-001", alerts()); self.assertEqual(self.app.get("/api/now").json()["hidden"], 1)
+            hide("loop:C-001", 2); self.assertIn("loop:C-001", alerts())              # it got worse than when it was hidden
+            third.write_text("approved\n"); at = (NOW - dt.timedelta(hours=3)).timestamp(); [os.utime(p, (at + 9999, at + 9999)) for p in job.iterdir()]; importer.run(); self.assertNotIn("loop:C-001", alerts())
+        finally:
+            for p in job.iterdir(): p.unlink()
+            job.rmdir(); self.app.delete("/api/hidden", headers={"x-dashboard": "1"}); importer.run()
+
+    def test_same_name_gets_the_same_reason(self):
+        first, second = [a["findings"][0] for a in self.story("C-001")["attempts"]]; put = lambda cause: self.app.put("/api/labels", json={"finding_id": first["id"], "cause": cause}, headers={"x-dashboard": "1"})
+        waiting = lambda: {f["id"] for f in self.app.get("/api/reasons").json()}; self.assertTrue({first["id"], second["id"]} <= waiting())
+        try:
+            put("bug"); importer.run(); got = self.story("C-001")["attempts"][1]["findings"][0]
+            self.assertEqual((got["cause"], got["yours"], got["suggested_from"]), ("bug", False, "same name")); self.assertFalse({first["id"], second["id"]} & waiting())
+        finally: put(None); importer.run()
+        self.assertIn(second["id"], waiting())
+
+    def test_noted_changes(self):
+        send = lambda **a: self.app.post("/api/changes", json={"day": "2026-01-05", "text": " New reviewer "} | a, headers={"x-dashboard": "1"})
+        self.assertEqual((send(text="  ").status_code, send(day="soon").status_code, self.app.post("/api/changes", json={}).status_code), (422, 422, 403))
+        number = send().json()["id"]; self.assertEqual(self.app.get("/api/changes").json(), [{"id": number, "day": "2026-01-05", "text": "New reviewer"}])
+        self.assertEqual(json.loads((config.DATA / "your-changes.json").read_text()), [{"day": "2026-01-05", "text": "New reviewer"}])
+        drop = lambda: self.app.delete("/api/changes/%d" % number, headers={"x-dashboard": "1"}).status_code; self.assertEqual((drop(), drop(), self.app.get("/api/changes").json()), (200, 404, []))
+
+    def test_compare(self):
+        today = dt.date.today(); ask = lambda *d: self.app.get("/api/compare", params=dict(zip(("before_from", "before_to", "after_from", "after_to"), map(str, d))))
+        got = ask(today - dt.timedelta(9), today - dt.timedelta(5), today - dt.timedelta(1), today).json(); by = {m["key"]: m for m in got["measures"]}
+        self.assertEqual((by["at_once"]["n_before"], by["at_once"]["n_after"], by["at_once"]["after"], by["at_once"]["verdict"]), (0, 2, 0.0, "too few")); self.assertEqual(got["finished"], [0, 1])
+        self.assertEqual(ask(today, today - dt.timedelta(1), today, today).status_code, 422)
+
+    def test_verdicts_on_differences(self):
+        say = lambda a, b, good="more": compare.verdict(a, b, compare.mean, good); low, high = [0] * 18 + [1] * 2, [1] * 18 + [0] * 2
+        self.assertEqual([say(low, high), say(high, low), say(low, high, "less"), say(low, low), say(low[:7], high), say([0, 1] * 10, [0, 1] * 9 + [1, 1])], ["better", "worse", "worse", "unclear", "too few", "unclear"])
 
     def test_pages_and_limits(self):
         for path in ("/api/patterns", "/api/costs?days=30", "/api/health"): self.assertEqual(self.app.get(path).status_code, 200, path)

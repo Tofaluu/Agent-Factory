@@ -38,7 +38,7 @@ def attempt(rows, key, tid, role, text, said, start, end, actor=None, round=None
     rows.put("attempts", key, id=key, ticket_id=tid, role=role, actor=actor, round=round, started_at=start, ended_at=end, day=(end or start).astimezone().date() if end or start else None, day_only=day_only, outcome=said, source=str(source))
     if role == "review" and said == "changes needed":
         for i, (name, summary) in enumerate(words.findings(text)):
-            rows.put("findings", (key, i), id="%s#%d" % (key, i), attempt_id=key, position=i, name=name, summary=summary, suggested_cause=None, suggested_topic=None)
+            rows.put("findings", (key, i), id="%s#%d" % (key, i), attempt_id=key, position=i, name=name, summary=summary, suggested_cause=None, suggested_topic=None, suggested_from=None)
 
 
 def jobs(rows, tid, folders):
@@ -107,15 +107,21 @@ def orchestrator_note(rows):
         if m: rows.put("notes", name, name=name, text=words.plain(m[1]), at=changed(path))
 
 
-def suggestions(rows):
-    """Reasons that Claude read out of the findings once, and the bullets that turned out to be notes on what was fine."""
+def suggestions(rows, yours):
+    """Reasons that Claude read out of the findings once, and the bullets that turned out to be notes on what was fine. A finding without one
+    takes the reason of the others with its name, if they all agree."""
     file = json.loads(read(config.DATA / "suggested_causes.json") or "{}"); data, notes = file.get("findings", {}), set(file.get("not_findings", []))
     for key, f in list(rows.get("findings").items()):
         if f["id"] in notes: del rows.get("findings")[key]; continue
-        if f["id"] in data: f["suggested_cause"], f["suggested_topic"] = data[f["id"]]
+        if f["id"] in data: f["suggested_cause"], f["suggested_topic"] = data[f["id"]]; f["suggested_from"] = "claude"
+    named = {}
+    for f in rows.get("findings").values():
+        if f["name"] and (cause := yours.get(f["id"]) or f["suggested_cause"]): named.setdefault(f["name"], set()).add(cause)
+    for f in rows.get("findings").values():
+        if not f["suggested_cause"] and len(named.get(f["name"], ())) == 1: f["suggested_cause"], f["suggested_from"] = next(iter(named[f["name"]])), "same name"
 
 
-def collect(positions):
+def collect(positions, yours):
     rows, tickets = Rows(), every_ticket()
     if not tickets: raise RuntimeError("no tickets found in %s" % config.REPO)              # better the last good import than an empty page
     folders = {}
@@ -123,7 +129,7 @@ def collect(positions):
         if (m := JOB.match(job.name)) and job.is_dir(): folders.setdefault(m[1], []).append(job)
     texts = {tid: ticket(rows, tid, path) for tid, path in tickets.items()}; worked = git(rows, tickets)
     for tid, text in texts.items(): jobs(rows, tid, folders.get(tid, [])); written_reviews(rows, tid, text)
-    orchestrator_note(rows); suggestions(rows)
+    orchestrator_note(rows); suggestions(rows, yours)
     return rows, sessions.collect(rows, positions, tickets, worked)
 
 
@@ -134,7 +140,7 @@ def run(url=None):
         db.execute("SELECT pg_advisory_xact_lock(8321)")                                    # one import at a time
         schema.apply(db)
         for again in (True, True, False):
-            try: rows, moved = collect({p: (n, s) for p, n, s in db.execute("SELECT path, position, state FROM log_positions")}); break
+            try: rows, moved = collect({p: (n, s) for p, n, s in db.execute("SELECT path, position, state FROM log_positions")}, dict(db.execute("SELECT finding_id, cause FROM cause_labels").fetchall())); break
             except OSError:                                                                 # an agent moved or locked a file just then
                 if not again: raise
                 time.sleep(1)
