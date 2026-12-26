@@ -119,7 +119,8 @@ button.plain { border: 0; background: none; color: var(--link); padding: 0; text
 .filters { align-items: end }
 .attention ul { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line) }
 .attention li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 24px; padding: 12px 8px; border-bottom: 1px solid var(--line) }
-.attention li > div { flex: 1 1 420px }
+.attention li > div:first-child { flex: 1 1 400px }
+.acts { display: grid; justify-items: end; gap: 2px }
 .attention h3 { font-size: 17px; font-weight: 600; margin: 0 }
 .attention p { margin: 2px 0 0 }
 .attention li button { font-size: 14px }
@@ -141,6 +142,14 @@ button.plain { border: 0; background: none; color: var(--link); padding: 0; text
 .desk aside h2 { margin-top: 0 }
 .desk .rows a { grid-template-columns: 64px minmax(0, 1fr) 176px 104px }
 .compare td { white-space: nowrap }
+progress { display: block; width: 100%; height: 8px; margin: 6px 0; border: 0; border-radius: 4px; overflow: hidden; background: var(--line) }
+progress::-webkit-progress-bar { background: var(--line) }
+progress::-webkit-progress-value { background: var(--codex) }
+progress.low::-webkit-progress-value { background: var(--bad) }
+progress::-moz-progress-bar { background: var(--codex) }
+progress.low::-moz-progress-bar { background: var(--bad) }
+.agents p { margin: 2px 0 0; font-size: 14px }
+.agents .is-yours { background: var(--youbg); padding: 8px 12px; margin: 0 -12px; border-radius: 4px }
 ::selection { background: var(--brand); color: #fff }
 input, select, progress { accent-color: var(--brand) }
 @media (prefers-reduced-motion: no-preference) { button { transition: transform 120ms cubic-bezier(.23, 1, .32, 1) } }
@@ -154,6 +163,7 @@ input, select, progress { accent-color: var(--brand) }
   .changes li { grid-template-columns: 64px 1fr }
   .changes button { grid-column: 2; justify-self: start }
   input, .filters label, .filters select { width: 100% }
+  .acts { justify-items: start }
   .compare thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
   .compare tr { display: grid; grid-template-columns: 1fr 1fr; padding: 12px 0; border-bottom: 1px solid var(--line) }
   .compare th, .compare td { display: block; text-align: left; border: 0; padding: 2px 0 }

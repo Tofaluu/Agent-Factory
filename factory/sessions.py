@@ -4,7 +4,7 @@ from pathlib import Path
 from . import config
 
 
-READER = 2                                                                       # raise it when a log should be read again from its start
+READER = 3                                                                       # raise it when a log should be read again from its start
 
 
 def read_log(path, known, tool):
@@ -28,6 +28,14 @@ def add(state, day, new, reused, output):
     d = state["days"].setdefault(day, [0, 0, 0]); d[0] += new; d[1] += reused; d[2] += output
 
 
+def limit(state, stamp, minutes, used, resets):
+    """Keeps one entry for each step of a usage limit: window, reset, percent, first and last time seen."""
+    if not minutes or not resets or used is None: return
+    resets = round(resets / 600) * 600; known = state.setdefault("limits", []); last = next((x for x in reversed(known) if x[0] == minutes), None)
+    if last and last[1:3] == [resets, used]: last[4] = stamp
+    else: known.append([minutes, resets, used, stamp, stamp])
+
+
 def local_day(stamp):
     return dt.datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone().date().isoformat()
 
@@ -40,6 +48,8 @@ def codex_line(line, state):
                      by_hand=source == "exec", child=bool(sub))
     elif b'"token_count"' in line[:400]:                                         # a running total: keep what was added since the last one
         r = json.loads(line); t = (r["payload"].get("info") or {}).get("total_token_usage")
+        for part in ("primary", "secondary"):
+            if window := (r["payload"].get("rate_limits") or {}).get(part): limit(state, r["timestamp"], window.get("window_minutes"), window.get("used_percent"), window.get("resets_at"))
         if not t: return
         total = [t["input_tokens"] - t["cached_input_tokens"], t["cached_input_tokens"], t["output_tokens"]]; old = state["total"]
         if sum(total) < sum(old): old = [0, 0, 0]
@@ -50,10 +60,12 @@ def codex_line(line, state):
 
 
 def claude_line(line, state):
-    if b'"usage"' not in line and "at" in state: return
+    if b'"usage"' not in line and b'"quotaLimits"' not in line and "at" in state: return
     r = json.loads(line)
     if "at" not in state and r.get("timestamp"): state.update(at=r["timestamp"], cwd=r.get("cwd") or "")
     if r.get("cwd") and not state.get("cwd"): state["cwd"] = r["cwd"]
+    if (hit := r.get("quotaLimits")) and hit.get("status") == "rejected":        # Claude writes a limit down only when it is reached
+        limit(state, r["timestamp"], 300 if hit.get("rateLimitType") == "five_hour" else 10080, 100, hit.get("resetsAt"))
     m = r.get("message")
     if r.get("type") != "assistant" or not m.get("usage"): return
     u = m["usage"]; now = [u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0), u.get("cache_read_input_tokens", 0), u.get("output_tokens", 0)]
@@ -87,6 +99,9 @@ def collect(rows, positions, tickets, worked):
         for path, (_, s) in positions.items():                                   # the tools delete old logs; what was read from them stays
             if path not in here and s.get("tool"): yield s["tool"], Path(path), s
     for tool, path, s in logs():
+        for minutes, resets, used, first, last in s.get("limits", []):               # a limit is the account's, whatever project the session was for
+            key = (tool, minutes, resets, used); first, last = [dt.datetime.fromisoformat(x.replace("Z", "+00:00")) for x in (first, last)]; old = rows.get("limits").get(key)
+            rows.put("limits", key, tool=tool, minutes=minutes, resets_at=dt.datetime.fromtimestamp(resets, dt.timezone.utc), used=used, at=min(first, old["at"]) if old else first, seen=max(last, old["seen"]) if old else last)
         cwd = s.get("cwd", "").replace("\\", "/").rstrip("/")
         if "at" not in s or config.REPO.name not in cwd: continue
         at = dt.datetime.fromisoformat(s["at"].replace("Z", "+00:00")); agent = s.get("agent") or ""

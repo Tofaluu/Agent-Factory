@@ -1,6 +1,6 @@
 """The dashboard's web server. Only this PC can reach it. A page can change only what the reader wrote: reasons, noted
 changes and hidden alerts."""
-import datetime as dt, json, logging, re, threading
+import datetime as dt, json, logging, re, subprocess, threading
 from contextlib import asynccontextmanager
 from typing import Literal
 import psycopg
@@ -10,7 +10,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from . import compare, config, importer, postgres, schema
+from . import compare, config, importer, notify, postgres, schema
 
 EVERY = 60                                                                # seconds between imports
 SQL = {p.stem: p.read_text(encoding="utf-8") for p in (config.HERE / "sql").glob("*.sql")}
@@ -19,17 +19,21 @@ log = logging.getLogger("factory")
 
 
 class Server:
-    pool = None; problem = ""; stop = threading.Event(); quit = None
+    pool = None; problem = ""; stop = threading.Event(); quit = None; last = None
 
     def keep_importing(self):
         while not self.stop.is_set():
-            try: importer.run(self.url); self.problem = ""; wait = EVERY
+            try: importer.run(self.url); self.problem = ""; wait = EVERY; self.look()
             except Exception as e:                                        # the pages keep the last good import, and say that it is old
                 self.problem = type(e).__name__; wait = 10; log.exception("import failed")
                 if isinstance(e, psycopg.OperationalError):               # the database is gone: bring it back
                     try: postgres.start()
                     except Exception: log.exception("the database did not start")
             self.stop.wait(wait)
+
+    def look(self):
+        seen = notify.picture(ask("attention", today=dt.date.today()), ask("turns")); happened = notify.news(self.last, seen); self.last = seen
+        if notify.wanted(): notify.tell(happened)
 
 
 server = Server()
@@ -86,7 +90,7 @@ def now():
     """Every ticket and where it stands, the coordinator's newest note, and how fresh all this is."""
     with server.pool.connection() as db:
         notes = {n["name"]: n for n in db.execute("SELECT * FROM notes")}; last = db.execute("SELECT max(started_at) AS at FROM imports").fetchone()["at"]; hidden = db.execute("SELECT count(*) AS n FROM hidden_alerts").fetchone()["n"]
-    return {"tickets": ask("tickets", id=None), "agents": ask("agents"), "attention": ask("attention", today=dt.date.today()), "note": {k: n["text"] for k, n in notes.items()}, "note_at": notes.get("Status", {}).get("at"),
+    return {"tickets": ask("tickets", id=None), "agents": ask("agents"), "turns": ask("turns"), "limits": ask("limits"), "notify": notify.wanted() if notify.possible() else None, "attention": ask("attention", today=dt.date.today()), "note": {k: n["text"] for k, n in notes.items()}, "note_at": notes.get("Status", {}).get("at"),
             "hidden": hidden, "demo": config.DEMO, "imported_at": last, "problem": server.problem}
 
 
@@ -160,6 +164,22 @@ def hide(what: Hide):
 @app.delete("/api/hidden")
 def show_all():
     with server.pool.connection() as db: return {"shown": db.execute("DELETE FROM hidden_alerts").rowcount}
+
+
+class Notify(BaseModel):
+    on: bool
+
+
+@app.put("/api/notify")
+def notifications(what: Notify):
+    """Turning them on shows one, so that the reader sees whether Windows lets them through."""
+    if not notify.possible(): raise HTTPException(409, "Notifications need Windows and your own records")
+    if what.on:
+        try: notify.show("Notifications are on", "You hear when an agent finishes its turn or something needs you.")
+        except (OSError, subprocess.SubprocessError): log.exception("no notification"); raise HTTPException(502, "Windows did not show a notification")
+        notify.FLAG.write_text("")
+    else: notify.FLAG.unlink(missing_ok=True)
+    return {"on": what.on}
 
 
 class Label(BaseModel):

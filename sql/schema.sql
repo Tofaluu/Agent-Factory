@@ -76,6 +76,24 @@ CREATE TABLE IF NOT EXISTS session_days (
   output     bigint NOT NULL CHECK (output >= 0),
   PRIMARY KEY (session_id, day));
 
+-- How much of a usage limit was used, one row for each step. Codex writes it down all the time; Claude only when the limit is reached.
+CREATE TABLE IF NOT EXISTS limits (
+  tool      text NOT NULL,
+  minutes   integer NOT NULL,             -- how long the limit's window is: 300 is five hours, 10080 a week
+  resets_at timestamptz NOT NULL,
+  used      real NOT NULL,                -- percent
+  at        timestamptz NOT NULL,         -- first seen at this percentage
+  seen      timestamptz NOT NULL,         -- last seen at it
+  PRIMARY KEY (tool, minutes, resets_at, used));
+
+-- The newest of each limit, and when it runs out at the pace of the last day. A window starts empty, so its start is a measurement too.
+CREATE OR REPLACE VIEW limits_now AS
+WITH newest AS (SELECT DISTINCT ON (tool, minutes) * FROM limits ORDER BY tool, minutes, seen DESC, used DESC),
+since AS (SELECT n.*, greatest(n.seen - interval '1 day', n.resets_at - n.minutes * interval '1 minute') AS began,
+    coalesce((SELECT max(p.used) FROM limits p WHERE (p.tool, p.minutes, p.resets_at) = (n.tool, n.minutes, n.resets_at) AND p.at <= n.seen - interval '1 day'), 0) AS then_used FROM newest n)
+SELECT tool, minutes, used, resets_at, seen,
+  CASE WHEN tool = 'codex' AND used < 100 AND used > then_used AND seen - began > interval '6 hours' THEN seen + (100 - used) / (used - then_used) * (seen - began) END AS runs_out FROM since;
+
 CREATE TABLE IF NOT EXISTS notes (name text PRIMARY KEY, text text NOT NULL, at timestamptz);
 
 -- How far each session log has been read, so a refresh reads only what is new.

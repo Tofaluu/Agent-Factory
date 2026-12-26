@@ -30,9 +30,14 @@ alerts AS (
   SELECT 'check', replace(c.suite, 'tools/', ''), NULL, count(*), CASE WHEN bool_and(c.reason LIKE 'timed out%%') THEN 'timeout' END, count(DISTINCT a.ticket_id), max(a.ended_at)
     FROM check_results c JOIN attempts a ON a.id = c.attempt_id WHERE NOT c.passed AND a.ended_at > now() - interval '7 days' GROUP BY c.suite HAVING count(*) >= 3
   UNION ALL
+  SELECT 'limit', concat_ws(' ', tool, minutes, to_char(resets_at, 'YYYY-MM-DD')), tool, CASE WHEN used >= 100 THEN 3 WHEN used >= 90 THEN 2 ELSE 1 END,
+    CASE WHEN used >= 100 THEN 'out' WHEN used >= 80 THEN 'high' ELSE 'early' END, round(used)::bigint, CASE WHEN used < 80 THEN runs_out ELSE resets_at END
+    FROM limits_now WHERE resets_at > now() AND (used >= 80 OR used >= 10 AND runs_out < resets_at - interval '12 hours')
+  UNION ALL
   SELECT 'conversation', s.id, s.tool, 1 + floor(sum(d.new_input + d.reused_input) / 500000000)::bigint, to_char(s.started_at, 'YYYY-MM-DD'), sum(d.new_input + d.reused_input)::bigint, s.last_active
     FROM session_days d JOIN sessions s ON s.id = d.session_id CROSS JOIN week WHERE d.day > %(today)s::date - 7 AND s.last_active > now() - interval '2 days'
+      AND NOT EXISTS (SELECT 1 FROM sessions n WHERE n.tool = s.tool AND n.work = 'coordinate' AND n.started_at > s.last_active)      -- the reader already began a fresh one
     GROUP BY s.id, s.tool, s.started_at, s.last_active, week.input HAVING sum(d.new_input + d.reused_input) > 0.25 * week.input AND sum(d.new_input + d.reused_input) > 100000000)
 SELECT a.kind || ':' || coalesce(a.about, '') AS key, a.* FROM alerts a LEFT JOIN hidden_alerts h ON h.key = a.kind || ':' || coalesce(a.about, '')
 WHERE h.key IS NULL OR a.level > h.level
-ORDER BY array_position(ARRAY['owner', 'loop', 'unmerged', 'slow', 'check', 'conversation', 'quiet'], a.kind), a.level DESC, a.at DESC
+ORDER BY array_position(ARRAY['owner', 'limit', 'loop', 'unmerged', 'slow', 'check', 'conversation', 'quiet'], a.kind), a.level DESC, a.at DESC

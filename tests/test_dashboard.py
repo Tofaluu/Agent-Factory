@@ -10,7 +10,7 @@ os.environ.update(FACTORY_REPO=str(REPO), FACTORY_DATA=str(ROOT / "data"), FACTO
                   FACTORY_DATABASE_URL="postgresql://factory:%s@127.0.0.1:8322/factory_test" % password)
 import psycopg
 from fastapi.testclient import TestClient
-from factory import compare, config, importer, server, words
+from factory import compare, config, importer, notify, server, words
 
 NOW = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
 stamp = lambda minutes: (NOW - dt.timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z")
@@ -97,6 +97,11 @@ class Dashboard(unittest.TestCase):
         for table, in self.rows("SELECT tablename FROM pg_tables WHERE schemaname = 'public'"):
             self.assertNotIn("SECRET", str(self.rows('SELECT * FROM "%s"' % table)))
 
+    def test_note_under_a_heading(self):
+        path = REPO / "STATE.md"; old, at = path.read_bytes(), path.stat().st_mtime_ns
+        try: path.write_text("# State\n\nWave: Two\n\n### Newest\n\n**Status** Better\n\n### Older\n**Status** Old\n"); importer.run(); note = self.app.get("/api/now").json()["note"]; self.assertEqual((note["Status"], note["Wave"], "Blockers" in note), ("Better", "Two", False))
+        finally: path.write_bytes(old); os.utime(path, ns=(at, at)); importer.run()
+
     def test_note(self): self.assertEqual((self.now["note"]["Blockers"], self.now["note"]["Wave"]), ("Await owner.", "One"))
 
     def test_import_again_changes_nothing_here_or_there(self):
@@ -161,6 +166,49 @@ class Dashboard(unittest.TestCase):
         finally:
             for p in job.iterdir(): p.unlink()
             job.rmdir(); self.app.delete("/api/hidden", headers={"x-dashboard": "1"}); importer.run()
+
+    def test_usage_left(self):
+        resets = (NOW + dt.timedelta(days=4)).timestamp(); log = ROOT / "codex/2026/limits.jsonl"; other = ROOT / "claude/x-Game/hit.jsonl"
+        def step(minutes, percent, new): r = total(stamp(minutes), new, 0, 1); r["payload"]["rate_limits"] = {"primary": {"used_percent": percent, "window_minutes": 10080, "resets_at": resets + new % 3}, "secondary": None}; return r
+        now = lambda: self.app.get("/api/now").json(); limits = lambda: {x["tool"]: x for x in now()["limits"]}; self.assertEqual(limits(), {})
+        try:
+            write(log, lines(meta("s-l", stamp(4000), ROOT / "Other", "x"), step(3000, 10, 1), step(1500, 40, 2), step(1400, 42, 3), step(5, 70, 4), step(1, 70, 5)))       # another project's session: the limit is the account's
+            write(other, lines(said(stamp(30), "m9", 1, 1, REPO), {"type": "assistant", "timestamp": stamp(20), "cwd": str(REPO), "message": {}, "quotaLimits": {"status": "rejected", "rateLimitType": "five_hour", "resetsAt": (NOW + dt.timedelta(hours=1)).timestamp()}}))
+            importer.run(); got = limits(); self.assertEqual((got["codex"]["used"], got["codex"]["minutes"], got["claude"]["used"], got["claude"]["minutes"]), (70, 10080, 100, 300))
+            hours = (dt.datetime.fromisoformat(got["codex"]["runs_out"]) - NOW).total_seconds() / 3600; self.assertAlmostEqual(hours, 24, delta=0.2)        # 30 percent in a day, 30 are left
+            self.assertEqual(self.rows("SELECT count(*) FROM limits WHERE tool = 'codex'"), [(4,)])
+            self.assertEqual({a["title"]: (a["level"], a["detail"]) for a in now()["attention"] if a["kind"] == "limit"}, {"codex": (1, "early"), "claude": (3, "out")}); self.assertEqual(importer.run()[0], 0)
+        finally:
+            log.unlink(missing_ok=True); other.unlink(missing_ok=True)
+            with psycopg.connect(config.database()) as db: db.execute("DELETE FROM log_positions WHERE path LIKE '%limits.jsonl' OR path LIKE '%hit.jsonl'")
+            importer.run()
+
+    def test_whose_turn_it_is(self):
+        log = ROOT / "codex/2026/main.jsonl"; head = meta("s-m", stamp(50), REPO, ""); head["payload"]["source"] = "app"; over = {"timestamp": stamp(1), "type": "event_msg", "payload": {"type": "task_complete"}}
+        try:
+            for last, more, state in ((2, [], "working"), (2, [over], "working"), (5, [over], "yours"), (15, [], "silent")):
+                write(log, lines(head, total(stamp(last), 5, 0, 1), *more))
+                with psycopg.connect(config.database()) as db: db.execute("DELETE FROM log_positions WHERE path = %s", (str(log),))
+                importer.run(); now = self.app.get("/api/now").json(); self.assertEqual([(t["id"], t["state"]) for t in now["turns"]], [("s-m", state)]); self.assertNotIn("codex", [a["agent"] for a in now["agents"]])
+        finally:
+            log.unlink()
+            with psycopg.connect(config.database()) as db: db.execute("DELETE FROM log_positions WHERE path = %s", (str(log),))
+            importer.run()
+
+    def test_notifications(self):
+        turn = lambda state: [{"id": "a", "tool": "codex", "state": state}]; loop = {"key": "loop:C-1", "kind": "loop", "about": "C-1", "title": "A thing", "level": 3, "amount": 2}; limit = {"key": "limit:x", "kind": "limit", "about": "x", "title": "codex", "level": 1, "amount": 81}
+        see = notify.picture; news = lambda a, b: [n[0] for n in notify.news(a, b)]
+        self.assertEqual(news(None, see([loop], turn("yours"))), []); self.assertEqual(news(see([], turn("working")), see([], turn("yours"))), ["Codex finished its turn"]); self.assertEqual(news(see([], turn("yours")), see([], turn("yours"))), [])
+        self.assertEqual(news(see([], []), see([loop, loop | {"key": "quiet:", "kind": "quiet"}], turn("yours"))), ["C-1 keeps being sent back"]); self.assertEqual(news(see([loop], []), see([loop | {"level": 4}], [])), [])
+        self.assertEqual(news(see([limit], []), see([limit | {"level": 2}], [])), ["Codex is close to its usage limit"])
+        shown = []; put = lambda on, **headers: self.app.put("/api/notify", json={"on": on}, headers=headers).status_code
+        def broken(*a): raise OSError("no")
+        real = notify.show, notify.possible
+        try:
+            notify.possible = lambda: True; notify.show = lambda *a: shown.append(a); self.assertEqual((put(True), notify.wanted()), (403, False))
+            self.assertEqual((put(True, **{"x-dashboard": "1"}), notify.wanted(), len(shown)), (200, True, 1)); notify.tell([("One", "x", "/"), ("Two", "y", "/")]); self.assertEqual(shown[-1], ("2 things need a look", "One. Two", "/"))
+            notify.show = broken; notify.tell([("One", "x", "/")]); self.assertEqual((put(False, **{"x-dashboard": "1"}), notify.wanted()), (200, False)); self.assertEqual((put(True, **{"x-dashboard": "1"}), notify.wanted()), (502, False))
+        finally: notify.show, notify.possible = real
 
     def test_same_name_gets_the_same_reason(self):
         first, second = [a["findings"][0] for a in self.story("C-001")["attempts"]]; put = lambda cause: self.app.put("/api/labels", json={"finding_id": first["id"], "cause": cause}, headers={"x-dashboard": "1"})

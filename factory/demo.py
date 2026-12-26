@@ -29,7 +29,8 @@ def build():
     codex = lambda name, at, cwd, agent, steps, end=None: write(HOME / "codex" / (name + ".jsonl"), "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in [
         {"timestamp": iso(at), "type": "session_meta", "payload": {"id": name, "timestamp": iso(at), "cwd": str(cwd), "source": {"subagent": {"thread_spawn": {"agent_path": "/root/" + agent}}} if agent else "app"}}, *steps, *([end] if end else [])]), at)
     iso = lambda t: t.isoformat().replace("+00:00", "Z")
-    used = lambda at, new, reused, out: {"timestamp": iso(at), "type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": new + reused, "cached_input_tokens": reused, "output_tokens": out}}}}
+    resets = (NOW + dt.timedelta(days=3, hours=5)).timestamp(); limit = lambda percent: {"rate_limits": {"primary": {"used_percent": percent, "window_minutes": 10080, "resets_at": resets}}}
+    used = lambda at, new, reused, out, more={}: {"timestamp": iso(at), "type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": new + reused, "cached_input_tokens": reused, "output_tokens": out}}} | more}
     def claude(name, at, end, cwd, new, reused, out):
         line = lambda t, **more: json.dumps({"timestamp": iso(t), "cwd": str(cwd)} | more, separators=(",", ":")) + "\n"
         write(HOME / "claude" / (NAME + "-made-up") / (name + ".jsonl"), line(at, type="user") + line(end, type="assistant", message={"id": name, "model": "claude", "stop_reason": "end_turn", "usage": {"input_tokens": new, "cache_read_input_tokens": reused, "output_tokens": out}}), end)
@@ -64,7 +65,8 @@ def build():
         write(REPO / ("docs/tickets/%s-%s.md" % (tid, title.lower().replace(" ", "-").replace("'", ""))), "# %s %s\n\n- **Status:** %s\n- **Assigned:** %s  **Reviewer:** %s\n" % (tid, title, status, worker, "codex" if worker == "claude" else "claude"), NOW - dt.timedelta(days=19))
     running = "F-%03d" % (len(TITLES) - 2); write(jobs / (running + "-codex-" + NOW.strftime("%Y%m%dT%H%M%SZ")) / "prompt.txt", "Build it.", NOW - minutes(9)); folder = REPO.parent / (NAME + "-wt") / running
     codex("now", NOW - minutes(9), folder, "builder", [used(NOW - minutes(1), 88000, 910000, 7000)])
-    days = [NOW - dt.timedelta(days=d) for d in range(15, -1, -1)]; codex("long", days[0], REPO, "", [used(d - minutes(4), (k + 1) * 610000, (k + 1) ** 2 * 5400000, (k + 1) * 52000) for k, d in enumerate(days)])
+    days = [NOW - dt.timedelta(days=d) for d in range(15, -1, -1)]; codex("long", days[0], REPO, "", [used(d - minutes(4), (k + 1) * 610000, (k + 1) ** 2 * 5400000, (k + 1) * 52000, limit((k - 11) * 14) if k > 11 else {}) for k, d in enumerate(days)])
+    claude("chat", NOW - minutes(200), NOW - minutes(6), REPO, 240000, 5200000, 21000)
     write(REPO / "STATE.md", "# State\nWave: Bookings\n\n**Status** Search and payment are live on the test pier. Refunds are next.\n**Remaining** Refunds, storm warnings.\n**Blockers** The owner decides which piers get the new prices.\n", NOW - minutes(50))
     write(HOME / "data/suggested_causes.json", json.dumps({"findings": causes, "not_findings": []}), NOW)
     write(HOME / "data/your-changes.json", json.dumps([{"day": str(better_from.astimezone().date()), "text": "Tickets list their tests before work starts"}]), NOW)

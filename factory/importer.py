@@ -8,7 +8,7 @@ from . import config, schema, sessions, words
 from .rows import Rows
 
 UTC = dt.timezone.utc
-TABLES = ("tickets", "attempts", "findings", "check_results", "commits", "sessions", "session_days", "notes")
+TABLES = ("tickets", "attempts", "findings", "check_results", "commits", "sessions", "session_days", "limits", "notes")
 JOB = re.compile(r"([A-Z]+-\d+)-(.+?)(?:-\d{8}\w*)?$")                      # C-042-agy-20261213T015337Z, and some named by hand
 
 
@@ -102,7 +102,7 @@ def git(rows, tickets):
 
 
 def orchestrator_note(rows):
-    path = config.REPO / "STATE.md"; text = read(path); newest = text.split("\n### ")[0]
+    path = config.REPO / "STATE.md"; text = read(path); newest = next((part for part in text.split("\n### ") if re.search(r"\*\*(?:Status|Remaining|Blockers):?\*\*", part)), "")      # with or without a heading above it
     for name, m in [("Wave", re.search(r"(?m)^Wave: (.+)", text))] + [(n, re.search(r"\*\*%s:?\*\* *(.+)" % n, newest)) for n in ("Status", "Remaining", "Blockers")]:
         if m: rows.put("notes", name, name=name, text=words.plain(m[1]), at=changed(path))
 

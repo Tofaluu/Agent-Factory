@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { put } from './data'
-import type { Alert } from './types'
-import { ago, compact, plural, shortDay, toolWords } from './words'
+import { messageFor } from './messages'
+import type { Alert, Ticket as T } from './types'
+import { ago, compact, plural, shortDay, toolWords, when } from './words'
 
 const Ticket = ({ id }: { id: string }) => <a href={'#/t/' + id}>{id}</a>
 
@@ -10,6 +11,8 @@ function words(a: Alert) {
   switch (a.kind) {
     case 'owner': return { what: <><Ticket id={id} /> is waiting for you</>, why: a.title }
     case 'loop': return { what: <><Ticket id={id} /> was sent back {plural(a.level, 'time')}</>, why: `${a.detail ? `“${a.detail}” came back in ${a.amount} of those reviews. ` : ''}Change the approach or the ticket before another round.` }
+    case 'limit': { const tool = toolWords[a.title as 'codex' | 'claude']; return a.detail === 'early' ? { what: <>{tool} may run out before its limit resets</>, why: `${a.amount}% is used. At the pace of the last day it is gone ${when(a.at)}.` }
+      : { what: <>{tool} {a.detail === 'out' ? 'has no usage left' : `has ${100 - (a.amount ?? 0)}% of its usage left`}</>, why: `It resets ${when(a.at)}.` } }
     case 'unmerged': return { what: <><Ticket id={id} /> is approved but not merged</>, why: `Approved ${ago(a.at)}. ${a.title}` }
     case 'slow': return { what: <>A {a.detail} of <Ticket id={id} /> is taking long</>, why: `It started ${ago(a.at)}. Usually it takes ${plural(a.amount ?? 0, 'minute')}. It may have stopped.` }
     case 'check': return { what: <>{id} failed {plural(a.level, 'time')} this week</>, why: `In ${plural(a.amount ?? 0, 'ticket')}, last ${ago(a.at)}.${a.detail === 'timeout' ? ' Each time it ran out of time, which often means a busy computer.' : ''}` }
@@ -18,13 +21,20 @@ function words(a: Alert) {
   }
 }
 
-export function Attention({ alerts, hidden, changed }: { alerts: Alert[]; hidden: number; changed: () => void }) {
+/** Copies a text ready to paste to an agent. The words change for a moment, so that the reader sees it worked. */
+function Copy({ to, text }: { to: string; text: string }) {
+  const [said, setSaid] = useState('')
+  const copy = () => navigator.clipboard.writeText(text).then(() => setSaid('Copied, paste it to ' + to), () => setSaid('The browser did not allow copying')).then(() => setTimeout(() => setSaid(''), 4000))
+  return <button type="button" onClick={copy} title={text}><span aria-live="polite">{said || `Copy a message for ${to}`}</span></button>
+}
+
+export function Attention({ alerts, tickets, hidden, changed }: { alerts: Alert[]; tickets: T[]; hidden: number; changed: () => void }) {
   const [error, setError] = useState(''), run = (doing: Promise<unknown>) => doing.then(() => { setError(''); changed() }, (e: Error) => setError(e.message))
   return <section className="attention" aria-labelledby="attention">
     <h2 id="attention">Needs attention</h2>
-    {alerts.length ? <ul>{alerts.map(a => { const { what, why } = words(a); return <li key={a.key} className={'is-' + a.kind}>
+    {alerts.length ? <ul>{alerts.map(a => { const { what, why } = words(a), message = messageFor(a, tickets); return <li key={a.key} className={'is-' + a.kind}>
       <div><h3>{what}</h3><p>{why}</p></div>
-      <button type="button" className="plain" onClick={() => run(put('/api/hidden', { key: a.key, level: a.level }))}>Hide<span className="unseen"> “{a.about ?? a.kind}”</span> until it gets worse</button></li> })}</ul>
+      <div className="acts">{message && <Copy {...message} />}<button type="button" className="plain" onClick={() => run(put('/api/hidden', { key: a.key, level: a.level }))}>Hide<span className="unseen"> “{a.about ?? a.kind}”</span> until it gets worse</button></div></li> })}</ul>
       : <p>Nothing right now. Tickets that go round in circles, wait for you or are forgotten show up here.</p>}
     {hidden > 0 && <p className="quiet">You hid {plural(hidden, 'alert')}. <button type="button" className="plain" onClick={() => run(put('/api/hidden', undefined, 'DELETE'))}>Show {hidden === 1 ? 'it' : 'them'} again</button></p>}
     {error && <p className="warn" role="alert">{error}</p>}
