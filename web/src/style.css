@@ -171,3 +171,4 @@ input, select, progress { accent-color: var(--brand) }
   .compare td[data-label]::before { content: attr(data-label); display: block; color: var(--soft); font-size: 14px }
 }
 .whole { white-space: nowrap }
+.rows.loose a, .desk .rows.loose a { grid-template-columns: minmax(0, 1fr) 104px }

@@ -190,7 +190,7 @@ class Dashboard(unittest.TestCase):
         try:
             put("codex/2026/f1.jsonl", meta("s-f1", stamp(30), REPO, "lamps"), *[call(wt % "C-001")] * 5, call("../Game-wt/C-003/a.py"), total(stamp(19), 40, 0, 1))
             put("codex/2026/f2.jsonl", meta("s-f2", stamp(30), REPO, "mixed"), call(wt % "C-001"), total(stamp(19), 40, 0, 1), call(wt % "C-003"), total(stamp(18), 45, 0, 1))
-            put("codex/2026/f5.jsonl", meta("s-f5", stamp(9), REPO, "roof"), call("../Game-wt/School-roof/x"), total(stamp(1), 6, 0, 1)); put("codex/2026/f6.jsonl", meta("s-f6", stamp(30), REPO, "red"), call("../Game-wt/C-003-red/x"), total(stamp(19), 7, 0, 1))
+            put("codex/2026/f5.jsonl", meta("s-f5", stamp(9), REPO, "roof"), *[call("../Game-wt/C-001/x")] * 6, call("../Game-wt/School-roof/x"), total(stamp(1), 6, 0, 1)); put("codex/2026/f6.jsonl", meta("s-f6", stamp(30), REPO, "red"), call("../Game-wt/C-003-red/x"), total(stamp(19), 7, 0, 1))
             put("codex/2026/f3.jsonl", meta("s-f3", stamp(30), REPO, "reader"), call("cat docs/tickets/C-003-x.md"), total(stamp(19), 3, 0, 1))
             put("codex/2026/f4.jsonl", app, total(stamp(29), 10, 0, 1), call("../Game-wt/C-001"), total(stamp(28), 30, 0, 1), *[call("ls")] * 10, total(stamp(27), 37, 0, 1), call("Game-wt/C-001 Game-wt/C-003"), total(stamp(26), 38, 0, 1), call("Game-wt/X-999"), total(stamp(25), 40, 0, 1))
             helper = put("claude/x-Game/s9/subagents/agent-1.jsonl", said(stamp(20), "m1", 5, 1, REPO) | {"message": said(stamp(20), "m1", 5, 1, REPO)["message"] | {"content": [{"type": "tool_use", "input": {"file": "Game-wt/C-001/a.py"}}]}}); put("claude/x-Game/s9/subagents/agent-1.meta.json", {"description": "Review the lamps"})
@@ -198,7 +198,7 @@ class Dashboard(unittest.TestCase):
                 {"s-f1": ("C-001", "build"), "s-f2": (None, "unknown"), "s-f3": ("C-003", "build"), "s-f5": (None, "build"), "s-f6": ("C-003", "build"), "s-main": (None, "coordinate"), "claude:agent-1": ("C-001", "review")})
             self.assertEqual((parts("s-f1"), parts("s-f2"), parts("s-main")), ({"": 40}, {"C-001": 40, "C-003": 5}, {"": 18, "C-001": 20, "X-999": 2}))          # ten commands without the folder end it, two folders at once are nobody's
             self.assertEqual(self.rows("SELECT sum(new_input) FROM session_days")[0][0], before + 40 + 45 + 3 + 40 + 5 + 6 + 7); self.assertEqual(importer.run()[0], 0); self.test_what_was_said_is_never_stored()
-            self.assertEqual({(t["work"], t["new_input"]) for t in self.story("C-003")["tokens"]}, {("build", 10), ("unknown", 5)}); self.assertEqual({f["folder"]: f["new_input"] for f in self.app.get("/api/costs").json()["folders"]}, {"School-roof": 6, "X-999": 2}); self.assertIn(("roof", "School-roof"), {(a["agent"], a["folder"]) for a in self.app.get("/api/now").json()["agents"]})
+            self.assertEqual({(t["work"], t["new_input"]) for t in self.story("C-003")["tokens"]}, {("build", 10), ("unknown", 5)}); self.assertEqual({f["folder"]: f["new_input"] for f in self.app.get("/api/costs").json()["folders"]}, {"School-roof": 6, "X-999": 2}); self.assertEqual([(u["name"], u["agents"]) for u in self.app.get("/api/now").json()["untracked"]], [("School", ["roof"])]); self.assertIn(("roof", "School-roof"), {(a["agent"], a["folder"]) for a in self.app.get("/api/now").json()["agents"]})
         finally:
             for f in files: f.unlink()
             with psycopg.connect(config.database()) as db: db.execute("DELETE FROM log_positions WHERE path LIKE '%f_.jsonl' OR path LIKE '%agent-1.jsonl'")

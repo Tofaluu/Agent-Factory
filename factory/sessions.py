@@ -42,9 +42,11 @@ def touch(line, state):
     elif on: state["on"] = [on[0], on[1] + 1] if on[1] < 9 else None
 
 
-def place_of(state, tickets):
-    """The folder nearly all commands used, which is a ticket's or nobody's; without any folder, the only ticket whose file was opened."""
+def place_of(state, tickets, agent=""):
+    """The folder nearly all commands used, which is a ticket's or nobody's; without any folder, the only ticket whose file was opened.
+    A Codex helper's log begins with a copy of the conversation that started it, so a folder named after the helper goes first."""
     folders, files = state.get("folders", {}), state.get("files", {})
+    if agent and (own := [f for f in folders if f not in tickets and f.lower().endswith("-" + agent.lower())]): return max(own, key=folders.get), "worked in a folder with its own name"
     if folders: best = max(folders, key=folders.get); return (best, "worked in the ticket's folder" if best in tickets else "worked in a folder without a ticket") if folders[best] >= 0.8 * sum(folders.values()) else None
     return (next(iter(files)), "used only this ticket's file") if len(files) == 1 and next(iter(files)) in tickets else None
 
@@ -138,7 +140,7 @@ def collect(rows, positions, tickets, worked):
             tid, how = inside[1], "ran in the ticket's folder"; work = work_from(agent)
             near = min(((abs((begin - at).total_seconds()), key, role) for begin, key, role in starts.get(tid, [])), default=(999,))
             if near[0] < 120: attempt = near[1]; work = "review" if near[2] == "review" else "build"
-        elif not main and (found := place_of(s, tickets)):
+        elif not main and (found := place_of(s, tickets, agent)):
             tid, how = found; work = work_from(agent)
             if tid not in tickets: tid, folder = None, tid
         elif m := re.search(r"[a-z](\d{2,3})(?:final)?$", agent):

@@ -90,7 +90,7 @@ def now():
     """Every ticket and where it stands, the coordinator's newest note, and how fresh all this is."""
     with server.pool.connection() as db:
         notes = {n["name"]: n for n in db.execute("SELECT * FROM notes")}; last = db.execute("SELECT max(started_at) AS at FROM imports").fetchone()["at"]; hidden = db.execute("SELECT count(*) AS n FROM hidden_alerts").fetchone()["n"]
-    return {"tickets": ask("tickets", id=None), "agents": ask("agents"), "turns": ask("turns"), "limits": ask("limits"), "notify": notify.wanted() if notify.possible() else None, "attention": ask("attention", today=dt.date.today()), "note": {k: n["text"] for k, n in notes.items()}, "note_at": notes.get("Status", {}).get("at"),
+    return {"tickets": ask("tickets", id=None), "agents": ask("agents"), "turns": ask("turns"), "untracked": ask("untracked"), "limits": ask("limits"), "notify": notify.wanted() if notify.possible() else None, "attention": ask("attention", today=dt.date.today()), "note": {k: n["text"] for k, n in notes.items()}, "note_at": notes.get("Status", {}).get("at"),
             "hidden": hidden, "demo": config.DEMO, "imported_at": last, "problem": server.problem}
 
 

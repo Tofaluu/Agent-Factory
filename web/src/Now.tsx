@@ -2,7 +2,7 @@ import { Attention } from './Attention'
 import { Rows } from './parts'
 import { Side } from './Side'
 import type { Now, State, Ticket } from './types'
-import { plural, toolWords } from './words'
+import { ago, plural, toolWords } from './words'
 
 const Group = ({ title, hint, tickets }: { title: string; hint?: string; tickets: Ticket[] }) =>
   tickets.length > 0 && <section><h2>{title} {hint && <small>{hint}</small>}</h2><Rows tickets={tickets} /></section>
@@ -22,6 +22,8 @@ export function NowPage({ data, again }: { data: Now; again: () => void }) {
         <Group title="Needs you or a merge" tickets={by('needs you', 'approved').filter(t => !data.attention.some(a => a.about === t.id))} />
         <Group title="Running" hint="an agent started and has not answered yet" tickets={running} />
         <Group title="Under way" hint="active in the last three days" tickets={active} />
+        {data.untracked.length > 0 && <section><h2>Under way without a ticket <small>active in the last day</small></h2><ul className="rows loose">{data.untracked.map(u =>
+          <li key={u.name}><a href="#/costs"><span><b>{u.name}</b> {plural(u.helpers, 'helper')}<small>{u.agents.join(', ')}{u.helpers > u.agents.length && ' and more'}</small></span><span className="when">{ago(u.last_active)}</span></a></li>)}</ul></section>}
         <Group title="Done this week" hint={plural(done.length, 'ticket')} tickets={done.slice(0, 8)} />
         {done.length > 8 && <p><a href="#/all">See every ticket</a></p>}
         <Folded title="Quiet for over three days" tickets={by('quiet')} />

@@ -11,7 +11,7 @@ export interface Agent { tool: Tool; agent: string; work: string; model: string 
 export interface Turn { id: string; tool: Tool; model: string | null; started_at: string; last_active: string; state: 'working' | 'yours' | 'silent' }
 export interface Limit { tool: Tool; minutes: number; used: number; resets_at: string; seen: string; runs_out: string | null }
 export interface Alert { key: string; kind: 'owner' | 'limit' | 'loop' | 'unmerged' | 'slow' | 'check' | 'conversation' | 'quiet'; about: string | null; title: string | null; level: number; detail: string | null; amount: number | null; at: string | null }
-export interface Now { tickets: Ticket[]; agents: Agent[]; turns: Turn[]; limits: Limit[]; notify: boolean | null; attention: Alert[]; hidden: number; demo: boolean; note: Partial<Record<'Wave' | 'Status' | 'Remaining' | 'Blockers', string>>; note_at: string | null; imported_at: string | null; problem: string }
+export interface Now { tickets: Ticket[]; agents: Agent[]; turns: Turn[]; untracked: { name: string; sessions: number; last_active: string; agents: string[]; helpers: number }[]; limits: Limit[]; notify: boolean | null; attention: Alert[]; hidden: number; demo: boolean; note: Partial<Record<'Wave' | 'Status' | 'Remaining' | 'Blockers', string>>; note_at: string | null; imported_at: string | null; problem: string }
 
 export interface Finding { id: string; name: string | null; summary: string; topic: string | null; cause: Cause | null; yours: boolean; suggested_from: 'claude' | 'same name' | null }
 export interface Open extends Finding { ticket_id: string; title: string; day: string }
