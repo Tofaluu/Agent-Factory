@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS attempts (
   round      integer,
   started_at timestamptz,
   ended_at   timestamptz,
+  day        date,                       -- on this PC's calendar
   day_only   boolean NOT NULL DEFAULT false,  -- only the date was written down
   outcome    text CHECK (outcome IN ('approved', 'changes needed', 'no clear verdict', 'skipped', 'passed', 'failed', 'handed over', 'blocked')),
   source     text NOT NULL);
@@ -62,6 +63,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   model      text,
   started_at timestamptz NOT NULL,
   last_active timestamptz NOT NULL,        -- the last time it used tokens
+  finished   boolean NOT NULL,             -- its log says that the turn is over
   matched_by text NOT NULL);
 CREATE INDEX IF NOT EXISTS sessions_by_ticket ON sessions (ticket_id);
 

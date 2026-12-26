@@ -24,6 +24,7 @@ export function NowPage({ data }: { data: Now }) {
     <Group title="Quiet" hint="unfinished, and nothing has happened for over three days" tickets={by('quiet')} />
     <Group title="Done this week" hint={plural(done.length, 'ticket')} tickets={done.slice(0, 12)} />
     {done.length > 12 && <p><a href="#/all">See every ticket</a></p>}
+    <Group title="Set aside" tickets={by('set aside')} />
     <Group title="Not started" tickets={by('not started')} />
   </>
 }

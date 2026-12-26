@@ -1,14 +1,15 @@
 """The dashboard's web server. Only this PC can reach it. The one thing a page can change is the reader's own label for a finding."""
-import json, logging, threading
+import datetime as dt, json, logging, re, threading
 from contextlib import asynccontextmanager
 from typing import Literal
+import psycopg
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from . import config, importer, schema
+from . import config, importer, postgres, schema
 
 EVERY = 60                                                                # seconds between imports
 SQL = {p.stem: p.read_text(encoding="utf-8") for p in (config.HERE / "sql").glob("*.sql")}
@@ -21,10 +22,13 @@ class Server:
 
     def keep_importing(self):
         while not self.stop.is_set():
-            try: importer.run(self.url); self.problem = ""
+            try: importer.run(self.url); self.problem = ""; wait = EVERY
             except Exception as e:                                        # the pages keep the last good import, and say that it is old
-                self.problem = type(e).__name__; log.exception("import failed")
-            self.stop.wait(EVERY)
+                self.problem = type(e).__name__; wait = 10; log.exception("import failed")
+                if isinstance(e, psycopg.OperationalError):               # the database is gone: bring it back
+                    try: postgres.start()
+                    except Exception: log.exception("the database did not start")
+            self.stop.wait(wait)
 
 
 server = Server()
@@ -85,17 +89,17 @@ def now():
 
 @app.get("/api/tickets/{tid}")
 def story(tid: str):
-    found = ask("tickets", id=tid)
-    if not found: raise HTTPException(404, "There is no ticket " + tid[:40])
+    found = ask("tickets", id=tid) if re.fullmatch(r"[A-Z]+-\d+", tid) else None
+    if not found: raise HTTPException(404, "There is no such ticket")
     return {"ticket": found[0], **{part: ask("story_" + part, id=tid) for part in ("attempts", "commits", "repeats", "tokens")}}
 
 
 @app.get("/api/patterns")
-def patterns(): return {part: ask("patterns_" + part) for part in ("weeks", "rounds", "causes", "repeats", "builders", "checks")}
+def patterns(): return {part: ask("patterns_" + part) for part in ("weeks", "rounds", "causes", "repeats", "builders", "checks", "gaps")}
 
 
 @app.get("/api/costs")
-def costs(days: int = Query(30, ge=1, le=3650)): return {part: ask("costs_" + part, days=days) for part in ("days", "work", "tickets", "sessions")}
+def costs(days: int = Query(30, ge=1, le=3650)): return {part: ask("costs_" + part, days=days, today=dt.date.today()) for part in ("days", "work", "tickets", "sessions")}
 
 
 class Label(BaseModel):

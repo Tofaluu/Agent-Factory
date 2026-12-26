@@ -6,7 +6,7 @@ import { causeWords, percent, plural, shortDay } from './words'
 export function PatternsPage() {
   const { data, error } = useData<Patterns>('/api/patterns')
   if (!data) return <Waiting error={error} />
-  const { weeks, rounds, causes, repeats, builders, checks } = data, sum = (n: number[]) => n.reduce((a, b) => a + b, 0)
+  const { weeks, rounds, causes, repeats, builders, checks, gaps } = data, gap = gaps[0], sum = (n: number[]) => n.reduce((a, b) => a + b, 0)
   const tickets = sum(weeks.map(w => w.tickets)), atOnce = sum(weeks.map(w => w.at_once)), decided = causes.filter(c => c.cause !== 'none'), open = causes.find(c => c.cause === 'none')?.findings ?? 0
   return <>
     {error && <Waiting error={error} />}
@@ -15,12 +15,13 @@ export function PatternsPage() {
     <div className="two">
       <section><h2>Approved at once, by week</h2><p className="quiet">Weeks start on Monday and count tickets by their first review.</p>
         <Bars rows={weeks.map(w => ({ key: w.week, label: shortDay(w.week), size: w.at_once / w.tickets, text: `${percent(w.at_once, w.tickets)} of ${w.tickets}` }))} /></section>
-      <section><h2>Reviews until done</h2><p className="quiet">Finished tickets, by how many reviews they needed.</p>
+      <section><h2>Reviews until done</h2><p className="quiet">Finished tickets with a recorded approval, by how many reviews they needed.{gap && ` ${plural(gap.done_without_approval, 'other finished ticket')} have none on record.`}</p>
         <Bars rows={rounds.map(r => ({ key: String(r.reviews), label: r.reviews === 6 ? '6 or more' : plural(r.reviews, 'review'), size: r.tickets, text: plural(r.tickets, 'ticket') }))} /></section>
     </div>
     <h2>Why work was sent back</h2>
     <p className="quiet">Claude suggested most of these reasons from the review’s words. You can correct them on a ticket’s page, and your choice counts.</p>
     <Bars rows={decided.map(c => ({ key: c.cause, label: causeWords[c.cause as keyof typeof causeWords], size: c.findings, text: `${plural(c.findings, 'finding')} in ${plural(c.tickets, 'ticket')}` }))} />
+    {gap && gap.reviews_in_prose > 0 && <p className="quiet">{plural(gap.reviews_in_prose, 'more review')} sent work back in running text without a list. Read those on the ticket’s own file.</p>}
     {open > 0 && <p className="quiet">{plural(open, 'finding')} without a reason yet.</p>}
     <h2>Problems that kept coming back</h2>
     <p className="quiet">The same problem in three or more reviews of one ticket. Often the ticket itself needs changing.</p>

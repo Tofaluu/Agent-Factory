@@ -17,7 +17,8 @@ Double-click **Agent factory** on the desktop. It starts in a few seconds and op
 | Patterns | How often work passes at once, why it is sent back, which problems keep returning, which checks fail |
 | Costs | Tokens by day, by kind of work, by ticket and by conversation |
 
-Your own reasons are the only thing it stores that cannot be read again. A copy is kept in `.data/your-labels.json`.
+Two things it stores cannot be read again: your own reasons (a copy is kept in `.data/your-labels.json`), and the token counts of session logs that Codex or Claude
+have deleted since. Keep the `.data` folder if you want to keep those.
 
 ## How it works
 

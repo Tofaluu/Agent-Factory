@@ -125,14 +125,38 @@ class Dashboard(unittest.TestCase):
         finally: (REPO / "docs/away").rename(tickets)
         self.assertEqual(len(self.app.get("/api/now").json()["tickets"]), 5)
 
+    def test_deleted_log_keeps_its_tokens(self):
+        log = ROOT / "codex/2026/b.jsonl"; old = log.read_bytes(); log.unlink()
+        try: importer.run(); self.assertEqual(self.rows("SELECT sum(new_input) FROM session_days WHERE session_id = 's-b'"), [(7,)])
+        finally: log.write_bytes(old); importer.run()
+
+    def test_finished_agent_is_not_at_work(self):
+        log = ROOT / "codex/2026/a.jsonl"; old = log.read_bytes()
+        try:
+            for kind, count in (("task_complete", 0), ("task_started", 1)):
+                with open(log, "ab") as f: f.write(lines({"timestamp": stamp(1), "type": "event_msg", "payload": {"type": kind}}).encode())
+                importer.run(); self.assertEqual(len(self.app.get("/api/now").json()["agents"]), count, kind)
+        finally: log.write_bytes(old); importer.run()
+
+    def test_reviews_written_in_the_ticket(self):
+        path = REPO / "docs/tickets/C-003-x.md"; old, at = path.read_bytes(), path.stat().st_mtime_ns; day = (NOW.astimezone() - dt.timedelta(days=1)).date()
+        heads = "\n\n".join(h % day for h in ("### Review (codex-review, %s)\n\nchanges needed\n- Fix it.", "### Review (codex-review, %s) \u2014 Round 2 code\n\n**Approve code.** Good.", "### Review round 3 (claude, %s)\n\n**Verdict:** approve",
+                 "**Review (codex-review, %s)** approve 123abc.", "### Answer to the first review (claude, %s)\n\napprove", "### Review (codex, %s), round 4 handoff\n\napprove"))
+        try:
+            path.write_bytes(old + ("\n" + heads).encode()); importer.run(); found = self.story("C-003")["attempts"]
+            self.assertEqual([a["outcome"] for a in found], ["changes needed", "approved", "approved", "approved"]); finding = found[0]["findings"][0]["id"]
+            path.write_bytes(old + ("\n### Review (claude, %s)\n\nchanges needed\n- Something earlier.\n\n" % day + heads).encode()); importer.run()
+            self.assertEqual({f["id"]: f["summary"] for a in self.story("C-003")["attempts"] for f in a["findings"]}[finding], "Fix it.")        # an added review does not move the others' reasons
+        finally: path.write_bytes(old); os.utime(path, ns=(at, at)); importer.run()
+
     def test_pages_and_limits(self):
         for path in ("/api/patterns", "/api/costs?days=30", "/api/health"): self.assertEqual(self.app.get(path).status_code, 200, path)
-        self.assertEqual((self.app.get("/api/tickets/X-9").status_code, self.app.get("/api/costs?days=0").status_code), (404, 422))
+        self.assertEqual((self.app.get("/api/tickets/X-9").status_code, self.app.get("/api/tickets/C%00").status_code, self.app.get("/api/costs?days=0").status_code), (404, 404, 422))
         self.assertEqual(self.app.get("/api/now", headers={"host": "evil.example"}).status_code, 400)
         self.assertEqual(self.app.post("/api/stop").status_code, 403)
 
     def test_verdicts(self):
-        for text, want in (("approved\n", "approved"), ("**Changes needed**\n- x", "changes needed"), ("green\napprove", "approved"), ("I could not decide.", "no clear verdict"), ("", None)): self.assertEqual(words.verdict(text), want, text)
+        for text, want in (("approved\n", "approved"), ("**Changes needed**\n- x", "changes needed"), ("green\napprove", "approved"), ("**Verdict:** approve", "approved"), ("I could not decide.", "no clear verdict"), ("", None)): self.assertEqual(words.verdict(text), want, text)
 
 
 if __name__ == "__main__": unittest.main()

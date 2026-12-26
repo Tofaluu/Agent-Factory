@@ -2,7 +2,7 @@ import type { Attempt, Cause, State } from './types'
 
 export const stateWords: Record<State, string> = {
   'needs you': 'Needs you', running: 'Running', 'sent back': 'Sent back', approved: 'Approved, not merged', 'waiting for review': 'Waiting for review',
-  'in progress': 'In progress', blocked: 'Blocked', quiet: 'Quiet', 'not started': 'Not started', done: 'Done',
+  'in progress': 'In progress', blocked: 'Blocked', quiet: 'Quiet', 'set aside': 'Set aside', 'not started': 'Not started', done: 'Done',
 }
 export const stateTone: Partial<Record<State, string>> = { 'needs you': 'you', 'sent back': 'bad', blocked: 'bad', approved: 'good', done: 'good' }
 export const causeWords: Record<Cause, string> = {

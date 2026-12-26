@@ -1,14 +1,19 @@
 """Reads Codex's and Claude's own logs for tokens. Only numbers, times, folders and agent names are kept, never what was said."""
 import datetime as dt, json, re
+from pathlib import Path
 from . import config
+
+
+READER = 2                                                                       # raise it when a log should be read again from its start
 
 
 def read_log(path, known, tool):
     """Continues where the last read stopped. State: who the session is, and its tokens per day."""
-    position, state = known or (0, {"days": {}, "total": [0, 0, 0]})
+    fresh = lambda: (0, {"days": {}, "total": [0, 0, 0], "reader": READER, "tool": tool})
+    position, state = known if known and known[1].get("reader") == READER else fresh()
     size = path.stat().st_size
     if size == position: return position, state, False
-    if size < position: position, state = 0, {"days": {}, "total": [0, 0, 0]}   # the file was replaced
+    if size < position: position, state = fresh()                                # the file was replaced
     with open(path, "rb") as f:
         f.seek(position)
         for line in f:
@@ -39,6 +44,8 @@ def codex_line(line, state):
         total = [t["input_tokens"] - t["cached_input_tokens"], t["cached_input_tokens"], t["output_tokens"]]; old = state["total"]
         if sum(total) < sum(old): old = [0, 0, 0]
         state["last"] = r["timestamp"]; add(state, local_day(r["timestamp"]), *[max(0, a - b) for a, b in zip(total, old)]); state["total"] = total
+    elif b'"task_started"' in line[:300]: state["done"] = False
+    elif b'"task_complete"' in line[:300] or b'"turn_aborted"' in line[:300]: state["done"] = True
     elif not state.get("model") and b'"turn_context"' in line[:200]: state["model"] = json.loads(line)["payload"].get("model")
 
 
@@ -55,7 +62,7 @@ def claude_line(line, state):
     if state.get("message") == m.get("id"):                                      # one answer is logged in several pieces, each with the total so far
         add(state, state["message_day"], *[a - b for a, b in zip(now, state["message_use"])])
     else: state["message_day"] = day; add(state, day, *now)
-    state["message"], state["message_use"] = m.get("id"), now
+    state["message"], state["message_use"], state["done"] = m.get("id"), now, m.get("stop_reason") == "end_turn"
 
 
 def every_log():
@@ -71,9 +78,15 @@ def collect(rows, positions, tickets, worked):
     for t in tickets: numbers.setdefault(t.split("-")[1].lstrip("0"), set()).add(t)
     for key, a in rows.get("attempts").items():
         if a["started_at"] and not a["day_only"]: starts.setdefault(a["ticket_id"], []).append((a["started_at"], key, a["role"]))
-    for tool, path in every_log():
-        position, s, new = read_log(path, positions.get(str(path)), tool)
-        if new: moved[str(path)] = (position, s)
+    def logs():
+        here = set()
+        for tool, path in every_log():
+            here.add(str(path)); position, s, new = read_log(path, positions.get(str(path)), tool)
+            if new: moved[str(path)] = (position, s)
+            yield tool, path, s
+        for path, (_, s) in positions.items():                                   # the tools delete old logs; what was read from them stays
+            if path not in here and s.get("tool"): yield s["tool"], Path(path), s
+    for tool, path, s in logs():
         cwd = s.get("cwd", "").replace("\\", "/").rstrip("/")
         if "at" not in s or config.REPO.name not in cwd: continue
         at = dt.datetime.fromisoformat(s["at"].replace("Z", "+00:00")); agent = s.get("agent") or ""
@@ -91,7 +104,7 @@ def collect(rows, positions, tickets, worked):
         elif tool == "claude" and "subagents" not in path.parts and cwd.endswith("/" + config.REPO.name): work, how = "coordinate", "ran in the main folder, many tickets"
         key = s.get("id") or "claude:" + path.stem
         rows.put("sessions", key, id=key, tool=tool, ticket_id=tid, attempt_id=attempt, agent=agent or ("codex" if tool == "codex" else "claude"), work=work,
-                 model=s.get("model"), started_at=at, last_active=max(at, dt.datetime.fromisoformat(s.get("last", s["at"]).replace("Z", "+00:00"))), matched_by=how)
+                 model=s.get("model"), started_at=at, last_active=max(at, dt.datetime.fromisoformat(s.get("last", s["at"]).replace("Z", "+00:00"))), finished=bool(s.get("done")), matched_by=how)
         for day, (new_input, reused, output) in s["days"].items():
             if new_input or reused or output: rows.put("session_days", (key, day), session_id=key, day=day, new_input=max(0, new_input), reused_input=max(0, reused), output=max(0, output))
     return moved

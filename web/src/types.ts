@@ -1,5 +1,5 @@
 // The shapes the server answers with. Times are ISO strings.
-export type State = 'needs you' | 'running' | 'sent back' | 'approved' | 'waiting for review' | 'in progress' | 'blocked' | 'quiet' | 'not started' | 'done'
+export type State = 'needs you' | 'running' | 'sent back' | 'approved' | 'waiting for review' | 'in progress' | 'blocked' | 'quiet' | 'set aside' | 'not started' | 'done'
 export type Cause = 'unclear_ticket' | 'bug' | 'missing_test' | 'regression' | 'environment' | 'scope' | 'paperwork' | 'missing_proof'
 
 export interface Ticket {
@@ -28,6 +28,7 @@ export interface Patterns {
   causes: { cause: Cause | 'none'; findings: number; tickets: number; yours: number }[]
   repeats: { id: string; title: string; topic: string; reviews: number; of_reviews: number }[]
   builders: { builder: string; tickets: number; at_once: number }[]
+  gaps: { reviews_in_prose: number; done_without_approval: number }[]
   checks: { suite: string; failures: number; runs: number; timeouts: number; usual_seconds: number | null }[]
 }
 export interface Costs {

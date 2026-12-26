@@ -4,6 +4,7 @@ python -m factory serve     what the first one starts in the background"""
 import ctypes, json, logging, socket, subprocess, sys, time, urllib.error, urllib.request, webbrowser
 from . import config, postgres
 
+TAKEN = 3
 HOME = "http://127.0.0.1:%d" % config.WEB_PORT
 
 
@@ -14,12 +15,12 @@ def answers():
 
 
 def serve():
+    door = socket.socket()
+    try: door.bind(("127.0.0.1", config.WEB_PORT))                         # first, so a second copy ends here and touches neither the log nor the database
+    except OSError: return TAKEN
     config.DATA.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(filename=config.DATA / "dashboard.log", filemode="w", level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
-    door = socket.socket()
-    try: door.bind(("127.0.0.1", config.WEB_PORT))                         # first, so a second copy ends here and never touches the database
-    except OSError: logging.error("port %d is already in use", config.WEB_PORT); return 1
     try:
         import uvicorn
         postgres.start()
@@ -42,7 +43,7 @@ def start():
                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
         until = time.time() + 90
         while not answers():
-            if background.poll() is not None or time.time() > until:
+            if background.poll() not in (None, TAKEN) or time.time() > until:         # taken: another copy is starting, wait for that one
                 tell("The dashboard could not start. The reason is at the end of\n%s" % (config.DATA / "dashboard.log")); return 1
             time.sleep(0.3)
     if "--quiet" not in sys.argv: webbrowser.open(HOME)
@@ -50,7 +51,7 @@ def start():
 
 
 def stop():
-    if not answers(): print("It was not running."); return 0
+    if not answers(): postgres.stop(); print("It was not running."); return 0
     urllib.request.urlopen(urllib.request.Request(HOME + "/api/stop", method="POST", headers={"x-dashboard": "1"}), timeout=5).close()
     until = time.time() + 60
     while (config.DATA / "pg/postmaster.pid").exists() or answers():

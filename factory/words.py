@@ -15,11 +15,11 @@ def answer(text):
 
 def verdict(text):
     for line in text.splitlines():
-        line = line.strip().lower().strip("*`#- ")
+        line = re.sub(r"^(?:(?:verdict|round \d+)\W+)+", "", line.strip().lower().strip("*`#- "))
         if line in ("", "green", "red"): continue
         if line.startswith("skipped"): return "skipped"
         if line.startswith("changes needed"): return "changes needed"
-        if re.match(r"approved?\b", line): return "approved"
+        if re.match(r"approved?\b|technical diff approved\b", line): return "approved"
     return "no clear verdict" if text.strip() else None
 
 
@@ -39,7 +39,19 @@ def findings(text):
 
 def same_review(text):
     """What identifies a review, to notice when it is filed twice."""
-    return [plain(x)[:120] for x in bullets(text)]
+    whole = plain(re.sub(r"\A\s*(?:green|red)\s*\n", "", text))
+    return [plain(x)[:120] for x in bullets(text)] or ([whole] if len(whole) > 40 else [])       # a bare "approve" identifies nothing
+
+
+REVIEW = re.compile(r"(?m)^(?:#{2,4} (?!Answer|Worker|Handoff|Commit|Visual|Orchestrator)(?:[\w-]+ ){0,3}?(?:re-)?review(?: round \d+)? \((?P<who>[\w-]+), (?P<day>\d{4}-\d\d-\d\d)[^)\n]*\)"
+                    r"(?!.*handoff).*$|\*\*Review \((?P<who2>[\w-]+), (?P<day2>\d{4}-\d\d-\d\d)\)\*\*)", re.I)
+
+
+def written_reviews(text):
+    """(who, day, words) of each review that is written in a ticket, in order."""
+    for m in REVIEW.finditer(text):
+        body = text[m.end():]; end = re.search(r"(?m)^#{2,3} ", body) if m["who"] else re.search(r"\n\s*\n", body)
+        yield m["who"] or m["who2"], m["day"] or m["day2"], body[:end.start()] if end else body
 
 
 def field(text, name):

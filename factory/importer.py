@@ -1,7 +1,8 @@
 """Reads the records CampusHD2D's agents leave behind into PostgreSQL. It never writes to CampusHD2D. Running it again changes nothing.
 
     python -m factory.importer"""
-import datetime as dt, json, re, subprocess, time
+import datetime as dt, hashlib, json, re, subprocess, time
+from pathlib import Path
 import psycopg
 from . import config, schema, sessions, words
 from .rows import Rows
@@ -26,7 +27,7 @@ def every_ticket():
 def ticket(rows, tid, on_main):
     inside = next(iter((config.TREES / tid / "docs/tickets").glob(tid + "-*.md")), None); text = read(on_main); main_says = words.field(text, "Status")
     path = on_main
-    if inside and not main_says.startswith("done"): path, text = inside, read(inside)      # work under way is newer in its worktree
+    if inside and not main_says.startswith(("done", "blocked")): path, text = inside, read(inside)      # work under way is newer in its worktree
     title = (text.splitlines() or [tid])[0].lstrip("# ").removeprefix(tid).strip(" :")
     rows.put("tickets", tid, id=tid, title=title or tid, status=words.field(text, "Status") or "unknown", main_status=main_says or None, assigned=words.field(text, "Assigned") or None,
              reviewer=words.field(text, "Reviewer") or None, source=str(path), file_changed=changed(path) if path == inside else None)
@@ -34,7 +35,7 @@ def ticket(rows, tid, on_main):
 
 
 def attempt(rows, key, tid, role, text, said, start, end, actor=None, round=None, source=None, day_only=False):
-    rows.put("attempts", key, id=key, ticket_id=tid, role=role, actor=actor, round=round, started_at=start, ended_at=end, day_only=day_only, outcome=said, source=str(source))
+    rows.put("attempts", key, id=key, ticket_id=tid, role=role, actor=actor, round=round, started_at=start, ended_at=end, day=(end or start).astimezone().date() if end or start else None, day_only=day_only, outcome=said, source=str(source))
     if role == "review" and said == "changes needed":
         for i, (name, summary) in enumerate(words.findings(text)):
             rows.put("findings", (key, i), id="%s#%d" % (key, i), attempt_id=key, position=i, name=name, summary=summary, suggested_cause=None, suggested_topic=None)
@@ -70,12 +71,21 @@ def jobs(rows, tid, folders):
                         f("reviewer-result") if text else f("reviewer-prompt"))
 
 
-def handoff_reviews(rows, tid, text):
-    """Reviews written only in the ticket: work done from an app leaves no result files."""
-    if any(a["ticket_id"] == tid and a["outcome"] in ("approved", "changes needed") for a in rows.get("attempts").values()): return
-    for i, (who, day, body) in enumerate(re.findall(r"(?ms)^### Review \(([\w-]+), (\d{4}-\d\d-\d\d)\)\n(.*?)(?=^###? |\Z)", text)):
-        noon = dt.datetime.fromisoformat(day + "T12:00:00").astimezone() + dt.timedelta(seconds=i)      # keeps their order
-        attempt(rows, "%s/handoff/%d" % (tid, i), tid, "review", body, words.verdict(body), noon, noon, who, source=rows.get("tickets")[tid]["source"], day_only=True)
+def written_reviews(rows, tid, text):
+    """Reviews in the ticket's own text that no result file holds: work done from an app leaves no files. Only their date is known, so each is placed at the
+    end of that day, before the merge if there was one."""
+    on_file = [(a["day"], a["outcome"]) for a in rows.get("attempts").values() if a["ticket_id"] == tid and a["role"] == "review" and a["outcome"]]
+    source = rows.get("tickets")[tid]["source"]; missing = []
+    for who, day, body in words.written_reviews(text):
+        said, day = words.verdict(body), dt.date.fromisoformat(day)
+        same = next((f for f in on_file if f[1] == said and abs((f[0] - day).days) < 2), None)           # agents write the date of another time zone now and then
+        if same: on_file.remove(same)
+        elif said: missing.append((who, day, body, said))
+    merges = [c["at"].astimezone() for c in rows.get("commits").values() if c["ticket_id"] == tid and c["is_merge"]]
+    for i, (who, day, body, said) in enumerate(missing):
+        at = min([dt.datetime.combine(day, dt.time(23)).astimezone(), changed(Path(source))] + [m for m in merges if m.date() == day]) - dt.timedelta(seconds=len(missing) - i)
+        key = "%s/written/%s" % (tid, hashlib.sha256((who + str(day) + words.plain(body)[:200]).encode()).hexdigest()[:10])          # stays the same when other reviews are added
+        attempt(rows, key, tid, "review", body, said, at, at, who, source=source, day_only=True)
 
 
 def git(rows, tickets):
@@ -112,7 +122,7 @@ def collect(positions):
     for job in sorted((config.REPO / "Saved/agent_jobs").iterdir()):
         if (m := JOB.match(job.name)) and job.is_dir(): folders.setdefault(m[1], []).append(job)
     texts = {tid: ticket(rows, tid, path) for tid, path in tickets.items()}; worked = git(rows, tickets)
-    for tid, text in texts.items(): jobs(rows, tid, folders.get(tid, [])); handoff_reviews(rows, tid, text)
+    for tid, text in texts.items(): jobs(rows, tid, folders.get(tid, [])); written_reviews(rows, tid, text)
     orchestrator_note(rows); suggestions(rows)
     return rows, sessions.collect(rows, positions, tickets, worked)
 
@@ -123,7 +133,11 @@ def run(url=None):
     with psycopg.connect(url or config.database()) as db:
         db.execute("SELECT pg_advisory_xact_lock(8321)")                                    # one import at a time
         schema.apply(db)
-        rows, moved = collect({p: (n, s) for p, n, s in db.execute("SELECT path, position, state FROM log_positions")})
+        for again in (True, True, False):
+            try: rows, moved = collect({p: (n, s) for p, n, s in db.execute("SELECT path, position, state FROM log_positions")}); break
+            except OSError:                                                                 # an agent moved or locked a file just then
+                if not again: raise
+                time.sleep(1)
         count = rows.write(db, TABLES)
         with db.cursor() as c:
             c.executemany("INSERT INTO log_positions VALUES (%s, %s, %s) ON CONFLICT (path) DO UPDATE SET position = excluded.position, state = excluded.state",

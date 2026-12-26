@@ -28,7 +28,7 @@ export function useData<T>(path: string) {
 
 /** The part of the address after #, such as /t/C-042. */
 export function useRoute() {
-  const read = () => decodeURI(location.hash.slice(1)) || '/'
+  const read = () => { try { return decodeURI(location.hash.slice(1)) || '/' } catch { return 'unreadable' } }
   const [route, setRoute] = useState(read)
   useEffect(() => { const change = () => setRoute(read()); addEventListener('hashchange', change); return () => removeEventListener('hashchange', change) }, [])
   return route

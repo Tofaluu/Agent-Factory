@@ -34,7 +34,8 @@ export function CostsPage() {
     <p className="quiet">“No ticket named” is work the records do not connect to one ticket. It is shown as it is, not shared out by a guess.</p>
     <Bars rows={work.map(w => ({ key: w.tool + w.work, label: <><i className={'dot ' + w.tool} />{toolWords[w.tool]}, {w.work}</>, size: w.new_input, tone: w.tool, text: `${compact(w.new_input)} in ${plural(w.sessions, 'session')}` }))} />
     <h2>Tickets that used the most</h2>
-    <div className="scroll"><table><thead><tr>{['Ticket', 'New input', 'Part for reviews', 'Reviews', 'Reused input', 'Output'].map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
+    <p className="quiet">Only sessions matched to a ticket count. Building done inside a long coordinating conversation is missing here, so the reviews’ part can look too large.</p>
+    <div className="scroll"><table><thead><tr>{['Ticket', 'New input', 'Of that, reviews', 'Reviews', 'Reused input', 'Output'].map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
       <tbody>{tickets.map(t => <tr key={t.id}><td><a href={'#/t/' + t.id}>{t.id}</a> {t.title}</td><td>{compact(t.new_input)}</td><td>{percent(t.review_input, t.new_input)}</td><td>{t.reviews}</td><td>{compact(t.reused_input)}</td><td>{compact(t.output)}</td></tr>)}</tbody></table></div>
     <h2>Longest conversations</h2>
     <div className="scroll"><table><thead><tr>{['Conversation', 'Days', 'New input', 'Reused input', 'Output'].map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
