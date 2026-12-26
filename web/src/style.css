@@ -170,3 +170,4 @@ input, select, progress { accent-color: var(--brand) }
   .compare th[scope=row], .compare td:last-child { grid-column: 1 / -1 }
   .compare td[data-label]::before { content: attr(data-label); display: block; color: var(--soft); font-size: 14px }
 }
+.whole { white-space: nowrap }

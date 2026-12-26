@@ -8,6 +8,8 @@ export function PatternsPage() {
   if (!data) return <Waiting error={error} />
   const { weeks, rounds, causes, repeats, builders, checks, gaps } = data, gap = gaps[0], sum = (n: number[]) => n.reduce((a, b) => a + b, 0)
   const tickets = sum(weeks.map(w => w.tickets)), atOnce = sum(weeks.map(w => w.at_once)), decided = causes.filter(c => c.cause !== 'none'), open = causes.find(c => c.cause === 'none')?.findings ?? 0
+  const topics = [...new Set(repeats.map(r => r.topic))].map(topic => ({ topic, on: repeats.filter(r => r.topic === topic) }))
+  const shared = topics.filter(t => t.on.length > 1).sort((a, b) => b.on.length - a.on.length), single = topics.filter(t => t.on.length === 1).flatMap(t => t.on)
   return <>
     {error && <Waiting error={error} />}
     <h1>{percent(atOnce, tickets)} of tickets pass their first review</h1>
@@ -25,7 +27,8 @@ export function PatternsPage() {
     {open > 0 && <p><a href="#/reasons">Choose a reason for {plural(open, 'finding')}</a></p>}
     <h2>Problems that kept coming back</h2>
     <p className="quiet">The same problem in three or more reviews of one ticket. Often the ticket itself needs changing.</p>
-    {repeats.length ? <ul className="rows plain">{repeats.map(r => <li key={r.id + r.topic}><a href={'#/t/' + r.id}><b>{r.id}</b><span>{r.topic}<small>{r.title}</small></span><span className="when">{r.reviews} of {plural(r.of_reviews, 'review')}</span></a></li>)}</ul> : <p>None.</p>}
+    {shared.map(s => <p key={s.topic} className="big"><b>“{s.topic}” kept coming back on {s.on.length} tickets.</b> One rule for every ticket would help more than fixing each: {s.on.map((r, i) => <span key={r.id}>{i > 0 && ', '}<a className="whole" href={'#/t/' + r.id}>{r.id}</a></span>)}.</p>)}
+    {single.length ? <ul className="rows plain">{single.map(r => <li key={r.id + r.topic}><a href={'#/t/' + r.id}><b>{r.id}</b><span>{r.topic}<small>{r.title}</small></span><span className="when">{r.reviews} of {plural(r.of_reviews, 'review')}</span></a></li>)}</ul> : !shared.length && <p>None.</p>}
     <div className="two">
       <section><h2>First reviews, by builder</h2><p className="quiet">Builders get different tickets, so this is not a fair contest.</p>
         <Bars rows={builders.map(b => ({ key: b.builder, label: b.builder, size: b.at_once / b.tickets, text: `${percent(b.at_once, b.tickets)} of ${b.tickets}` }))} /></section>

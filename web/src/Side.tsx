@@ -27,7 +27,7 @@ export function Side({ data, again }: { data: Now; again: () => void }) {
       {data.turns.map(t => <li key={t.id} className={'is-' + t.state}><i className={'dot ' + t.tool} /><b>{toolWords[t.tool]}</b> {turnWords[t.state]}
         <span className="quiet">Last active {ago(t.last_active)}{t.state === 'silent' && '. It may be in a long step, or stopped'}</span></li>)}
       {data.agents.map((a, i) => <li key={i}><i className={'dot ' + a.tool} /><b>{toolWords[a.tool]}{a.agent !== a.tool && `, ${a.agent}`}</b> {jobOf(a.work, a.ticket_id)} {a.ticket_id && <a href={'#/t/' + a.ticket_id}>{a.ticket_id}</a>}
-        <span className="quiet">Last active {ago(a.last_active)}</span></li>)}</ul>
+        <span className="quiet">{a.folder && `In ${a.folder}. `}Last active {ago(a.last_active)}</span></li>)}</ul>
       {data.notify !== null && <p className="quiet"><button type="button" className="plain" disabled={busy} onClick={() => notify(!data.notify)}>{data.notify ? 'Turn notifications off' : 'Notify me when it is my turn'}</button></p>}
       {error && <p className="warn" role="alert">{error}</p>}</section>}
     {limits.length > 0 && <section><h2>Usage left</h2><ul className="agents">{limits.filter(l => l.tool !== 'claude' || l === limits.filter(x => x.tool === 'claude').sort((a, b) => b.seen.localeCompare(a.seen))[0]).map(l => <Usage key={l.tool + l.minutes} limit={l} />)}</ul></section>}

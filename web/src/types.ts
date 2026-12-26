@@ -7,7 +7,7 @@ export interface Ticket {
   last_seen: string | null; first_commit: string | null; merged_at: string | null; reviews: number; sent_back: number
   running_id: string | null; running_role: string | null; running_actor: string | null; running_since: string | null
 }
-export interface Agent { tool: Tool; agent: string; work: string; model: string | null; ticket_id: string | null; started_at: string; last_active: string }
+export interface Agent { tool: Tool; agent: string; work: string; model: string | null; ticket_id: string | null; folder: string | null; started_at: string; last_active: string }
 export interface Turn { id: string; tool: Tool; model: string | null; started_at: string; last_active: string; state: 'working' | 'yours' | 'silent' }
 export interface Limit { tool: Tool; minutes: number; used: number; resets_at: string; seen: string; runs_out: string | null }
 export interface Alert { key: string; kind: 'owner' | 'limit' | 'loop' | 'unmerged' | 'slow' | 'check' | 'conversation' | 'quiet'; about: string | null; title: string | null; level: number; detail: string | null; amount: number | null; at: string | null }
