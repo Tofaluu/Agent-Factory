@@ -27,7 +27,7 @@ export function StoryPage({ id }: { id: string }) {
   const jump = (n: number) => { const to = document.getElementById('review-' + n); to?.scrollIntoView({ block: 'center' }); to?.focus({ preventScroll: true }) }
   return <>
     {error && <Waiting error={error} />}
-    <p className="quiet">{t.id}, built by {t.assigned ?? 'nobody yet'}, reviewed by {t.reviewer ?? 'nobody yet'}</p>
+    <p className="quiet">{t.id}, built by {t.assigned?.replace(/^-$/, '') || 'nobody yet'}, reviewed by {t.reviewer?.replace(/^-$/, '') || 'nobody yet'}</p>
     <h1>{t.title}</h1>
     <p className="big"><span className={'tag ' + (stateTone[t.state] ?? '')}>{stateWords[t.state]}</span> {reviews.length ? `Reviewed ${plural(reviews.length, 'time')}, ${back ? 'sent back ' + plural(back, 'time') : 'never sent back'}.` : 'No review result is recorded.'}
       {merged && first && ` First recorded ${when(first.at)}, merged ${when(merged.at)}.`}</p>
@@ -42,8 +42,8 @@ export function StoryPage({ id }: { id: string }) {
     {unknown > 0 && <p className="quiet">{plural(unknown, 'more turn')} started, but the records do not say how {unknown === 1 ? 'it' : 'they'} ended.</p>}
     <h2>Tokens</h2>
     {tokens.length ? <div className="scroll"><table><thead><tr>{['Work', 'Sessions', 'New input', 'Reused input', 'Output'].map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
-      <tbody>{tokens.map(u => <tr key={u.tool + u.work}><td>{toolWords[u.tool]}, {u.work === 'unknown' ? 'kind unknown' : u.work}</td>{[u.sessions, u.new_input, u.reused_input, u.output].map((n, i) => <td key={i}>{n.toLocaleString()}</td>)}</tr>)}</tbody></table></div> : <p>No session could be matched to this ticket.</p>}
-    <p className="quiet">Only sessions that clearly belong to this ticket are counted. Coordination shared between tickets is on the <a href="#/costs">Costs</a> page.</p>
+      <tbody>{tokens.map(u => <tr key={u.tool + u.work}><td>{toolWords[u.tool]}, {{ unknown: 'helping', coordinate: 'main conversation, its part for this ticket' }[u.work] ?? u.work}</td>{[u.sessions, u.new_input, u.reused_input, u.output].map((n, i) => <td key={i}>{n.toLocaleString()}</td>)}</tr>)}</tbody></table></div> : <p>No session could be matched to this ticket.</p>}
+    <p className="quiet">A main conversation counts here only for the steps it spent on this ticket, which is an estimate. The rest is on the <a href="#/costs">Costs</a> page.</p>
     {commits.length > 0 && <details><summary>{plural(commits.length, 'commit')}</summary><ul>{commits.map(c => <li key={c.sha}>{when(c.at)}, {c.subject} <span className="quiet">{c.sha}</span></li>)}</ul></details>}
   </>
 }

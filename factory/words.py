@@ -65,4 +65,4 @@ def suites(text):
 
 
 def work_of(agent):
-    return "review" if re.search(r"review|check|visual|verify|judge|proof|audit", agent) else "build"
+    return "review" if re.search(r"review|check|visual|verify|judge|proof|audit", agent, re.I) else "build"

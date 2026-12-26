@@ -4,7 +4,8 @@ from pathlib import Path
 from . import config
 
 
-READER = 3                                                                       # raise it when a log should be read again from its start
+FOLDER = re.compile(re.escape(config.TREES.name).encode() + rb"[\\/]+([A-Za-z0-9](?:[\w-]*\w)?)"); FILE = re.compile(rb"docs[\\/]+tickets[\\/]+([A-Z]+-\d+)-")
+READER = 6                                                                       # raise it when a log should be read again from its start
 
 
 def read_log(path, known, tool):
@@ -25,7 +26,27 @@ def read_log(path, known, tool):
 
 
 def add(state, day, new, reused, output):
-    d = state["days"].setdefault(day, [0, 0, 0]); d[0] += new; d[1] += reused; d[2] += output
+    places = [state["days"].setdefault(day, [0, 0, 0])]
+    if on := state.get("on"): places.append(state.setdefault("parts", {}).setdefault(day, {}).setdefault(on[0], [0, 0, 0]))
+    for d in places: d[0] += new; d[1] += reused; d[2] += output
+
+
+def touch(line, state):
+    """A command was given: which ticket's folder does it use? Only the ticket's number is kept. What follows counts for that ticket, until
+    another one is used or ten commands went by without it."""
+    kind, ids = "folders", {(re.match(r"[A-Z]+-\d+(?=-|$)", name) or [name])[0] for name in {m.decode() for m in FOLDER.findall(line)}}       # C-135-red is C-135's too
+    if not ids: kind, ids = "files", {m.decode() for m in FILE.findall(line)}
+    for t in ids: state.setdefault(kind, {})[t] = state.get(kind, {}).get(t, 0) + 1
+    on = state.get("on")
+    if ids: state["on"] = [ids.pop(), 0] if len(ids) == 1 else None
+    elif on: state["on"] = [on[0], on[1] + 1] if on[1] < 9 else None
+
+
+def place_of(state, tickets):
+    """The folder nearly all commands used, which is a ticket's or nobody's; without any folder, the only ticket whose file was opened."""
+    folders, files = state.get("folders", {}), state.get("files", {})
+    if folders: best = max(folders, key=folders.get); return (best, "worked in the ticket's folder" if best in tickets else "worked in a folder without a ticket") if folders[best] >= 0.8 * sum(folders.values()) else None
+    return (next(iter(files)), "used only this ticket's file") if len(files) == 1 and next(iter(files)) in tickets else None
 
 
 def limit(state, stamp, minutes, used, resets):
@@ -54,6 +75,7 @@ def codex_line(line, state):
         total = [t["input_tokens"] - t["cached_input_tokens"], t["cached_input_tokens"], t["output_tokens"]]; old = state["total"]
         if sum(total) < sum(old): old = [0, 0, 0]
         state["last"] = r["timestamp"]; add(state, local_day(r["timestamp"]), *[max(0, a - b) for a, b in zip(total, old)]); state["total"] = total
+    elif b'"function_call"' in line[:400] or b'"custom_tool_call"' in line[:400]: touch(line, state)
     elif b'"task_started"' in line[:300]: state["done"] = False
     elif b'"task_complete"' in line[:300] or b'"turn_aborted"' in line[:300]: state["done"] = True
     elif not state.get("model") and b'"turn_context"' in line[:200]: state["model"] = json.loads(line)["payload"].get("model")
@@ -74,6 +96,7 @@ def claude_line(line, state):
     if state.get("message") == m.get("id"):                                      # one answer is logged in several pieces, each with the total so far
         add(state, state["message_day"], *[a - b for a, b in zip(now, state["message_use"])])
     else: state["message_day"] = day; add(state, day, *now)
+    if b'"tool_use"' in line: touch(line, state)
     state["message"], state["message_use"], state["done"] = m.get("id"), now, m.get("stop_reason") == "end_turn"
 
 
@@ -105,12 +128,19 @@ def collect(rows, positions, tickets, worked):
         cwd = s.get("cwd", "").replace("\\", "/").rstrip("/")
         if "at" not in s or config.REPO.name not in cwd: continue
         at = dt.datetime.fromisoformat(s["at"].replace("Z", "+00:00")); agent = s.get("agent") or ""
+        if tool == "claude" and "title" not in s:                                    # what the helper was started for, in a few words
+            try: s["title"] = str(json.loads(path.with_suffix(".meta.json").read_text(encoding="utf-8")).get("description") or "")[:60]
+            except (OSError, ValueError, AttributeError): s["title"] = ""
+        agent = agent or s.get("title", ""); main = not inside_tree(cwd) and (tool == "codex" and not s.get("child") and not s.get("by_hand") or tool == "claude" and "subagents" not in path.parts and cwd.endswith("/" + config.REPO.name))
         inside = re.search(re.escape(config.TREES.name) + r"/([A-Z]+-\d+)(?:/|$)", cwd)
-        tid = attempt = None; work, how = "unknown", "no ticket named"
+        tid = attempt = folder = None; work, how = "unknown", "not connected"
         if inside and inside[1] in tickets:
             tid, how = inside[1], "ran in the ticket's folder"; work = work_from(agent)
             near = min(((abs((begin - at).total_seconds()), key, role) for begin, key, role in starts.get(tid, [])), default=(999,))
             if near[0] < 120: attempt = near[1]; work = "review" if near[2] == "review" else "build"
+        elif not main and (found := place_of(s, tickets)):
+            tid, how = found; work = work_from(agent)
+            if tid not in tickets: tid, folder = None, tid
         elif m := re.search(r"[a-z](\d{2,3})(?:final)?$", agent):
             same = numbers.get(m[1].lstrip("0"), set()); close = [t for t in same if any(abs(c - at.timestamp()) < 6 * 3600 for c in worked.get(t, []))]
             if len(close) == 1: tid, how = close[0], "agent's name and time"; work = work_from(agent)
@@ -119,10 +149,15 @@ def collect(rows, positions, tickets, worked):
         elif tool == "claude" and "subagents" not in path.parts and cwd.endswith("/" + config.REPO.name): work, how = "coordinate", "ran in the main folder, many tickets"
         key = s.get("id") or "claude:" + path.stem
         rows.put("sessions", key, id=key, tool=tool, ticket_id=tid, attempt_id=attempt, agent=agent or ("codex" if tool == "codex" else "claude"), work=work,
-                 model=s.get("model"), started_at=at, last_active=max(at, dt.datetime.fromisoformat(s.get("last", s["at"]).replace("Z", "+00:00"))), finished=bool(s.get("done")), matched_by=how)
-        for day, (new_input, reused, output) in s["days"].items():
-            if new_input or reused or output: rows.put("session_days", (key, day), session_id=key, day=day, new_input=max(0, new_input), reused_input=max(0, reused), output=max(0, output))
+                 model=s.get("model"), started_at=at, last_active=max(at, dt.datetime.fromisoformat(s.get("last", s["at"]).replace("Z", "+00:00"))), finished=bool(s.get("done")), matched_by=how, folder=folder)
+        for day, whole in s["days"].items():
+            parts = s.get("parts", {}).get(day, {}) if not tid and not folder else {}
+            for t, (new_input, reused, output) in [*parts.items(), ("", [n - sum(p[i] for p in parts.values()) for i, n in enumerate(whole)])]:
+                if new_input or reused or output: rows.put("session_days", (key, day, t), session_id=key, day=day, place=t, new_input=max(0, new_input), reused_input=max(0, reused), output=max(0, output))
     return moved
+
+
+def inside_tree(cwd): return "/" + config.TREES.name + "/" in cwd
 
 
 def work_from(agent):

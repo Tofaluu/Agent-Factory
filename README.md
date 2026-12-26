@@ -52,9 +52,10 @@ Codex's and Claude's session logs ───────────────�
 Decisions worth knowing:
 
 - **Logs are read once.** The session logs are about 1 GB. The importer remembers how far it got in each, so a refresh takes about a second.
-- **It says when it does not know.** A session belongs to a ticket only if it ran in that ticket's folder, or its agent's name carries the number of the
-  one ticket being worked on at that time. Everything else is shown as "no ticket named".
-- **Nothing private is stored.** From session logs it keeps numbers, times, folders, model and agent names, never what was said.
+- **It says when it does not know.** A session belongs to a ticket if it ran in that ticket's folder, if its agent's name carries the number of the one
+  ticket being worked on at that time, or if nearly all its commands used that ticket's folder. A long conversation about several tickets is divided
+  by the folder it last used, which is an estimate. Folders without a ticket are listed by name, and the rest is shown as "not connected".
+- **Nothing private is stored.** From session logs it keeps numbers, times, folders, model and agent names, and the few words a helper was started with ("Review the lamps"), never what was said.
 - **Suggested reasons are marked.** A model can read the findings once and suggest a reason for each (`suggested_causes.json` in the data folder, optional
   and not in this repository). Yours always win.
 - **One answer is enough.** When you give a finding a reason, others with the same name get it too, as long as all reasons for that name agree.

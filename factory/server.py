@@ -106,7 +106,7 @@ def patterns(): return {part: ask("patterns_" + part) for part in ("weeks", "rou
 
 
 @app.get("/api/costs")
-def costs(days: int = Query(30, ge=1, le=3650)): return {part: ask("costs_" + part, days=days, today=dt.date.today()) for part in ("days", "work", "tickets", "sessions")}
+def costs(days: int = Query(30, ge=1, le=3650)): return {part: ask("costs_" + part, days=days, today=dt.date.today()) for part in ("days", "work", "tickets", "folders", "sessions")}
 
 
 @app.get("/api/reasons")

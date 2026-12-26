@@ -41,6 +41,7 @@ export interface Compared { measures: Measure[]; finished: [number, number]; tok
 export interface Costs {
   days: (Tokens & { day: string; tool: Tool })[]
   work: (Tokens & { tool: Tool; work: string; sessions: number })[]
+  folders: (Tokens & { folder: string; sessions: number })[]
   tickets: (Tokens & { id: string; title: string; review_input: number; reviews: number })[]
   sessions: (Tokens & { id: string; tool: Tool; agent: string; work: string; model: string | null; ticket_id: string | null; started_at: string; last_day: string })[]
 }

@@ -65,7 +65,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   started_at timestamptz NOT NULL,
   last_active timestamptz NOT NULL,        -- the last time it used tokens
   finished   boolean NOT NULL,             -- its log says that the turn is over
-  matched_by text NOT NULL);
+  matched_by text NOT NULL,
+  folder     text);                      -- where it worked, when that folder belongs to no ticket
 CREATE INDEX IF NOT EXISTS sessions_by_ticket ON sessions (ticket_id);
 
 CREATE TABLE IF NOT EXISTS session_days (
@@ -74,7 +75,12 @@ CREATE TABLE IF NOT EXISTS session_days (
   new_input  bigint NOT NULL CHECK (new_input >= 0),
   reused_input bigint NOT NULL CHECK (reused_input >= 0),
   output     bigint NOT NULL CHECK (output >= 0),
-  PRIMARY KEY (session_id, day));
+  place      text NOT NULL DEFAULT '',      -- the part of a shared conversation that went to one ticket, or to a folder without one; empty for the rest
+  PRIMARY KEY (session_id, day, place));
+
+-- Tokens with the ticket they went to: the session's own, or for a shared conversation the one whose folder it last worked in.
+CREATE OR REPLACE VIEW used AS SELECT s.id AS session_id, s.tool, s.work, t.id AS ticket_id, CASE WHEN t.id IS NULL THEN coalesce(s.folder, nullif(d.place, '')) END AS folder, d.day, d.new_input, d.reused_input, d.output
+  FROM session_days d JOIN sessions s ON s.id = d.session_id LEFT JOIN tickets t ON t.id = coalesce(s.ticket_id, nullif(d.place, ''));
 
 -- How much of a usage limit was used, one row for each step. Codex writes it down all the time; Claude only when the limit is reached.
 CREATE TABLE IF NOT EXISTS limits (
