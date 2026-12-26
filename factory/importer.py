@@ -109,7 +109,7 @@ def orchestrator_note(rows):
 
 def suggestions(rows):
     """Reasons that Claude read out of the findings once, and the bullets that turned out to be notes on what was fine."""
-    file = json.loads(read(config.HERE / "factory/suggested_causes.json") or "{}"); data, notes = file.get("findings", {}), set(file.get("not_findings", []))
+    file = json.loads(read(config.DATA / "suggested_causes.json") or "{}"); data, notes = file.get("findings", {}), set(file.get("not_findings", []))
     for key, f in list(rows.get("findings").items()):
         if f["id"] in notes: del rows.get("findings")[key]; continue
         if f["id"] in data: f["suggested_cause"], f["suggested_topic"] = data[f["id"]]

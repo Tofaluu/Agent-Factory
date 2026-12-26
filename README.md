@@ -7,7 +7,7 @@ It never writes to the watched project, uses no AI while running, and only this 
 
 ## Use it
 
-Double-click **Agent factory** on the desktop. It starts in a few seconds and opens the page. **Stop the dashboard** is at the bottom of every page.
+Set it up once (below), then double-click **Agent factory** on the desktop. It starts in a few seconds and opens the page. **Stop the dashboard** is at the bottom of every page.
 
 | Page | What it is for |
 |---|---|
@@ -23,7 +23,7 @@ have deleted since. Keep the `.data` folder if you want to keep those.
 ## How it works
 
 ```
-CampusHD2D: tickets, job folders, git, STATE.md ─┐
+The project: tickets, job folders, git, STATE.md ┐
 Codex's and Claude's session logs ───────────────┴─> importer ─> PostgreSQL ─> SQL ─> FastAPI ─> React
                                                      every minute                      this PC only
 ```
@@ -40,11 +40,13 @@ Decisions worth knowing:
 - **It says when it does not know.** A session belongs to a ticket only if it ran in that ticket's folder, or its agent's name carries the number of the
   one ticket being worked on at that time. Everything else is shown as "no ticket named".
 - **Nothing private is stored.** From session logs it keeps numbers, times, folders, model and agent names, never what was said.
-- **Suggested reasons are marked.** Claude read the findings once and suggested a reason for each (`factory/suggested_causes.json`). Yours always win.
+- **Suggested reasons are marked.** A model can read the findings once and suggest a reason for each (`suggested_causes.json` in the data folder, optional
+  and not in this repository). Yours always win.
 - **Changing the schema is safe.** All tables except your reasons are rebuilt from the records.
 
 Limits: token counts are not dollars. A turn that never wrote a result shows as running for 90 minutes. Reviews done in an app, without a result file, are
-taken from the ticket's own text and have only a date. New findings get no suggested reason until someone gives them one.
+taken from the ticket's own text and have only a date. New findings get no suggested reason until someone gives them one. It expects this one
+project's layout: tickets in `docs/tickets/`, job folders in `Saved/agent_jobs/` and a `STATE.md`.
 
 ## Set up on another PC
 
@@ -66,3 +68,5 @@ cd web && npm run check
 ```
 
 The tests build a small made-up project and run the whole path. Token counts were also compared with five sessions counted by hand: all five are equal.
+
+Built with Claude Code.

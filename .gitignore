@@ -6,3 +6,4 @@ stories.md
 *.log
 node_modules/
 web/dist/
+INTERVIEW.md
