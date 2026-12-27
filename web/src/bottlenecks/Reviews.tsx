@@ -43,7 +43,7 @@ export function Reviews() {
           },
           most && {
             key: 'cause',
-            what: `${causeWords[most.cause as keyof typeof causeWords]}: ${percent(most.findings, sum(reasons.map((c) => c.findings)))} of all problems`,
+            what: `${causeWords[most.cause as keyof typeof causeWords]}: ${percent(most.findings, sum(causes.map((c) => c.findings)))} of all problems`,
             next: `${most.findings} times. ${advice[most.cause as Cause]}`,
           },
         ]}

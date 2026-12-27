@@ -15,7 +15,10 @@ const fits = (page: Page) =>
 test('Live says who works, on what, and who is stuck', async ({ page }) => {
   await page.goto('./')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('4 agents working')
-  await expect(page.getByText('Seat map may be stuck: test_seat_map.py failed')).toBeVisible()
+  const now = page.locator('.right-now li')
+  await expect(now).toHaveCount(4)
+  await expect(now.first()).toContainText('Fix the seat map, which shows taken seats as free')
+  await expect(now.first()).toContainText('May be stuck: test_seat_map.py failed')
   await expect(page.getByText('Refunds and the new seat map')).toBeVisible()
   await expect(page.getByText('Biggest bottleneck this week:')).toBeVisible()
 })
@@ -34,9 +37,9 @@ test('Replay goes back in time and returns to now', async ({ page }) => {
   await page.goto('./')
   await page.getByRole('button', { name: 'Replay' }).click()
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
-  await expect(page.getByText('may be stuck')).toHaveCount(0) // that is about now
+  await expect(page.getByText('May be stuck')).toHaveCount(0) // that is about now
   await page.getByRole('button', { name: 'Back to now' }).click()
-  await expect(page.getByText('may be stuck')).toBeVisible()
+  await expect(page.getByText('May be stuck')).toBeVisible()
 })
 
 test('earlier hours can be shown', async ({ page }) => {

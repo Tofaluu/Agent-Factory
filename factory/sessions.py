@@ -180,7 +180,7 @@ def put_activity(rows, key, state, places):
             name=name,
             place=place if places else "",
         )
-    for number, (start, took, names, failed) in enumerate(state.get("runs", ())):
+    for number, (start, took, names, *failed) in enumerate(state.get("runs", ())):
         rows.put(
             "runs",
             (key, number),
@@ -190,7 +190,7 @@ def put_activity(rows, key, state, places):
             day=moment(start).astimezone().date(),
             seconds=took,
             names=sorted(names),
-            failed=failed,
+            failed=failed[0] if failed else None,  # versions before 0.2 did not keep it
         )
 
 

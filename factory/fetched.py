@@ -10,8 +10,10 @@ import platform
 import shutil
 import sys
 import tarfile
+import tempfile
 import urllib.request
 import zipfile
+from pathlib import Path
 
 from . import config
 
@@ -30,8 +32,10 @@ log = logging.getLogger("fetched")
 
 def kind():
     system = {"win32": "windows", "darwin": "darwin"}.get(sys.platform, "linux")
-    arm = platform.machine().lower() in ("arm64", "aarch64")
-    return f"{system}-{'arm64v8' if arm and system != 'windows' else 'amd64'}"
+    chip = {"arm64": "arm64v8", "aarch64": "arm64v8", "amd64": "amd64", "x86_64": "amd64"}.get(
+        platform.machine().lower()
+    )
+    return f"{system}-{'amd64' if system == 'windows' else chip}"
 
 
 def possible():
@@ -69,12 +73,17 @@ def fetch(url):
 
 
 def unpack(package, to):
-    """The package is a zip with a tar in it. The folder gets its name last, so that half of one is never used."""
-    part = to.with_name(to.name + ".part")
-    shutil.rmtree(part, ignore_errors=True)
-    part.mkdir(parents=True)
+    """The package is a zip with a tar in it. Each start unpacks into a folder of its own, which gets its name
+    last: half of one is never used, also when the dashboard and the demo both start for the first time."""
+    to.parent.mkdir(parents=True, exist_ok=True)
+    part = Path(tempfile.mkdtemp(prefix="unpacking-", dir=to.parent))
     with zipfile.ZipFile(io.BytesIO(package)) as outer:
         inner = next(name for name in outer.namelist() if name.endswith(".txz"))
         with outer.open(inner) as stream, tarfile.open(fileobj=io.BytesIO(stream.read()), mode="r:xz") as tar:
             tar.extractall(part, filter="data")
-    part.rename(to)
+    try:
+        part.rename(to)
+    except OSError:
+        shutil.rmtree(part, ignore_errors=True)
+        if not to.exists():
+            raise  # otherwise another start was faster

@@ -13,6 +13,7 @@ export function Details({ lane, at, live }: { lane: Lane; at: number; live: bool
   return (
     <div className="lane-more" id={'more-' + lane.id}>
       {lane.goal && <p className="wide goal">{lane.goal}</p>}
+      {live && lane.note && <p className="wide">In its own words: {lane.note}</p>}
       {live && lane.step && (
         <p className="wide">
           Step {lane.step[1] + 1} of {lane.step[2]}: {lane.step[0]}

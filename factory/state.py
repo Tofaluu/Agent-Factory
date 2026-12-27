@@ -1,6 +1,7 @@
 """What is kept of one session's log, and the small steps that both kinds of log share.
 
-Only numbers, times, folders, names and the few words of a title or plan step are kept, never what was said."""
+Only numbers, times, folders, names, the few words of a title or plan step, and the one sentence in which the agent last
+said what it is doing are kept."""
 
 import datetime as dt
 import re
@@ -9,6 +10,7 @@ from typing import TypedDict
 from . import config
 
 TITLE = 90  # characters kept of a title or a step
+NOTE = 140  # and of what it says it is doing
 
 
 class Session(TypedDict, total=False):
@@ -68,6 +70,7 @@ class Session(TypedDict, total=False):
     launched: list[int]
     report: str
     plan: list[list[str]]  # its own list of steps: text, status
+    note: str  # what it last said it is doing in this turn
 
 
 FOLDER = (
@@ -134,11 +137,25 @@ def limit(state, stamp, minutes, used, resets):
         known.append([minutes, resets, used, stamp, stamp])
 
 
+AIM = re.compile(r"(?:I['’]ll|I will|I['’]m|I am)(?: now)? (?=\w)")
+
+
+def noted(state, text):
+    """Keeps the sentence in which the agent says what it is doing: "Both tests pass. I'll check the lamps." is
+    "Check the lamps". A sentence without such a beginning counts only until there is a better one."""
+    text = re.sub(r"\s+", " ", re.sub(r"\[([^\]]*)\]\([^)]*\)|[*`#]", r"\1", text)).strip()
+    sentences = re.split(r"(?<=[.!?:;])\s", text)
+    aim = next((s for s in sentences if AIM.match(s)), None)
+    said = AIM.sub("", aim or sentences[0], count=1).rstrip(".:;")
+    if len(said) > NOTE:
+        said = said[:NOTE].rsplit(" ", 1)[0] + "…"
+    if said and (aim or "note" not in state):
+        state["note"] = said[0].upper() + said[1:]
+
+
 def step(state):
     """Where it is in its own plan: the present step, how many are done, how many there are."""
-    plan = state.get("plan")
-    if not plan:
-        return None
+    plan = [s for s in state.get("plan", ()) if s[1] != "deleted"]
     done = sum(status == "completed" for _, status in plan)
     now = next((text for text, status in plan if status == "in_progress"), None)
     return [now, done, len(plan)] if now else None

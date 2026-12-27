@@ -72,6 +72,7 @@ export interface Lane {
   about: string | null
   goal: string | null
   step: [now: string, done: number, of: number] | null
+  note: string | null // what it says it is doing
   round: number | null
   trouble: Trouble | null
   jobs: number
@@ -103,7 +104,8 @@ export type Conclusion =
       sent_back: number
       topic: string | null
       came_back: number | null
-      seconds: number
+      seconds: number // in the days shown
+      in_all: number
     }
   | ({ kind: 'slow' } & Command)
   | ({ kind: 'failing' } & Command)

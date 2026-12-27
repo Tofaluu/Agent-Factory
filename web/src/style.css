@@ -788,10 +788,27 @@ progress {
   font-weight: 600;
   margin: 4px 0 0;
 }
-.stuck {
+.right-now {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.right-now li {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 0 16px;
+  padding: 3px 0;
+}
+.right-now strong {
+  display: block;
   color: var(--bad);
   font-weight: 600;
-  margin: 4px 0 0;
+}
+@media (max-width: 700px) {
+  .right-now li {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 5px 0;
+  }
 }
 .biggest {
   margin: 12px 0 0;

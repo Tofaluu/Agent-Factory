@@ -4,7 +4,7 @@ import json
 import re
 
 from . import activity
-from .state import TITLE, add, limit, local_day, touch
+from .state import TITLE, add, limit, local_day, noted, touch
 
 STAMP = re.compile(rb'"timestamp":"([^"]+)"')
 CODE = re.compile(r'"?exit_code"?\W{1,3}(-?\d+)')
@@ -40,6 +40,7 @@ def read(line, state):
         activity.end(state, at)
     elif b'"reasoning"' in head or b'"message"' in head or b'"agent_message"' in head:
         activity.item(state, at)
+        said(line, state)
     elif not state.get("model") and b'"turn_context"' in head:
         state["model"] = json.loads(line)["payload"].get("model")
     state["before"] = at
@@ -87,6 +88,15 @@ def counted(entry, state, copied):
     state["last"], state["total"] = stamp, total
 
 
+def said(line, state):
+    """Codex tells between its steps what it is about to do. Its final answer is something else."""
+    if b'"commentary"' not in line:
+        return
+    message = json.loads(line)["payload"]
+    if message.get("phase") == "commentary":
+        noted(state, text_of(message.get("content")))
+
+
 def called(call, state, at):
     given = str(call.get("input") or call.get("arguments") or "")
     kind, names = activity.codex_call(call["name"], given)
@@ -120,8 +130,8 @@ def text_of(output):
 
 
 def failed(answer):
-    """True or False when the answer says so. Many do not: then None."""
+    """True or False when the answer says so. Many do not, and of several commands it is not known which one failed: then None."""
     if answer.startswith("Script failed"):
         return True
-    codes = CODE.findall(answer[:3000])
-    return any(code != "0" for code in codes) if codes else None
+    codes = {code != "0" for code in CODE.findall(answer[:3000])}
+    return codes.pop() if len(codes) == 1 else None

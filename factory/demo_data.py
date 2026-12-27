@@ -201,29 +201,35 @@ class Harbour:
     def crew(self):
         """Two conversations with their helpers, at work until now. Seat map goes in circles."""
         lead = Codex("crew", ago(114), REPO, rng=self.rng)
-        lead.work(ago(114), ago(seconds=5), 420_000, running="check.py")
+        lead.work(
+            ago(114),
+            ago(seconds=5),
+            420_000,
+            running="check.py",
+            says="I'll put the finished parts together and check them.",
+        )
         write(HOME / "codex/crew.jsonl", lead.text(), NOW)
         names = {"id": "crew", "thread_name": "Refunds and the new seat map"}
         write(HOME / "session_index.jsonl", json.dumps(names) + "\n", NOW)
         ticket = "F-%03d" % (len(TITLES) - 2)
         write(JOBS / f"{ticket}-codex-{NOW:%Y%m%dT%H%M%SZ}" / "prompt.txt", "Build it.", ago(9))
         helpers = (
-            ("timetable_model", 108, 71, 160_000),
-            ("search_page", 104, 80, 90_000),
-            ("pier_photos", 101, 92, 30_000),
-            ("fare_rules", 63, 24, 210_000),
-            ("seat_map", 58, 0, 340_000),
-            ("refund_page", 31, 0, 150_000),
+            ("timetable_model", 108, 71, 160_000, "I'll build the table that holds each ferry's departures."),
+            ("search_page", 104, 80, 90_000, "I'll let people search ferries by pier and day."),
+            ("pier_photos", 101, 92, 30_000, "I'll shrink the pier photos so the page loads faster."),
+            ("fare_rules", 63, 24, 210_000, "I'll work out the price for children and groups."),
+            ("seat_map", 58, 0, 340_000, "I'll fix the seat map, which shows taken seats as free."),
+            ("refund_page", 31, 0, 150_000, "I'll build the page where people ask for their money back."),
         )
-        for number, (agent, begin, end, tokens) in enumerate(helpers):
+        for number, (agent, begin, end, tokens, says) in enumerate(helpers):
             folder = REPO.parent / (NAME + "-wt") / ticket if agent == "refund_page" else REPO
             log = Codex("crew%d" % number, ago(begin), folder, agent, parent="crew", rng=self.rng)
             until = ago(end, seconds=9)
             if agent == "seat_map":
-                log.work(ago(begin), ago(26), tokens // 2, ends=False)
+                log.work(ago(begin), ago(26), tokens // 2, ends=False, says=says)
                 log.circles(ago(26), until, "test_seat_map.py", tokens)
             else:
-                log.work(ago(begin), until, tokens, running=None if end else "check.py")
+                log.work(ago(begin), until, tokens, running=None if end else "check.py", says=says)
             write(HOME / f"codex/crew{number}.jsonl", log.text(), until)
         self.chat()
 

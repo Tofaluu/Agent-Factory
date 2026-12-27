@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from factory import claude_log, codex_log, conclusions, config, fetched, trouble
+from factory import claude_log, codex_log, conclusions, config, fetched, sessions, trouble
 from factory.state import step
 
 NOON = "2026-01-05T12:%02d:00Z"
@@ -53,6 +53,7 @@ class Lines(unittest.TestCase):
             ('{"exit_code": 1}', True),
             ([{"text": "Script failed\nbecause"}], True),
             ([{"text": "Script completed"}], None),  # does not say how it ended
+            ("exit_code: 0\nexit_code: 1", None),  # two commands: which one failed?
         ):
             answer = {"type": "custom_tool_call_output", "call_id": "1", "output": output}
             self.assertEqual([run[3] for run in codex(call, answer)["runs"]], [failed], output)
@@ -81,6 +82,38 @@ class Lines(unittest.TestCase):
         state = codex({"type": "function_call", "name": "update_plan", "call_id": "1", "arguments": plan})
         self.assertEqual(step(state), ["Test", 0, 1])
 
+    def test_the_sentence_in_which_it_says_what_it_does(self):
+        def says(text, phase="commentary"):
+            return {"type": "message", "role": "assistant", "phase": phase, "content": [{"text": text}]}
+
+        for text, note in (
+            ("I’ll check the **lamps** in `town.py`. Then the doors.", "Check the lamps in town.py"),
+            ("I'm reading [the map](/C:/private/map.md) now.", "Reading the map now"),
+            ("Both tests passed", "Both tests passed"),
+        ):
+            self.assertEqual(codex(says(text))["note"], note)
+        self.assertLessEqual(len(codex(says("word " * 90))["note"]), 141)
+        later = codex(says("I'll check the lamps."), says("They all work."), says("Good. I'll paint them."))
+        self.assertEqual(later["note"], "Paint them")
+        self.assertEqual(codex(says("I'll check the lamps."), says("They work."))["note"], "Check the lamps")
+        self.assertNotIn("note", codex(says("All is done.", "final_answer")))
+        again = codex(says("I'll check."), {"type": "task_complete"}, {"type": "task_started"})
+        self.assertNotIn("note", again, "that was an earlier turn")
+        ask = uses("Bash", {"command": "python a.py", "description": "Test the lamps"})
+        self.assertEqual(claude(ask)["note"], "Test the lamps")
+
+    def test_a_deleted_step_is_no_step(self):
+        plan = [["A", "deleted"], ["B", "completed"], ["C", "in_progress"]]
+        self.assertEqual(step({"plan": plan}), ["C", 1, 2])
+
+    def test_a_stopped_background_command_did_not_pass(self):
+        for status, failed in (("completed", False), ("failed", True), ("killed", None)):
+            behind = gets("started") | {"toolUseResult": {"backgroundTaskId": "b1"}}
+            text = f"<task-id>b1</task-id><status>{status}</status>"
+            notice = {"type": "queue-operation", "operation": "enqueue", "content": text}
+            state = claude(uses("Bash", {"command": "python a.py"}), behind, notice)
+            self.assertEqual(state["runs"][-1][3], failed, status)
+
     def test_a_helper_that_reported_is_finished_whatever_it_left_running(self):
         behind = gets("started") | {"toolUseResult": {"backgroundTaskId": "b1"}}
         state = claude(
@@ -90,6 +123,15 @@ class Lines(unittest.TestCase):
             gets(key="2"),
         )
         self.assertEqual((state["done"], state["bg"]), (True, {}))
+
+
+class Kept(unittest.TestCase):
+    def test_what_an_older_version_read_from_a_log_that_is_gone(self):
+        rows = mock.Mock()
+        sessions.put_activity(
+            rows, "codex:x", {"runs": [[1000, 5, ["a.py"]], [2000, 5, ["a.py"], True]]}, False
+        )
+        self.assertEqual([call.kwargs["failed"] for call in rows.put.call_args_list], [None, True])
 
 
 class Trouble(unittest.TestCase):
@@ -108,6 +150,9 @@ class Trouble(unittest.TestCase):
         self.assertIsNone(self.of(self.runs(True, True, False, True)), "it passed in between")
         self.assertIsNone(self.of(self.runs(True, True, None)), "the log does not say how it ended")
         self.assertIsNone(self.of(self.runs(True, True, True), now=9000), "that was long ago")
+        self.assertIsNone(self.of(self.runs(True, True, True), now=2500), "it does something else since")
+        trying = self.of(self.runs(True, True, True), (2400, 2500, "run", "a.py"), now=2500)
+        self.assertEqual(trying["times"], 3)
         several = [
             [start, took, ["a.py", "b.py"], bad] for start, took, _, bad in self.runs(True, True, True)
         ]
@@ -118,6 +163,8 @@ class Trouble(unittest.TestCase):
         self.assertEqual(self.of(doing=doing), {"kind": "slow", "name": "a.py", "times": 17})
         self.assertIsNone(self.of(doing=doing, turn=None), "a server in the background may")
         self.assertIsNone(self.of(doing=(1700, 2000, "run", "a.py")), "five minutes are nothing")
+        polled = {"c": [1900, "run", "a.py", 1000, ["a.py"]]}
+        self.assertEqual(self.of(doing=(1900, 2000, "run", "a.py"), open=polled)["kind"], "slow")
         varies = trouble.of({"turn": 1, "seen": 2000}, list(doing), {"a.py": (60, 900)}, 2000)
         self.assertIsNone(varies, "it took nearly as long before")
         self.assertIsNone(self.of(doing=(1000, 2000, "run", "new.py")), "nobody knows what is usual")
@@ -175,6 +222,26 @@ class Fetching(unittest.TestCase):
                     self.assertEqual((fetched.programs() / "initdb").read_bytes(), b"here")
                     fetched.programs()
                 self.assertEqual(asked.call_count, 2)
+
+    def test_two_starts_at_once_do_not_spoil_it(self):
+        package, seen = self.package(), []
+        with tempfile.TemporaryDirectory() as folder:
+            to, extract = Path(folder) / "postgresql/18", tarfile.TarFile.extractall
+
+            def slowly(tar, *args, **more):
+                if not seen:
+                    seen.append(1)
+                    fetched.unpack(package, to)  # another start begins and ends in the middle of this one
+                extract(tar, *args, **more)
+
+            with mock.patch.object(tarfile.TarFile, "extractall", slowly):
+                fetched.unpack(package, to)
+            self.assertEqual((to / "bin/initdb").read_bytes(), b"here")
+            self.assertEqual([p.name for p in to.parent.iterdir()], ["18"])
+
+    def test_a_processor_without_a_package(self):
+        with mock.patch("sys.platform", "linux"), mock.patch("platform.machine", return_value="riscv64"):
+            self.assertFalse(fetched.possible())
 
     def test_without_a_network_it_says_what_to_do(self):
         with (

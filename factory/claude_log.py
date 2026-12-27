@@ -4,7 +4,7 @@ import json
 import re
 
 from . import activity
-from .state import TITLE, add, limit, local_day, touch
+from .state import TITLE, add, limit, local_day, noted, touch
 
 QUIET = 1200  # seconds without a word, after which a turn is taken to be over
 WANTED = (b'"usage"', b'"quotaLimits"', b'"type":"user"', b'"aiTitle"')
@@ -92,6 +92,9 @@ def called(part, state, at):
     if name == "SubagentHandback":
         state["report"] = part["id"]
     planned(name, given, state)
+    if name in ("Bash", "PowerShell", "Agent", "Task") and given.get("description"):
+        state.pop("note", None)  # each command has a description of its own
+        noted(state, str(given["description"]))
     state.get("bg", {}).pop(str(given.get("task_id")), None)
     kind, names = activity.claude_call(name, given)
     size = sum(len(str(value)) for value in given.values())
@@ -169,4 +172,8 @@ def told(state, at, text):
         ran = state.get("bg", {}).get(task)
         if ran and (ran[1] != "monitor" or "<status>" in text or "[Monitor " in text):
             del state["bg"][task]
-            activity.ran_behind(state, at, *ran[:2], failed="<status>failed</status>" in text)
+            ended = re.search(r"<status>(\w+)</status>", text)
+            failed = (
+                {"completed": False, "failed": True}.get(ended[1]) if ended else None
+            )  # or it was stopped
+            activity.ran_behind(state, at, *ran[:2], failed=failed)

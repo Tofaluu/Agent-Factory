@@ -11,7 +11,7 @@ import zstandard
 from . import claude_log, codex_log, config
 from .projects import ours, root_of, tidy
 
-VERSION = 26  # raise it when every log should be read again from its start
+VERSION = 28  # raise it when every log should be read again from its start
 READER = "%d %s" % (VERSION, config.REPO.as_posix() if config.REPO else "*")
 LINE = {"codex": codex_log.read, "claude": claude_log.read}
 

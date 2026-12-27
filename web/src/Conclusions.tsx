@@ -13,7 +13,7 @@ function told(c: Conclusion): { what: ReactNode; next: string } {
       return {
         what: (
           <>
-            <a href={'#/t/' + c.id}>{c.id}</a> took {span(c.seconds)} more after its first review
+            <a href={'#/t/' + c.id}>{c.id}</a> took {span(c.in_all)} more after its first review
           </>
         ),
         next: c.topic

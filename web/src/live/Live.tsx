@@ -5,8 +5,9 @@ import { Biggest } from '../Conclusions'
 import { Waiting } from '../parts'
 import { Usage } from '../Side'
 import type { Floor, Lane, Now } from '../types'
-import { clock, plural, troubleWords } from '../words'
+import { clock, plural } from '../words'
 import { Hours, Replay } from './Controls'
+import { RightNow } from './RightNow'
 import { Crew } from './Crew'
 import { Sums } from './Sums'
 import { ticks, working } from './time'
@@ -31,7 +32,7 @@ export function LivePage({ data, again }: { data: Now; again: () => void }) {
       <div className="top">
         <div>
           <Headline lanes={lanes} at={at} live={live} />
-          {live && <Stuck lanes={lanes} />}
+          {live && <RightNow lanes={lanes} />}
           {live && <Yours lanes={lanes} />}
           {data.searched && (
             <p className="quiet">
@@ -76,19 +77,6 @@ function Headline({ lanes, at, live }: { lanes: Lane[]; at: number; live: boolea
   if (!lanes.length) return <h1>Nobody worked here</h1>
   if (count) return <h1>{plural(count, 'agent')} working</h1>
   return <h1>{live ? 'Nobody is working' : 'Nobody was working'}</h1>
-}
-
-/** Agents that a person may have to help. */
-function Stuck({ lanes }: { lanes: Lane[] }) {
-  return lanes
-    .filter((lane) => lane.trouble)
-    .map(({ id, name, trouble }) => (
-      <p key={id} className="stuck">
-        {name}
-        {trouble!.kind === 'slow' ? ': ' : ' may be stuck: '}
-        {troubleWords(trouble!, true)}
-      </p>
-    ))
 }
 
 /** Conversations whose turn is over. An older one does not count while a newer one of the same tool goes on. */

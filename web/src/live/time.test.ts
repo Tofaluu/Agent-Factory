@@ -13,6 +13,7 @@ const lane = (more: Partial<Lane>): Lane => ({
   about: null,
   goal: null,
   step: null,
+  note: null,
   round: null,
   trouble: null,
   jobs: 1,

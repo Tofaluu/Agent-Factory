@@ -71,7 +71,7 @@ function Row({ lane, view, open, onOpen }: { lane: Lane; view: View; open: boole
         <span title={lane.name}>
           {lane.name} {lane.ticket && !lane.name.includes(lane.ticket) && <em>{lane.ticket}</em>}
         </span>
-        {(lane.lead || now) && <Aim lane={lane} live={live} />}
+        {(lane.lead || begun) && <Aim lane={lane} live={live} />}
       </button>
       <Track lane={lane} view={view} />
       <span className="lane-now">
@@ -95,7 +95,7 @@ const dot = (kind: string) => 'dot k-' + ({ helpers: 'wait', yours: 'none' }[kin
 
 /** What it is for: the step it is at, or the title of its ticket or conversation. */
 function Aim({ lane, live }: { lane: Lane; live: boolean }) {
-  const text = (live && lane.step?.[0]) || lane.goal || lane.about
+  const text = (live && lane.step?.[0]) || lane.goal || (live && lane.note) || lane.about
   if (!text) return null
   return (
     <small title={text}>

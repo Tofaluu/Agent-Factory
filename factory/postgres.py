@@ -1,5 +1,6 @@
 """A private PostgreSQL for the dashboard: only this PC can reach it, and it runs only while the dashboard does."""
 
+import contextlib
 import functools
 import os
 import re
@@ -102,12 +103,14 @@ def cluster():
 def create():
     config.CLUSTER.mkdir(parents=True, exist_ok=True)
     password = config.CLUSTER / "password"
-    if not password.exists():
-        password.write_text(secrets.token_urlsafe(24))
+    with contextlib.suppress(FileExistsError), open(password, "x") as f:
+        f.write(secrets.token_urlsafe(24))
+    new = config.CLUSTER / f"pg-{os.getpid()}"  # gets its name when it is complete
+    shutil.rmtree(new, ignore_errors=True)
     tool(
         "initdb",
         "-D",
-        cluster(),
+        new,
         "-U",
         "factory",
         "-A",
@@ -117,8 +120,14 @@ def create():
         "UTF8",
         "--locale=C",
     )
-    with open(cluster() / "postgresql.conf", "a") as f:
+    with open(new / "postgresql.conf", "a") as f:
         f.write(SETTINGS)
+    try:
+        new.rename(cluster())
+    except OSError:
+        shutil.rmtree(new, ignore_errors=True)
+        if not cluster().exists():
+            raise  # otherwise another start was faster
 
 
 def start():
@@ -142,7 +151,7 @@ def start():
         "-o",
         "-p %d" % config.DB_PORT,
         check=False,
-    ):
+    ) and tool("pg_ctl", "status", "-D", cluster(), check=False):  # unless another start was faster
         raise RuntimeError(
             "The database did not start. Another program may use port %d: set FACTORY_DB_PORT to a free one. Its own log is %s"
             % (config.DB_PORT, config.CLUSTER / "postgres.log")
@@ -153,7 +162,8 @@ def start():
         have = {n for (n,) in db.execute("SELECT datname FROM pg_database")}
         for name in ("factory",):
             if name not in have:
-                db.execute("CREATE DATABASE " + name)
+                with contextlib.suppress(psycopg.errors.DuplicateDatabase, psycopg.errors.UniqueViolation):
+                    db.execute("CREATE DATABASE " + name)
     return started
 
 

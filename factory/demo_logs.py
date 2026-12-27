@@ -6,6 +6,11 @@ from datetime import timedelta
 
 FILES = ("booking.py", "fares.py", "piers.sql", "Timetable.tsx", "SeatMap.tsx")
 SCRIPTS = ("test_booking.py", "test_booking.py", "check.py", "check.py", "test_search_speed.py")
+SAID = {
+    "check.py": "Run every check on the new booking prices",
+    "test_booking.py": "Test that a booking still works",
+    "test_search_speed.py": "Measure how fast the search answers",
+}
 FAILS = 0.18  # how often a command ends with an error
 
 
@@ -100,8 +105,13 @@ class Codex(Log):
             more = {"rate_limits": {"primary": window}}
         self.event(at, "token_count", info={"total_token_usage": total}, **more)
 
-    def work(self, begin, end, tokens, running=None, ends=True):
+    def says(self, at, text):
+        self.item(at, "message", role="assistant", phase="commentary", content=[{"text": text}])
+
+    def work(self, begin, end, tokens, running=None, ends=True, says=""):
         self.event(begin, "task_started")
+        if says:
+            self.says(begin + timedelta(seconds=5), says)
         self.steps(begin, end)
         self.spend(begin, end, tokens)
         if running:
@@ -158,7 +168,7 @@ class Claude(Log):
         tool, given = (
             ("Edit", {"file_path": "src/" + name})
             if kind == "write"
-            else ("Bash", {"command": "python tools/" + name})
+            else ("Bash", {"command": "python tools/" + name, "description": SAID.get(name, "")})
         )
         self.said(at, {"type": "tool_use", "id": call, "name": tool, "input": given})
 

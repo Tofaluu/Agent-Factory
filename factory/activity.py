@@ -120,6 +120,7 @@ def put(state, start, end, kind, name=""):
 def begin(state, at):
     if state.get("turn"):
         return
+    state.pop("note", None)
     state["turn"] = state["upto"] = state["mark"] = max(at, state.get("upto", 0))
     state["open"] = {}
 
