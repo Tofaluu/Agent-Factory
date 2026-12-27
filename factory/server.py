@@ -177,6 +177,7 @@ def now():
         "demo": config.DEMO,
         "imported_at": last,
         "problem": server.problem or github.watch.problem,
+        "reading_github": github.watch.first,
     }
 
 
@@ -261,10 +262,24 @@ def times(days: int = Query(7, ge=1, le=3650)):
     }
 
 
+@app.get("/api/command")
+def command(name: str = Query(max_length=200), days: int = Query(7, ge=1, le=3650)):
+    """What is behind the time of one script."""
+    span = {"days": days, "today": dt.date.today()}
+    found = commands.of_script(commands.by_script(ask("commands", **span)), ask("command_runs", **span), name)
+    if not found:
+        raise HTTPException(404, "That did not run in this time")
+    return found
+
+
 @app.get("/api/conclusions")
 def concluded(days: int = Query(7, ge=1, le=3650)):
     span = {"days": days, "today": dt.date.today()}
-    return conclusions.draw(commands.by_script(ask("commands", **span)), ask("conclusions_tickets", **span))
+    found = conclusions.draw(commands.by_script(ask("commands", **span)), ask("conclusions_tickets", **span))
+    for one in found:
+        if one["kind"] == "slow":  # which ticket needed it most
+            one["ticket"] = next((t for t in command(one["name"], days)["tickets"] if t["ticket"]), None)
+    return found
 
 
 @app.get("/api/reasons")

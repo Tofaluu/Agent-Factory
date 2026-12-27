@@ -848,6 +848,11 @@ progress {
   gap: 0 16px;
   padding: 3px 0;
 }
+.right-now b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .right-now strong {
   display: block;
   color: var(--bad);

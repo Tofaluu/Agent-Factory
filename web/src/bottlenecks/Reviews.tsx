@@ -27,13 +27,21 @@ export function Reviews() {
   const topics = [...new Set(repeats.map((r) => r.topic))]
     .map((topic) => ({ topic, on: repeats.filter((r) => r.topic === topic) }))
     .sort((a, b) => sum(b.on.map((r) => r.reviews)) - sum(a.on.map((r) => r.reviews)))
-  if (!tickets) return <h1>No reviews yet</h1>
+  const { unclear = 0, clear = 0 } = data.gaps[0] ?? {}
+  if (!tickets && !unclear) return <h1>No reviews yet</h1>
   const reasons = causes.filter((c) => c.cause !== 'none').sort((a, b) => b.findings - a.findings),
     most = reasons[0],
     widest = [...topics].sort((a, b) => b.on.length - a.on.length)[0]
   return (
     <>
-      <h1>{percent(atOnce, tickets)} of tickets pass their first review</h1>
+      <h1>
+        {unclear > clear
+          ? `${unclear} of ${unclear + clear} reviews have no clear result`
+          : `${percent(atOnce, tickets)} of tickets pass their first review`}
+      </h1>
+      {unclear > 0 && unclear <= clear && (
+        <p className="quiet">{plural(unclear, 'review')} without a clear result not counted.</p>
+      )}
       <List
         of={[
           widest && {
@@ -65,6 +73,9 @@ export function Reviews() {
                 text: `${c.findings}×`,
               }))}
           />
+          {!open && !reasons.length && (
+            <p>{atOnce < tickets ? 'The reviews do not say it in a form that can be read.' : 'None.'}</p>
+          )}
           {open > 0 && (
             <p>
               {!reasons.length && 'Not known yet. '}

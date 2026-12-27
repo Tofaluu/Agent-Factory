@@ -63,6 +63,7 @@ export interface Turn {
 export type Kind = 'think' | 'write' | 'run' | 'wait' | 'you'
 /** Moments are seconds since 1970. An act: start, end, kind, file or script. A run: start, seconds, scripts, whether it failed. Spent: minute, tokens. */
 export interface Lane {
+  last: [Kind, string] | null // the last file or script with a name
   id: string
   name: string
   tool: Tool
@@ -97,6 +98,25 @@ export interface Command {
   known: number
   failed: number
   failed_seconds: number
+  again: number // the same agent had just run it, and no edit was recorded since
+  again_seconds: number
+}
+/** A ticket's or an agent's part of a command's time. */
+export interface Share {
+  name: string | null // none for a rest
+  rest?: 'none' | 'small'
+  times: number
+  seconds: number
+  failed: number
+  ticket?: string | null
+  title?: string | null
+  tool?: Tool
+}
+export interface CommandDetail extends Command {
+  usual: number
+  longest: number
+  tickets: Share[]
+  agents: Share[]
 }
 export type Conclusion =
   | {
@@ -109,7 +129,7 @@ export type Conclusion =
       seconds: number // in the days shown
       in_all: number
     }
-  | ({ kind: 'slow' } & Command)
+  | ({ kind: 'slow'; ticket: Share | null } & Command)
   | ({ kind: 'failing' } & Command)
 export interface Floor {
   start: number
@@ -161,6 +181,7 @@ export interface Now {
   note_at: string | null
   imported_at: string | null
   problem: string
+  reading_github: boolean // for the first time
 }
 
 export interface Finding {
@@ -219,7 +240,7 @@ export interface Patterns {
   causes: { cause: Cause | 'none'; findings: number; tickets: number; yours: number }[]
   repeats: { id: string; title: string; topic: string; reviews: number; of_reviews: number }[]
   builders: { builder: string; tickets: number; at_once: number }[]
-  gaps: { reviews_in_prose: number; done_without_approval: number }[]
+  gaps: { unclear: number; clear: number }[]
   checks: { suite: string; failures: number; runs: number; timeouts: number; usual_seconds: number | null }[]
 }
 export interface Times {

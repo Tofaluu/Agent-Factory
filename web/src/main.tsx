@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AllPage } from './All'
 import { BottlenecksPage } from './bottlenecks/Bottlenecks'
+import { CommandPage } from './bottlenecks/CommandPage'
 import { ComparePage } from './Compare'
 import { put, useData, useRoute, useVisit } from './data'
 import { LivePage } from './live/Live'
@@ -31,8 +32,10 @@ function App() {
     before = useRef(route),
     [, tick] = useState(0)
   const ticket = route.match(/^\/t\/([A-Z]+-\d+)$/)?.[1],
+    command = route.match(/^\/command\/(.+)$/)?.[1],
     name =
       ticket ??
+      (command && decodeURIComponent(command)) ??
       (route === '/reasons'
         ? 'Reasons'
         : bottlenecks.includes(route)
@@ -85,7 +88,7 @@ function App() {
                 href={'#' + to}
                 aria-current={
                   route === to ||
-                  (to === '/time' && (bottlenecks.includes(route) || route === '/reasons')) ||
+                  (to === '/time' && (bottlenecks.includes(route) || route === '/reasons' || command)) ||
                   (to === '/all' && ticket)
                     ? 'page'
                     : undefined
@@ -107,6 +110,9 @@ function App() {
             {error} What you see is the last answer.
           </p>
         )}
+        {data?.reading_github && !data.problem && (
+          <p className="warn">Reading GitHub for the first time. Its tickets appear in a minute or two.</p>
+        )}
         {!error && (data?.problem || old) && (
           <p className="warn" role="alert">
             {data?.problem.includes(' ') ? data.problem : 'The last reading of the records failed'}. This may
@@ -120,6 +126,8 @@ function App() {
           </>
         ) : ticket ? (
           <StoryPage key={ticket} id={ticket} />
+        ) : command ? (
+          <CommandPage key={command} name={decodeURIComponent(command)} />
         ) : bottlenecks.includes(route) ? (
           <BottlenecksPage tab={bare && route === '/reviews' ? '/time' : route} bare={bare} />
         ) : route === '/compare' ? (

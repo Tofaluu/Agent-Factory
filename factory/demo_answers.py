@@ -4,6 +4,7 @@ import datetime as dt
 import json
 import time
 import urllib.request
+from urllib.parse import quote
 
 SPANS = (1, 7, 30, 3650)  # the choices on the Bottlenecks page
 
@@ -22,6 +23,11 @@ def collect(home, path):
     paths = [f"/api/{page}?days={days}" for page in ("time", "costs", "conclusions") for days in SPANS]
     paths += ["/api/now", "/api/patterns", "/api/reasons", "/api/changes"]
     paths += ["/api/tickets/" + ticket["id"] for ticket in ask("/api/now")["tickets"]]
+    paths += [
+        f"/api/command?name={quote(run['name'], safe='')}&days={days}"
+        for days in SPANS
+        for run in ask(f"/api/time?days={days}")["runs"]
+    ]
     today = dt.date.today()
     since = (today - dt.date.fromisoformat(ask("/api/changes")[0]["day"])).days
     length = min(14, since + 1)

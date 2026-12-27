@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { CODE, ONLINE } from '../online'
+import { chooseDays, chosenDays } from './days'
 import { Reviews } from './Reviews'
 import { Time } from './Time'
 import { Tokens } from './Tokens'
@@ -15,10 +16,9 @@ const tabs = [
     [30, '30 days'],
     [3650, 'All'],
   ] as const
-let kept = 7
 
 export function BottlenecksPage({ tab, bare }: { tab: string; bare: boolean }) {
-  const [days, setDays] = useState(kept)
+  const [days, setDays] = useState(chosenDays)
   return (
     <>
       <div className="bar tabs">
@@ -34,7 +34,7 @@ export function BottlenecksPage({ tab, bare }: { tab: string; bare: boolean }) {
         {tab !== '/reviews' && (
           <div className="pick" role="group" aria-label="How much time to show">
             {ranges.map(([n, name]) => (
-              <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays((kept = n))}>
+              <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(chooseDays(n))}>
                 {name}
               </button>
             ))}

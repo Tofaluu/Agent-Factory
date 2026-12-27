@@ -51,6 +51,51 @@ def verdict(text):
     return "no clear verdict" if text.strip() else None
 
 
+COUNTED = r"(?:findings?|issues?|problems?|bugs?|concerns?|comments?|suggestions?)\b"
+NOT_DONE = re.compile(
+    r"\b(?:couldn.t run|could not run|unable to|didn.t review|did not review|not reviewed|review(?:s)? (?:was |were )?(?:skipped|paused|failed)"
+    r"|usage limits?|limit reached|trial has ended|shows the latest [\w ]*activity|excluded|does not receive|running|in progress|reviewer.s guide)\b"
+)
+CLEAN = re.compile(
+    r"\b(?:no|0|zero|without) (?:[\w-]+ ){0,3}" + COUNTED + r"|\b(?:didn.t|did not) find any\b"
+    r"|\blooks? (?:good|great)\b|\blgtm\b|\bapproval recommended\b|\bsafe to merge\b|^\W*approved?\b|\bauto-approve\b|\bchanges approved\b|\bready to merge\b"
+)
+ASKS = re.compile(
+    r"\b[1-9]\d* (?:[\w-]+ ){0,3}"
+    + COUNTED
+    + r"|\b(?:changes?|fix(?:es)?) (?:\w+ )?(?:needed|required|requested|necessary)\b"
+    r"|\b(?:requires?|needs?|must|requests?|requesting) (?:\w+ )?(?:changes?|fix(?:es|ed)?|work)\b|\brejected\b"
+    r"|\b(?:not|isn.t) (?:yet )?(?:safe|ready) to merge\b|\bnot approved\b|\bnot merged\b|\bfix\b.{0,80}\bbefore merg|\b(?:do not|don.t) merge\b"
+)
+OUT_OF = re.compile(r"\bscore\W+(\d)\s*/\s*5\b")
+
+
+def review_said(text, by_program):
+    """The result of a review that was written as free text on GitHub; None when it is no review, or was not done.
+    A review whose words are not understood is "no clear verdict", never dropped, so that the page can count it.
+    by_program: a program wrote it. A person's words count only under "Verdict" or a heading with "review"."""
+    text = re.sub(r"(?s)<!--.*?-->|```.*?```", " ", text)
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)|<[^>]+>", " ", text).replace("’", "'")
+    lines = [re.sub(r"[*_`]", "", plain(x)).lower().strip("#>- ") for x in text.splitlines()]
+    lines = [x for x in lines if re.search(r"[a-z]{3}", x) and x != "stale comment"]
+    if not lines:
+        return None
+    verdicts = [m[1] for x in lines if (m := re.match(r"\W*verdict\W+(.+)", x))]
+    headed = "review" in lines[0] and len(lines[0]) < 80
+    if not verdicts and any(NOT_DONE.search(x) for x in lines[:3]):
+        return None
+    if not (verdicts or headed or by_program):
+        return said if (said := verdict("\n".join(lines[:2]))) in ("approved", "changes needed") else None
+    for line in verdicts or lines[:8]:
+        if (m := OUT_OF.search(line)) and m[1] != "4":  # with 4 of 5, the words after it decide
+            return "approved" if m[1] == "5" else "changes needed"
+        for sentence in re.split(r"(?<=[.!?;]) ", line):
+            asks, clean = ASKS.search(sentence), CLEAN.search(sentence)
+            if asks or clean:
+                return "changes needed" if asks else "approved"
+    return "no clear verdict" if verdicts or headed else None
+
+
 def bullets(text):
     return re.findall(r"(?ms)^- (.+?)(?=^- |^\s*$|\Z)", text)
 
@@ -81,6 +126,16 @@ def comment(text):
     first = re.split(r"(?<=[.!?])\s", lines[0])[0] if lines else ""
     first = re.sub(r"^\[P\d\] ", "", first)
     return first if len(first) <= 200 else first[:200].rsplit(" ", 1)[0] + "…"
+
+
+PLACED = re.compile(
+    r"^\s*(?:[-*]|\d+[.)]) +[^\w`]*`?([\w./@-]+\.[a-zA-Z]\w{0,7}):\d+[-–\d]*`?[*:\s—-]*(.*)$", re.M
+)
+
+
+def remarks(text):
+    """[file, first sentence] of each point in a review that names a line: "- `src/lamp.py:12`: The lamp stays on."."""
+    return [[path, said] for path, rest in PLACED.findall(text) if (said := comment(rest))]
 
 
 def same_review(text):

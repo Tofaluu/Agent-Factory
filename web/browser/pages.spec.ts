@@ -58,7 +58,7 @@ test('Bottlenecks begins with conclusions, and a ticket opens from there', async
   await expect(first.filter({ hasText: 'after its first review' })).toContainText(
     'Make it a rule in the ticket',
   )
-  await page.locator('.conclusions a').click()
+  await page.locator('.conclusions a[href^="#/t/"]').click()
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Snack orders')
 })
 
@@ -88,4 +88,15 @@ test('dark is the default, and light is remembered', async ({ page }) => {
   await page.getByRole('button', { name: 'Dark mode' }).click()
   await page.reload()
   expect(await scheme()).toBe('dark')
+})
+
+test('a command opens to its tickets and agents', async ({ page }) => {
+  await page.goto('./#/time')
+  const first = page.locator('.stacks a').first()
+  const name = await first.textContent()
+  await first.click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(name + ' took')
+  await expect(page.getByRole('heading', { name: 'For what' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'By whom' })).toBeVisible()
+  expect(await fits(page)).toBe(true)
 })

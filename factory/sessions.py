@@ -1,10 +1,11 @@
 """Matches the sessions of Codex and Claude with tickets, or with projects when there are no tickets."""
 
+import bisect
 import datetime as dt
 import re
 from pathlib import Path
 
-from . import logs
+from . import config, logs
 from .logs import by_script, key_of, launcher_of, moment, parent_of, unused
 from .projects import at_top, called, inside_tree, ours, root_of, ticket_in, tidy
 from .state import BRANCH
@@ -93,7 +94,7 @@ class Matcher:
 def collect(rows, positions, tickets, worked, branches=None):
     """Reads what is new in all logs and fills the tables about sessions. Returns the logs that moved on."""
     matcher = Matcher(tickets, rows.get("attempts"), worked, branches)
-    names, moved, launched, scripts = logs.thread_names(), {}, [], []
+    names, moved, launched, scripts, states = logs.thread_names(), {}, [], [], []
     for tool, path, state in every_state(positions, moved):
         put_limits(rows, tool, state)
         cwd = tidy(state.get("cwd", ""))
@@ -107,9 +108,13 @@ def collect(rows, positions, tickets, worked, branches=None):
         launched += [(start, key) for start in state.get("launched", ())]
         if by_script(path, state):
             scripts.append((key, at.timestamp()))
+        states.append(state)
         put_session(rows, key, path, state, at, agent or tool, found, names.get(key))
         put_activity(rows, key, state, matcher.place if tickets else None)
         put_tokens(rows, key, state, matcher.place, shared=not found.ticket and not found.folder)
+    learned.clear()
+    learned.update(launchers(states, sorted(at for _, at in scripts)), config.PLACES["launchers"])
+    as_waiting(rows)
     sessions = rows.get("sessions")
     for key, at in scripts:
         sessions[key]["parent"] = started_by(rows, key, at, launched)
@@ -200,6 +205,7 @@ def put_activity(rows, key, state, place_of):
             name=name,
             place=place_of(place, moment(start)) if place_of else "",
         )
+    again = run_again(state)
     for number, (start, took, names, *failed) in enumerate(state.get("runs", ())):
         rows.put(
             "runs",
@@ -211,7 +217,57 @@ def put_activity(rows, key, state, place_of):
             seconds=took,
             names=sorted(names),
             failed=failed[0] if failed else None,  # versions before 0.2 did not keep it
+            again=number in again,
         )
+
+
+def run_again(state):
+    """The numbers of the commands that this agent had already run since it last edited a file. An edit by a command,
+    or by another agent, is not seen, so the page says "no edit recorded"."""
+    writes = [act[0] for act in state.get("acts", ()) if act[2] == "write"]
+    since, found = [], set()  # since: the names of each command after the last edit
+    edited = 0
+    for number, (start, _, names, *_) in enumerate(state.get("runs", ())):
+        last = max((at for at in writes if at <= start), default=0)
+        if last > edited:
+            since, edited = [], last
+        if names and any(set(names) <= before for before in since):
+            found.add(number)
+        since.append(set(names))
+    return found
+
+
+ALONE = 60  # seconds; shorter commands say nothing about who waits for whom
+SOON = 120
+
+
+def launchers(states, begun):
+    """Scripts that start agents, without being told: after at least half of their long runs, a session from a command
+    line began within two minutes. begun: when each such session began, in order."""
+    counts = {}
+    for state in states:
+        for start, took, names, *_ in state.get("runs", ()):
+            if took < ALONE:
+                continue
+            i = bisect.bisect_left(begun, start - 2)
+            hit = i < len(begun) and begun[i] <= start + min(took, SOON)
+            for name in set(names):
+                count = counts.setdefault(name, [0, 0])
+                count[0] += 1
+                count[1] += hit
+    return {name for name, (runs, hits) in counts.items() if name and hits >= 5 and 2 * hits >= runs}
+
+
+learned = set()  # the launchers found by the last import; the Live page uses them too
+
+
+def as_waiting(rows):
+    """While a launcher runs, its agent waits for the helper, and the helper's own work is counted already."""
+    for key, act in rows.get("activity").items():
+        if act["kind"] == "run" and act["name"].split(" + ")[0] in learned:
+            rows.get("activity")[key] = act | {"kind": "wait", "name": ""}
+    for key in [k for k, run in rows.get("runs").items() if learned & set(run["names"])]:
+        del rows.get("runs")[key]
 
 
 def put_tokens(rows, key, state, place_of, shared):

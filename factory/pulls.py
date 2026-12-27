@@ -33,11 +33,11 @@ def fill(rows, attempt, worked):
         tid = "ISSUE-%d" % issue["number"]
         if issue["number"] not in closed_by and tid not in rows.get("tickets"):
             ids.add(tid)
-            put_ticket(rows, tid, issue, issue_status(issue), None)
+            put_ticket(rows, tid, issue, issue_status(issue), None, True)
     return ids, branches
 
 
-def put_ticket(rows, tid, it, status, builder):
+def put_ticket(rows, tid, it, status, builder, mine):
     rows.put(
         "tickets",
         tid,
@@ -46,6 +46,7 @@ def put_ticket(rows, tid, it, status, builder):
         status=status,
         main_status=None,
         assigned=builder,
+        mine=mine,
         reviewer=None,
         source=it["url"],
         file_changed=when(it["updated"]),
@@ -70,13 +71,15 @@ def builder(p):
 def pull(rows, attempt, tid, p):
     made_by = builder(p)
     status = {"merged": "done, merged", "closed": "shelved, closed without a merge", "draft": "draft"}
-    put_ticket(rows, tid, p, status.get(p["state"], "review"), made_by)
+    put_ticket(rows, tid, p, status.get(p["state"], "review"), made_by, p["mine"])
     for c in p["commits"]:
         put_commit(rows, tid, c["sha"], c["at"], c["subject"], False)
         checks(rows, attempt, tid, p, c)
     if p["merge"]:
         put_commit(rows, tid, *p["merge"], "Merge", True)
-    pushed, before = [when(c["at"]) for c in p["commits"]], None
+    # A forced push hides the commits that were there before, so it counts as one itself.
+    pushed = sorted(when(c["at"]) for c in p["commits"] + p["forced"])
+    before = None
     for number, turn in enumerate(rounds(p, pushed), 1):
         since = [at for at in pushed if at <= turn["at"] and (not before or at > before)]
         if since or number == 1:
@@ -123,8 +126,13 @@ def put_finding(rows, key, position, path, text):
 
 def rounds(p, pushed):
     """Reviews with the same result and no commit between them are one round, however many people and bots spoke."""
-    said = [s for r in p["reviews"] if (s := result(r, p["author"], pushed))]
-    said += [{"at": when(c["at"]), "by": c["by"], "said": c["said"], "asked": []} for c in p["comments"]]
+    changed = [when(c["written"]) for c in p["commits"]] + [
+        when(f["at"]) for f in p["forced"] if f["changed"]
+    ]
+    said = [s for r in p["reviews"] if (s := result(r, p["author"], changed))]
+    said += [
+        {"at": when(c["at"]), "by": c["by"], "said": c["said"], "asked": c["asked"]} for c in p["comments"]
+    ]
     said.sort(key=lambda s: s["at"])
     for (_, outcome), group in groupby(said, key=lambda s: (sum(at <= s["at"] for at in pushed), s["said"])):
         group = list(group)
@@ -136,15 +144,18 @@ def rounds(p, pushed):
         }
 
 
-def result(review, author, pushed):
+def result(review, author, changed):
     """What a review decided. Many bots, and agents that share one account, can only comment. Then the words count, and
-    without clear words the remarks do: if commits followed them, the work was sent back."""
+    without clear words the remarks do: if new work followed them, the work was sent back. Moving the same commits onto a
+    newer main is no new work."""
     at = when(review["at"])
     said = {"APPROVED": "approved", "CHANGES_REQUESTED": "changes needed"}.get(review["state"])
     if not said and review["said"] in ("approved", "changes needed"):
         said = review["said"]
     if not said and review["asked"] and review["by"] != author and review["state"] == "COMMENTED":
-        said = "changes needed" if any(later > at for later in pushed) else "no clear verdict"
+        said = "changes needed" if any(later > at for later in changed) else "no clear verdict"
+    if not said and review["state"] != "DISMISSED":
+        said = review["said"]
     if not said:
         return None
     asked = review["asked"] or ([[None, review["text"]]] if review["text"] else [])

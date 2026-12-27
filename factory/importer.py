@@ -75,6 +75,7 @@ def ticket(rows, tid, on_main):
         status=words.status(words.field(text, "Status")) or "unknown",
         main_status=main_says or None,
         assigned=words.field(text, "Assigned") or None,
+        mine=True,
         reviewer=words.field(text, "Reviewer") or None,
         source=str(path),
         file_changed=changed(path) if path == inside else None,

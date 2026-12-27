@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS tickets (
   status       text NOT NULL,
   main_status  text,                       -- what the main branch says, when a worktree has a newer copy
   assigned     text,
+  mine         boolean NOT NULL,           -- false for a pull request of somebody else
   reviewer     text,
   file_changed timestamptz,
   source       text NOT NULL);
@@ -96,6 +97,7 @@ CREATE TABLE IF NOT EXISTS runs (
   seconds    integer NOT NULL CHECK (seconds >= 0),
   names      text[] NOT NULL,
   failed     boolean,                     -- none when the log does not say
+  again      boolean NOT NULL,            -- the same agent had just run all of it, and no file was edited since
   PRIMARY KEY (session_id, number));
 
 CREATE TABLE IF NOT EXISTS session_days (

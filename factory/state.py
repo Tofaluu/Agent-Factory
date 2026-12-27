@@ -182,12 +182,15 @@ def noted(state, text):
     """Keeps the sentence in which the agent says what it is doing: "Both tests pass. I'll check the lamps." is
     "Check the lamps". A sentence without such a beginning counts only until there is a better one."""
     text = re.sub(r"\s+", " ", re.sub(r"\[([^\]]*)\]\([^)]*\)|[*`#]", r"\1", text)).strip()
+    text = re.sub(r"^\[[^\]]*\]\s*", "", text)  # a mark such as [WAVE] is for other programs
     sentences = re.split(r"(?<=[.!?:;])\s", text)
     aim = next((s for s in sentences if AIM.match(s)), None)
     said = AIM.sub("", aim or sentences[0], count=1).rstrip(".:;")
     if len(said) > NOTE:
         said = said[:NOTE].rsplit(" ", 1)[0] + "…"
-    if said and (aim or "note" not in state):
+    if len(re.findall(r"\w+", said)) < 2:
+        return
+    if aim or "note" not in state:
         state["note"] = said[0].upper() + said[1:]
 
 
@@ -211,7 +214,10 @@ def tasked(state, text):
     if said:
         found = {}
         noted(found, said)
-        state["task"] = re.sub(r" \([^)]*$", "", found["note"])  # a bracket that lost its end with the path
+        if "note" in found:
+            state["task"] = re.sub(
+                r" \([^)]*$", "", found["note"]
+            )  # a bracket that lost its end with the path
 
 
 def step(state):

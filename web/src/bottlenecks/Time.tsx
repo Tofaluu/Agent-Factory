@@ -3,7 +3,7 @@ import { useData } from '../data'
 import { kinds } from '../live/time'
 import { Columns, Stacks, Waiting, Whole } from '../parts'
 import type { Times } from '../types'
-import { kindWords, percent, span } from '../words'
+import { commandPage, kindWords, percent, span } from '../words'
 import { byDay } from './days'
 
 export function Time({ days, bare }: { days: number; bare: boolean }) {
@@ -51,7 +51,7 @@ export function Time({ days, bare }: { days: number; bare: boolean }) {
             <Stacks
               rows={data.runs.map((r) => ({
                 key: r.name,
-                label: r.name,
+                label: <a href={commandPage(r.name)}>{r.name}</a>,
                 text: `${span(r.seconds)}, ${r.times}×${r.failed ? `, ${r.failed} failed` : ''}`,
                 parts: [{ name: 'Running', tone: 'k-run', size: r.seconds, text: span(r.seconds) }],
               }))}

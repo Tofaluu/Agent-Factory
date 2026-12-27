@@ -357,11 +357,11 @@ class AnyProject(unittest.TestCase):
             "issues": [],
         }
         one |= {"created": stamp(40), "updated": stamp(5), "closed": None, "branch": "lamps", "author": "ann"}
-        one |= {"merge": None, "commits": [], "comments": [], "reviews": []}
+        one |= {"merge": None, "commits": [], "comments": [], "reviews": [], "mine": True, "forced": []}
         (root / "data").mkdir()
         (root / "data/settings.json").write_text('{"github": "a/shop"}')
         (root / "data/github.json").write_text(
-            json.dumps({"repo": "a/shop", "pulls": {"7": one}, "issues": {}})
+            json.dumps({"repo": "a/shop", "form": 3, "pulls": {"7": one}, "issues": {}})
         )
         for name, branch, tokens in (("s1", "lamps", 100), ("s2", "main", 30)):
             rows = codex(name, root / "shop", tokens, script=name == "s1")

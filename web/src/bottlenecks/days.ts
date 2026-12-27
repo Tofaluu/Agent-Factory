@@ -17,3 +17,8 @@ export function byDay(days: string[], parts: (day: string) => Column['parts']): 
   }
   return out
 }
+
+let kept = 7
+/** How much time the pages show: the same after a look at one command. */
+export const chosenDays = () => kept
+export const chooseDays = (days: number) => (kept = days)

@@ -13,6 +13,7 @@ from . import config, words
 
 EVERY = 300  # seconds between two looks
 MOST = 300  # pull requests, and as many issues, the first time
+FORM = 3  # of what is kept; another one is read anew
 FILE = config.DATA / "github.json"
 log = logging.getLogger("factory")
 
@@ -21,16 +22,19 @@ PULLS = """query($owner: String!, $name: String!, $size: Int!, $after: String) {
     page: pullRequests(first: $size, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        number title url state isDraft createdAt updatedAt closedAt headRefName author { login }
+        number title url state isDraft createdAt updatedAt closedAt headRefName author { login __typename }
+        viewerDidAuthor viewerCanUpdate
+        timelineItems(last: 50, itemTypes: HEAD_REF_FORCE_PUSHED_EVENT) { nodes { ... on HeadRefForcePushedEvent {
+          createdAt beforeCommit { additions deletions } afterCommit { additions deletions } } } }
         mergeCommit { oid committedDate }
         closingIssuesReferences(first: 10) { nodes { number } }
-        commits(last: 60) { nodes { commit { oid committedDate messageHeadline authors(first: 5) { nodes { name } }
+        commits(last: 60) { nodes { commit { oid committedDate authoredDate messageHeadline authors(first: 5) { nodes { name } }
           statusCheckRollup { contexts(first: 40) { nodes {
             ... on CheckRun { name conclusion startedAt completedAt }
             ... on StatusContext { context state createdAt } } } } } } }
-        reviews(last: 50) { nodes { state submittedAt body author { login }
+        reviews(last: 50) { nodes { state submittedAt body author { login __typename }
           comments(first: 20) { nodes { path body replyTo { id } } } } }
-        comments(last: 40) { nodes { createdAt body author { login } } }
+        comments(last: 40) { nodes { createdAt lastEditedAt body author { login __typename } } }
       } } } }"""
 ISSUES = """query($owner: String!, $name: String!, $size: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
@@ -45,6 +49,7 @@ class Trouble(Exception):
 
 class Watch:
     problem = ""
+    first = False  # reading everything for the first time
 
 
 watch = Watch()
@@ -130,6 +135,10 @@ def login(author):
     return (author or {}).get("login") or "someone"
 
 
+def program(author):
+    return (author or {}).get("__typename") == "Bot"
+
+
 def nodes(part):
     return [node for node in (part or {}).get("nodes") or [] if node]
 
@@ -146,14 +155,20 @@ def small_pull(p):
         "closed": p["closedAt"],
         "branch": p["headRefName"],
         "author": login(p["author"]),
+        "mine": p["viewerDidAuthor"] or program(p["author"]) and p["viewerCanUpdate"],
+        "forced": [
+            {"at": e["createdAt"], "changed": e["beforeCommit"] != e["afterCommit"]}
+            for e in nodes(p["timelineItems"])
+        ],
         "merge": p["mergeCommit"] and [p["mergeCommit"]["oid"][:9], p["mergeCommit"]["committedDate"]],
         "issues": [i["number"] for i in nodes(p["closingIssuesReferences"])],
         "commits": [small_commit(c["commit"]) for c in nodes(p["commits"])],
         "reviews": [small_review(r) for r in nodes(p["reviews"]) if r["submittedAt"]],
         "comments": [
-            {"at": c["createdAt"], "by": login(c["author"]), "said": said}
+            {"at": c["lastEditedAt"] or c["createdAt"], "by": login(c["author"]), "said": said}
+            | {"asked": words.remarks(c["body"]) if said == "changes needed" else []}
             for c in nodes(p["comments"])
-            if (said := first_word(c["body"]))
+            if (said := words.review_said(c["body"], program(c["author"])))
         ],
     }
 
@@ -169,6 +184,7 @@ def small_commit(c):
     return {
         "sha": c["oid"][:9],
         "at": c["committedDate"],
+        "written": c["authoredDate"],  # stays the same when the commit is only moved
         "subject": c["messageHeadline"][:200],
         "names": names,
         "checks": checks,
@@ -181,31 +197,19 @@ def small_review(r):
         "at": r["submittedAt"],
         "by": login(r["author"]),
         "state": r["state"],
-        "said": words.verdict(r["body"]),
+        "said": words.review_said(r["body"], program(r["author"])),
         "text": words.comment(r["body"]),
-        "asked": [[k["path"], text] for k in asked if (text := words.comment(k["body"]))],
+        "asked": [[k["path"], text] for k in asked if (text := words.comment(k["body"]))]
+        or words.remarks(r["body"]),
     }
-
-
-def first_word(body):
-    """A review written as an ordinary comment counts only when it begins with its result, such as "LGTM", or has a
-    line "Verdict: no findings"."""
-    lines = [line for line in body.splitlines() if line.strip()][:2]
-    told = re.search(r"(?mi)^\W*verdict\W+(.+)$", body)
-    said = words.verdict(told[1] if told else "\n".join(lines))
-    if told and said == "no clear verdict":
-        if re.search(r"\b(?:no|0|zero) (?:\w+ ){0,3}(?:findings?|issues?|problems?)\b", told[1], re.I):
-            return "approved"
-        if re.search(r"\b(?:findings?|issues?|problems?|fix)\b", told[1], re.I):
-            return "changes needed"
-    return said if said in ("approved", "changes needed") else None
 
 
 def kept():
     try:
-        return json.loads(FILE.read_text(encoding="utf-8"))
+        known = json.loads(FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    return known if known.get("form") == FORM else {}
 
 
 def look():
@@ -213,7 +217,8 @@ def look():
     repo = repository()
     known = kept()
     if known.get("repo") != repo:
-        known = {"repo": repo, "pulls": {}, "issues": {}}
+        known = {"repo": repo, "form": FORM, "pulls": {}, "issues": {}}
+    watch.first = not known.get("whole")
     for part, query, size, small in (
         ("pulls", PULLS, 20, small_pull),
         ("issues", ISSUES, 100, lambda issue: issue),
@@ -225,11 +230,13 @@ def look():
             news = [n for n in found if old.get(str(n["number"]), {}).get("updated", "") != n["updatedAt"]]
             for node in found:
                 old[str(node["number"])] = small(node) | {"updated": node["updatedAt"]}
-            save(known)
             if whole and len(news) < len(found):
                 break
+            known.setdefault("whole", {})[part] = False  # until the pages after this one are read too
+            save(known)
         known.setdefault("whole", {})[part] = True
-    save(known)
+        save(known)
+    watch.first = False
 
 
 def save(known):
@@ -265,7 +272,10 @@ def switch(on):
             print(trouble)
             return 1
     said = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
-    said["github"] = said.get("github") or True if on else False
+    name = said["github"] if isinstance(said.get("github"), str) else said.pop("github_name", None)
+    said["github"] = (name or True) if on else False
+    if name and not on:
+        said["github_name"] = name  # for the next "on"
     config.DATA.mkdir(parents=True, exist_ok=True)
     file.write_text(json.dumps(said, indent=2, ensure_ascii=False), encoding="utf-8")
     if on:

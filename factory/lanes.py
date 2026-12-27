@@ -4,7 +4,7 @@ to first, and below each the helpers it started."""
 import re
 from dataclasses import asdict, dataclass, field
 
-from . import activity, config, trouble
+from . import activity, config, sessions, trouble
 from .logs import by_script, key_of, launcher_of, parent_of
 from .projects import called, root_of, ticket_in
 from .state import step
@@ -57,6 +57,7 @@ class Lane:
     goal: str | None = None
     step: list | None = None
     note: str | None = None  # what it says it is doing
+    last: list | None = None  # the last file or script with a name
     round: int | None = None
     trouble: dict | None = None
     jobs: int = 0
@@ -122,7 +123,13 @@ def workers(logs, known, start, end, now):
 
 
 def within(acts, start, end):
-    return [[max(a[0], start), min(a[1], end), *a[2:]] for a in acts if a[1] > start and a[0] < end]
+    return [[max(a[0], start), min(a[1], end), *seen(a)] for a in acts if a[1] > start and a[0] < end]
+
+
+def seen(act):
+    """A script that starts agents: its own agent waits for them."""
+    launcher = act[2] == "run" and act[3].split(" + ")[0] in sessions.learned
+    return ["wait", "", *act[4:]] if launcher else act[2:]
 
 
 def lead_of(worker, people):
@@ -171,9 +178,10 @@ def add(lane, worker, start, end):
     ran = [
         [at, min(took, end - at), names, bad]
         for at, took, names, bad in state.get("runs", ())
-        if start <= at < end
+        if start <= at < end and not sessions.learned & set(names)
     ]
     lane.runs = sorted(lane.runs + ran, key=lambda run: run[0])
+    lane.last = next((a[2:4] for a in reversed(lane.acts) if a[3] and a[2] in ("write", "run")), None)
     lane.spent = sorted(lane.spent + [s for s in state.get("spent", ()) if start - 59 <= s[0] < end])
 
 

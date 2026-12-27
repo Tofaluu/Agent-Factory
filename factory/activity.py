@@ -59,7 +59,9 @@ INLINE = re.compile(
 GIVEN = re.compile(
     r"<<-?\s*[\"']?(\w+)[\"']?([^\n]*)\n.*?\n\s*\1\b|@'\r?\n.*?\n'@|@\"\r?\n.*?\n\"@", re.S
 )  # a text inside a command: what it mentions was not run
-LAUNCH = re.compile(r"\bcodex(?:\.cmd|\.exe)?[\"']? (?:-\S+ )*exec\b")
+LAUNCH = re.compile(
+    r"\bcodex(?:\.cmd|\.exe)?[\"']? (?:-\S+ )*exec\b|\bclaude(?:\.cmd|\.exe)?[\"']? (?:-\S+ )*(?:-p|--print)\b"
+)
 LEFT = re.compile(r"\bcell ID (\w+)|\bsession_id\W{1,6}(\d+)|\bsession ID (\d+)")
 ASKED = re.compile(r"\bcell_id\W{1,6}(\w+)|\bsession_id\D{0,3}(\d+)")
 PATCHED = re.compile(r"\*\*\* (?:Update|Add) File: ([^\n\\]+(?:\\(?!n)[^\n\\]+)*)")
@@ -104,6 +106,11 @@ def launches(command):
 
 def codex_call(name, given):
     """What a call does: its kind, and the names of the files or scripts."""
+    kind, names = codex_kind(name, given)
+    return ("wait", []) if kind == "run" and launches(given) else (kind, names)
+
+
+def codex_kind(name, given):
     if name == "wait_agent":
         return "wait", []
     if name == "request_user_input":
@@ -115,6 +122,11 @@ def codex_call(name, given):
 
 
 def claude_call(name, given):
+    kind, names = claude_kind(name, given)
+    return ("wait", []) if kind == "run" and launches(str(given.get("command") or "")) else (kind, names)
+
+
+def claude_kind(name, given):
     if name == "AskUserQuestion":
         return "you", []
     if name in ("Edit", "Write", "NotebookEdit"):

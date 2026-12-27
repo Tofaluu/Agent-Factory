@@ -28,7 +28,7 @@ from factory import (
     words,
 )
 from factory.rows import Rows
-from factory.state import step
+from factory.state import noted, step
 
 NOON = "2026-01-05T12:%02d:00Z"
 
@@ -276,7 +276,9 @@ class Conclusions(unittest.TestCase):
 
     def test_a_script_is_found_in_all_its_commands_and_no_hour_counts_twice(self):
         def row(names, seconds, failed=0):
-            return dict(names=names, times=1, seconds=seconds, known=1, failed=failed, failed_seconds=0)
+            return dict.fromkeys(commands.SUMS, 0) | dict(
+                names=names, times=1, seconds=seconds, known=1, failed=failed
+            )
 
         rows = [
             row(["check.py"], 100),
@@ -295,6 +297,68 @@ class Conclusions(unittest.TestCase):
                 ("git push", 1, 10, 0, False),
             ],
         )
+        ran = [
+            dict(names=n, seconds=s, failed=f, ticket=t, title=t, folder=o, tool="codex", agent=a)
+            for n, s, f, t, o, a in (
+                (["check.py"], 100, None, "A-1", None, "builder"),
+                (["a.py", "check.py"], 200, True, None, "shop", "builder"),
+                (["check.py", "git push"], 300, False, "A-1", None, "codex"),
+                (["wait.sh"], 350, None, "A-1", None, "codex"),
+            )
+        ]
+        one = commands.of_script(found, ran, "check.py")
+        self.assertEqual((one["usual"], one["longest"], one["times"]), (200, 300, 3))
+        self.assertEqual(sum(t["seconds"] for t in one["tickets"]), one["seconds"])
+        told = [(t["name"], t["ticket"], t["times"], t["seconds"], t["failed"]) for t in one["tickets"]]
+        self.assertEqual(told, [("A-1", "A-1", 2, 400, 0), ("shop", None, 1, 200, 1)])
+        self.assertEqual(
+            [(a["name"], a["seconds"]) for a in one["agents"]], [("builder", 300), ("codex", 300)]
+        )
+        self.assertIsNone(commands.of_script(found, ran, "nothing.py"))
+        many = [ran[0] | {"ticket": f"B-{n}", "seconds": 20 - n} for n in range(10)] + [
+            ran[0] | {"ticket": None}
+        ]
+        rest = commands.shares(many, lambda r: r["ticket"], ("ticket",))[commands.MOST :]
+        self.assertEqual(
+            [(r["rest"], r["times"], r["seconds"]) for r in rest], [("none", 1, 100), ("small", 2, 23)]
+        )
+
+    def test_a_command_came_again_when_no_edit_was_between(self):
+        runs = [
+            [10, 5, ["check.py"], None],
+            [20, 5, ["check.py"], None],  # again
+            [40, 5, ["check.py", "a.py"], None],  # after an edit
+            [50, 5, ["a.py"], None],  # again, as a part of the one before
+            [60, 5, [], None],
+        ]
+        state = {"runs": runs, "acts": [[30, 32, "write", "x.py", ""], [34, 36, "think", "", ""]]}
+        self.assertEqual(sessions.run_again(state), {1, 3})
+
+    def test_a_script_that_starts_agents_is_noticed(self):
+        def state(name, starts, took=600):
+            return {"runs": [[s, took, [name], None] for s in starts]}
+
+        starts = [k * 1000 for k in range(1, 9)]
+        begun = [s + 40 for s in starts[:6]]
+        found = sessions.launchers(
+            [
+                state("start.py", starts),
+                state("check.py", [s + 300 for s in starts]),
+                state("quick.py", starts, 30),
+            ],
+            begun,
+        )
+        self.assertEqual(found, {"start.py"})
+
+    def test_a_mark_for_other_programs_is_no_sentence(self):
+        for said, note in (
+            ("[WAVE]", None),
+            ("[WAVE] Reading the ticket now.", "Reading the ticket now"),
+            ("Done.", None),
+        ):
+            state = {}
+            noted(state, said)
+            self.assertEqual((state.get("note") or "").rstrip(".") or None, note, said)
 
     def test_a_helper_is_known_by_what_it_was_asked(self):
         for text, said in (
@@ -326,12 +390,21 @@ def pull(number, **more):
         "state": "merged", "created": "2026-05-01T08:00:00Z", "updated": "2026-05-01T12:00:00Z",
         "closed": "2026-05-01T12:00:00Z", "branch": "codex/lamps", "author": "ann",
         "merge": ["fff", "2026-05-01T12:00:00Z"], "issues": [], "commits": [], "reviews": [], "comments": [],
+        "mine": True, "forced": [],
     } | more  # fmt: skip
 
 
-def commit(sha, hour, checks=()):
+def commit(sha, hour, checks=(), written=None):
     at = "2026-05-01T%02d:00:00Z" % hour
-    return {"sha": sha, "at": at, "subject": sha, "names": ["Ann"], "checks": list(checks)}
+    written = "2026-05-01T%02d:00:00Z" % (written or hour)
+    return {
+        "sha": sha,
+        "at": at,
+        "written": written,
+        "subject": sha,
+        "names": ["Ann"],
+        "checks": list(checks),
+    }
 
 
 def review(hour, state, by="bot", asked=(), said=None):
@@ -426,14 +499,65 @@ class FromGitHub(unittest.TestCase):
             ("", ""),
         ):
             self.assertEqual(words.comment(text), short)
-        for text, said in (
-            ("LGTM!", "approved"),
-            ("Thanks.\n\nA.\n\nApproved by nobody", None),
-            ("## Review\n\n**Verdict:** No findings at or above medium severity.", "approved"),
-            ("## Review\n\n**Verdict:** 2 medium findings.", "changes needed"),
-            ("When is this released?", None),
+        good, bad, unclear = "approved", "changes needed", "no clear verdict"
+        for text, said in (  # as eleven review bots wrote them in public in December 2026
+            ("## roborev: Review (`1a`)\n\n**Verdict:** No findings at or above medium severity.", good),
+            ("## roborev: Review (`1a`)\n\n**Verdict:** Changes require fixes before merge.", bad),
+            ("## Code review\n\nNo issues found. Checked for bugs and CLAUDE.md compliance.", good),
+            ("### Code review\n\nFound 3 issues:\n\n1. The lock is missing", bad),
+            ("Codex Review: Didn't find any major issues. Keep it up!", good),
+            ("### 💡 Codex Review\n\nHere are some automated review suggestions.", unclear),
+            ("<details><summary>**Codex Review Summary**: Running</summary>\n\nx</details>", None),
+            ("Cursor Bugbot has reviewed your changes and found 2 potential issues.", bad),
+            ("<h3>Bugbot couldn't run - usage limit reached</h3>", None),
+            ("<h2>Confidence Score: 5/5</h2>\n\nThis PR is safe to merge.", good),
+            ("<h2>Confidence Score: 4/5</h2>\n\nFix the lookup before merging.", bad),
+            ("<h2>Confidence Score: 2/5</h2>", bad),
+            ("> [!CAUTION]\n> **Changes requested :x:**\n>\n> Reviewed everything", bad),
+            ("> [!IMPORTANT]\n> **Looks good to me! :+1:**", good),
+            ("Hey - I've found 13 issues", bad),
+            ("Hey - I've reviewed your changes and they look great!", good),
+            ("### 🟢 Approval recommended\n\nNo open issues", good),
+            ("No actionable comments were generated in the recent review. 🎉", good),
+            ("> [!NOTE]\n> ## Review skipped\n>\n> Bot user detected.", None),
+            ("## Code Review\n\nThis pull request makes the route stricter.", unclear),
+            ("Deployed to https://x.y", None),
         ):
-            self.assertEqual(github.first_word(text), said, text)
+            self.assertEqual(words.review_said(text, True), said, text)
+        for text, said in (
+            ("LGTM!", good),
+            ("Thanks.\n\nAnother line.\n\nApproved by nobody", None),
+            ("When is this released?", None),
+            ("This has 3 issues with the design", None),  # a person who talks, not a review
+            ("## Review\n\nVerdict: not ready to merge", bad),
+        ):
+            self.assertEqual(words.review_said(text, False), said, text)
+
+    def test_the_files_that_a_comment_complains_about(self):
+        text = """**Verdict:** Changes require fixes.\n\n- `docs/lamp.md:86`: The switch is missing. More.
+- `src/a.py:23-39`: It can pass. More.\n- Runs on http://x.y:80\n1. **src/b.ts:4** — No test."""
+        self.assertEqual(
+            words.remarks(text),
+            [
+                ["docs/lamp.md", "The switch is missing."],
+                ["src/a.py", "It can pass."],
+                ["src/b.ts", "No test."],
+            ],
+        )
+
+    def rounds(self, **more):
+        rows, _, _ = self.fill([pull(1, **more)])
+        return [a["outcome"] for a in rows.get("attempts").values() if a["role"] == "review"]
+
+    def test_a_forced_push_neither_hides_nor_adds_a_round(self):
+        asked = [review(h, "CHANGES_REQUESTED", said="x") for h in (9, 11)] + [review(13, "APPROVED")]
+        forced = [{"at": "2026-05-01T%02d:00:00Z" % h, "changed": True} for h in (10, 12)]
+        only = [commit("a9", 12, written=8)]  # amended twice: one commit is left
+        bad, good = "changes needed", "approved"
+        self.assertEqual(self.rounds(commits=only, reviews=asked, forced=forced), [bad, bad, good])
+        remark = [review(10, "COMMENTED", asked=[["a.py", "Nice."]])]
+        moved = [{"at": "2026-05-01T12:00:00Z", "changed": False}]
+        self.assertEqual(self.rounds(commits=only, reviews=remark, forced=moved), ["no clear verdict"])
 
     def test_only_what_changed_is_read_again(self):
         def page(numbers, more, at="1"):
@@ -461,7 +585,13 @@ class FromGitHub(unittest.TestCase):
             self.assertEqual(set(github.kept()["pulls"]), {"1", "2", "3", "4"})
             ask.side_effect = [page([4, 3], True), end]
             github.look()
-            ask.side_effect = [page([4, 3], True, "2"), page([2, 1], True), end]
+            ask.side_effect = [page([4, 3], True, "1a"), github.Trouble("x"), github.Trouble("x")]
+            with self.assertRaises(github.Trouble):  # the page after a changed one is not forgotten
+                github.look()
+            ask.side_effect = [page([4, 3], True, "1a"), page([2, 1], False, "1a"), end]
+            github.look()
+            self.assertEqual(github.kept()["pulls"]["1"]["updated"], "1a")
+            ask.side_effect = [page([4, 3], True, "2"), page([2, 1], True, "1a"), end]
             github.look()
 
     def test_it_can_only_ask(self):

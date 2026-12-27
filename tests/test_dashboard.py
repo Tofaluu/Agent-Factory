@@ -1240,7 +1240,7 @@ class Dashboard(unittest.TestCase):
                         "codex exec x",
                     )
                 ],
-                [True, False, False, True],
+                [True, False, True, True],
             )
         self.assertFalse(activity.launches("python tools/dispatch.py C-1"), "a script of one project")
         self.assertEqual(

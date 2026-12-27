@@ -71,6 +71,8 @@ export async function answer(path: string, options?: RequestInit): Promise<unkno
     if (!found) throw new Error('The online demo has only this week and the noted change to compare.')
     return found
   }
+  if (name === '/api/command' && !(path in paths))
+    throw new Error('The online demo has only the biggest commands.')
   if (!(path in paths)) throw new Error('That is not in the online demo.')
   return paths[path]
 }

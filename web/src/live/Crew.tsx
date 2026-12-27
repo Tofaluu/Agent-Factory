@@ -95,7 +95,12 @@ const dot = (kind: string) => 'dot k-' + ({ helpers: 'wait', yours: 'none' }[kin
 
 /** What it is for: the step it is at, or the title of its ticket or conversation. */
 function Aim({ lane, live }: { lane: Lane; live: boolean }) {
-  const text = (live && lane.step?.[0]) || lane.goal || (live && lane.note) || lane.about
+  const text =
+    (live && lane.step?.[0]) ||
+    lane.goal ||
+    (live && lane.note) ||
+    lane.about ||
+    (lane.last && `${lane.last[0] === 'write' ? 'Wrote' : 'Ran'} ${lane.last[1]}`)
   if (!text) return null
   return (
     <small title={text}>

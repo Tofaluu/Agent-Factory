@@ -19,7 +19,7 @@ When several coding agents work at once, it is hard to see what is going on. Thi
 With [uv](https://docs.astral.sh/uv/getting-started/installation/) on Windows, Linux or a Mac:
 
 ```
-uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.5.0/agent_factory_dashboard-0.5.0-py3-none-any.whl agent-factory
+uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.6.0/agent_factory_dashboard-0.6.0-py3-none-any.whl agent-factory
 ```
 
 It opens http://127.0.0.1:8321 and shows every project that Claude Code or Codex worked on. The first start took 42 seconds on the author's PC, and the first reading of 6 GB of logs 31 seconds.
@@ -41,7 +41,7 @@ If a port is taken, set `FACTORY_PORT`, also for the demo. `factory/config.py` l
 |---|---|
 | Live | One row for each agent, with its helpers below it, a few seconds behind. Colours show thinking, writing, running and waiting. On top, one sentence for each agent at work, and whether it seems stuck. Click an agent for its last steps. Step back in time or press **Replay** to see it again. After two hours away it says what happened since |
 | Tickets \* | What needs you, what is under way and what is done. Each ticket has its own page with every review, what it asked for, the time and tokens it took, and whether that was more than usual |
-| Bottlenecks | The most expensive problems first, with what to do about them. Then **Time**, **Tokens** and **Reviews** \* (why work is sent back, which problems return, which checks fail) |
+| Bottlenecks | The most expensive problems first, with what to do about them. Then **Time**, **Tokens** and **Reviews** \* (why work is sent back, which problems return, which checks fail). A click on a command shows for which tickets and agents it ran, how often it failed, and how often it ran again without an edit |
 | Compare \* | Two periods side by side, such as before and after a new rule. It says "likely better" or "likely worse" only when chance is an unlikely cause, and "too few tickets" when it cannot say |
 
 \* Only for one project that you follow and that has tickets: GitHub pull requests and issues, or Markdown files.
@@ -54,7 +54,7 @@ agent-factory github on
 ```
 
 Every pull request becomes a ticket, with its reviews, review comments, automatic checks and merge, and so does every issue that none closes. An agent's time and tokens go to the pull request of the branch it worked on. A comment of a review bot that was followed by new commits counts as sent back.
-It is off until you turn it on. Then the app asks GitHub every five minutes, through `gh` and its sign-in, which the app never sees, and it only reads. The first time it reads the newest 300 pull requests and 300 issues. It keeps their titles, names, times, branches and results, and the first sentence of each review comment, only on your PC. Nothing from your logs is sent.
+It is off until you turn it on. Then the app asks GitHub every five minutes, through `gh` and its sign-in, which the app never sees, and it only reads. The first time it reads the newest 300 pull requests and 300 issues. Results that review bots write as plain comments are understood too, and those that are not are counted on the Reviews page. It keeps their titles, names, times, branches and results, and the first sentence of each review comment, only on your PC. Nothing from your logs is sent.
 `github off` ends it and deletes what was read. In `settings.json`, `"github": "owner/name"` names another repository than the one your project pushes to.
 
 **Markdown files** in `docs/tickets/` named like `C-012-title.md`, with a status line such as `- **Status:** open`. Job folders in `Saved/agent_jobs/` and a `STATE.md` add
@@ -64,7 +64,7 @@ more detail but are optional. If your project keeps these elsewhere, write a `se
 { "tickets": "planning/issues", "jobs": "logs/agents", "notes": "STATUS.md", "worktrees": "../{project}-trees", "launchers": ["my_agents.py"] }
 ```
 
-`launchers` are your own scripts that start agents. Common words for a status or a review result are understood, such as "closed", "cancelled", "changes requested" and "LGTM". Everything on Live, Time and Tokens works for any project without settings. The demo writes an example of all of it into its data folder.
+Scripts that start agents are noticed by the sessions that begin right after them, and count as waiting; name others in `launchers`. Common words for a status or a review result are understood, such as "closed", "cancelled", "changes requested" and "LGTM". Everything on Live, Time and Tokens works for any project without settings. The demo writes an example of all of it into its data folder.
 
 Keep the data folder: your own reasons and notes are only there, and so are the numbers from logs that Codex or Claude have deleted since.
 

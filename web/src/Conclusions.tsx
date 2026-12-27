@@ -1,10 +1,15 @@
 import type { ReactNode } from 'react'
 import { useData } from './data'
 import type { Command, Conclusion } from './types'
-import { isFile, plural, span } from './words'
+import { commandPage, isFile, plural, span } from './words'
 
 /** A command that runs several scripts counts for the one that takes the most, so say "commands with". */
-const which = ({ name, mixed }: Command) => (mixed ? 'Commands with ' + name : name)
+const which = ({ name, mixed }: Command) => (
+  <>
+    {mixed && 'Commands with '}
+    <a href={commandPage(name)}>{name}</a>
+  </>
+)
 const isCheck = (name: string) => /test|check|lint|build|verify|clippy|vet|tsc|ruff/i.test(name)
 
 /** What was measured, and what could be done about it. */
@@ -31,7 +36,14 @@ function told(c: Conclusion): { what: ReactNode; next: string } {
         next:
           `${plural(c.times, 'time')}` +
           (c.failed ? `, and ${c.failed} failed. ` : '. ') +
-          (isCheck(c.name) ? 'Run only the part that changed.' : 'Make it faster, or run it less often.'),
+          (c.ticket && 4 * c.ticket.seconds >= c.seconds
+            ? `${c.ticket.name} alone took ${span(c.ticket.seconds)}. `
+            : '') +
+          (c.again > 1 && 10 * c.again_seconds >= c.seconds
+            ? `${plural(c.again, 'run')} came without an edit since the last one.`
+            : isCheck(c.name)
+              ? 'Run only the part that changed.'
+              : 'Make it faster, or run it less often.'),
       }
     case 'failing':
       return {

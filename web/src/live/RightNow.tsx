@@ -15,7 +15,7 @@ export function RightNow({ lanes }: { lanes: Lane[] }) {
     <ul className="right-now">
       {busy.slice(0, MOST).map((lane) => (
         <li key={lane.id}>
-          <b>{lane.name}</b>
+          <b title={lane.name}>{lane.name}</b>
           <span>
             {aim(lane)}
             {lane.trouble && (

@@ -1,7 +1,7 @@
 -- What deserves a look now. level says how bad it is; an alert the reader hid comes back when its level rises.
 WITH verdicts AS (SELECT * FROM attempts WHERE role = 'review' AND outcome IN ('approved', 'changes needed')),
 last_verdict AS (SELECT DISTINCT ON (ticket_id) ticket_id, outcome, ended_at FROM verdicts ORDER BY ticket_id, ended_at DESC, id DESC),
-unfinished AS (SELECT id, title FROM tickets WHERE status NOT LIKE 'done%%' AND status !~* 'superseded|shelved'),
+unfinished AS (SELECT id, title FROM tickets WHERE mine AND status NOT LIKE 'done%%' AND status !~* 'superseded|shelved'),
 seen AS (SELECT ticket_id, max(at) AS at FROM (SELECT ticket_id, at FROM commits UNION ALL SELECT ticket_id, coalesce(ended_at, started_at) FROM attempts
     UNION ALL SELECT id, file_changed FROM tickets) x GROUP BY ticket_id),
 topics AS (SELECT DISTINCT ON (ticket_id) ticket_id, topic, reviews FROM (
@@ -29,7 +29,7 @@ alerts AS (
     WHERE seen.at < now() - interval '3 days' AND NOT (t.status LIKE 'open%%' AND NOT EXISTS (SELECT 1 FROM verdicts v WHERE v.ticket_id = u.id)) AND t.status NOT LIKE 'blocked: needs owner%%' HAVING count(*) > 0
   UNION ALL
   SELECT 'check', replace(c.suite, 'tools/', ''), NULL, count(*), CASE WHEN bool_and(c.reason LIKE 'timed out%%') THEN 'timeout' END, count(DISTINCT a.ticket_id), max(a.ended_at)
-    FROM check_results c JOIN attempts a ON a.id = c.attempt_id WHERE NOT c.passed AND a.ended_at > now() - interval '7 days' GROUP BY c.suite HAVING count(*) >= 3
+    FROM check_results c JOIN attempts a ON a.id = c.attempt_id JOIN tickets t ON t.id = a.ticket_id AND t.mine WHERE NOT c.passed AND a.ended_at > now() - interval '7 days' GROUP BY c.suite HAVING count(*) >= 3
   UNION ALL
   SELECT 'limit', concat_ws(' ', tool, minutes, to_char(resets_at, 'YYYY-MM-DD')), tool, CASE WHEN used >= 100 THEN 3 WHEN used >= 90 THEN 2 ELSE 1 END,
     CASE WHEN used >= 100 THEN 'out' WHEN used >= 80 THEN 'high' ELSE 'early' END, round(used)::bigint, CASE WHEN used < 80 THEN runs_out ELSE resets_at END
