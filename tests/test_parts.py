@@ -456,6 +456,8 @@ class Conclusions(unittest.TestCase):
         )
         self.assertEqual(sum(c["seconds"] for c in found), sum(r["seconds"] for r in rows if r["names"]))
         self.assertEqual([c["loop"] for c in found], [0, 1, 0, 0])
+        known = [row(["quick.py"], 3, 4), row(["long.py"], 3, 90), row(["quick.py", "long.py"], 2, 900)]
+        self.assertEqual(commands.by_script(known)[0]["name"], "long.py and more")
         quick = [
             row(["quick.py"], 3, 4),
             row(["quick.py", "tests.py"], 2, 900),

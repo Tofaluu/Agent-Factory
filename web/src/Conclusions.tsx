@@ -46,7 +46,7 @@ function told(c: Conclusion): { what: ReactNode; next: string } {
         next:
           `${plural(c.times, 'time')}` +
           (c.failed ? `, and ${c.failed} failed. ` : '. ') +
-          (c.purpose && c.purpose.seconds >= 60
+          (c.purpose && 4 * c.purpose.seconds >= c.seconds
             ? `Longest: “${c.purpose.name}”, ${span(c.purpose.seconds)}. `
             : c.ticket && 4 * c.ticket.seconds >= c.seconds
               ? `${c.ticket.name} alone took ${span(c.ticket.seconds)}. `
