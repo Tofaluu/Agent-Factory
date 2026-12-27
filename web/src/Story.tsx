@@ -80,12 +80,10 @@ export function StoryPage({ id }: { id: string }) {
     merges = commits.filter((c) => c.is_merge),
     merged = merges.at(-1)
   const events = [
-    ...attempts
-      .filter(worthShowing)
-      .map((a) => ({
-        at: a.ended_at ?? a.started_at ?? '',
-        item: <Turn key={a.id} a={a} number={reviews.indexOf(a) + 1} changed={again} />,
-      })),
+    ...attempts.filter(worthShowing).map((a) => ({
+      at: a.ended_at ?? a.started_at ?? '',
+      item: <Turn key={a.id} a={a} number={reviews.indexOf(a) + 1} changed={again} />,
+    })),
     ...(first
       ? [
           {

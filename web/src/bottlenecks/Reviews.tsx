@@ -1,0 +1,145 @@
+import { useData } from '../data'
+import { List } from '../Conclusions'
+import { Bars, Stacks, Waiting } from '../parts'
+import type { Cause, Patterns } from '../types'
+import { causeWords, percent, plural, shortDay } from '../words'
+
+/** What usually helps against each reason. */
+const advice: Record<Cause, string> = {
+  bug: 'Let the builder run the checks before each review.',
+  missing_proof: 'Say in the ticket what proof is needed.',
+  missing_test: 'List the tests in the ticket.',
+  unclear_ticket: 'Have the ticket read before work starts.',
+  regression: 'Run all tests after each fix.',
+  environment: 'Fix the setup once, for every agent.',
+  scope: 'Say in the ticket which files may change.',
+  paperwork: 'Let a script write the records.',
+}
+
+export function Reviews() {
+  const { data, error } = useData<Patterns>('/api/patterns')
+  if (!data) return <Waiting error={error} />
+  const { weeks, rounds, causes, repeats, builders, checks } = data,
+    sum = (n: number[]) => n.reduce((a, b) => a + b, 0),
+    tickets = sum(weeks.map((w) => w.tickets)),
+    atOnce = sum(weeks.map((w) => w.at_once)),
+    open = causes.find((c) => c.cause === 'none')?.findings ?? 0
+  const topics = [...new Set(repeats.map((r) => r.topic))]
+    .map((topic) => ({ topic, on: repeats.filter((r) => r.topic === topic) }))
+    .sort((a, b) => sum(b.on.map((r) => r.reviews)) - sum(a.on.map((r) => r.reviews)))
+  if (!tickets) return <h1>No reviews yet</h1>
+  const reasons = causes.filter((c) => c.cause !== 'none').sort((a, b) => b.findings - a.findings),
+    most = reasons[0],
+    widest = [...topics].sort((a, b) => b.on.length - a.on.length)[0]
+  return (
+    <>
+      <h1>{percent(atOnce, tickets)} of tickets pass their first review</h1>
+      <List
+        of={[
+          widest && {
+            key: 'topic',
+            what: `“${widest.topic}” kept coming back on ${plural(widest.on.length, 'ticket')}`,
+            next: widest.on.length > 1 ? 'Make it a rule for every ticket.' : 'Make it a rule in the ticket.',
+          },
+          most && {
+            key: 'cause',
+            what: `${causeWords[most.cause as keyof typeof causeWords]}: ${percent(most.findings, sum(reasons.map((c) => c.findings)))} of all problems`,
+            next: `${most.findings} times. ${advice[most.cause as Cause]}`,
+          },
+        ]}
+      />
+      <div className="two">
+        <section>
+          <h2>Why work was sent back</h2>
+          <Bars
+            rows={causes
+              .filter((c) => c.cause !== 'none')
+              .map((c) => ({
+                key: c.cause,
+                label: causeWords[c.cause as keyof typeof causeWords],
+                size: c.findings,
+                text: `${c.findings}×`,
+              }))}
+          />
+          {open > 0 && (
+            <p>
+              <a href="#/reasons">Choose a reason for {open} more</a>
+            </p>
+          )}
+        </section>
+        <section>
+          <h2>Reviews until done</h2>
+          <Bars
+            rows={rounds.map((r) => ({
+              key: String(r.reviews),
+              label: r.reviews === 6 ? '6 or more' : plural(r.reviews, 'review'),
+              size: r.tickets,
+              text: plural(r.tickets, 'ticket'),
+            }))}
+          />
+        </section>
+        <section>
+          <h2>Problems that kept coming back</h2>
+          {topics.length ? (
+            <ul className="plainlist">
+              {topics.slice(0, 8).map((t) => (
+                <li key={t.topic}>
+                  <b>{t.topic}</b>
+                  <span className="quiet">
+                    {t.on.length > 1 ? ' on ' : ' '}
+                    {t.on.map((r, i) => (
+                      <span key={r.id}>
+                        {i > 0 && ', '}
+                        <a href={'#/t/' + r.id}>{r.id}</a>
+                        {t.on.length === 1 && `, ${r.reviews} of ${r.of_reviews} reviews`}
+                      </span>
+                    ))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>None.</p>
+          )}
+        </section>
+        <section>
+          <h2>Checks that failed most</h2>
+          {checks.length ? (
+            <Stacks
+              rows={checks.slice(0, 8).map((c) => ({
+                key: c.suite,
+                label: c.suite,
+                text: `${c.failures} of ${c.runs}${c.timeouts ? `, too slow ${c.timeouts}×` : ''}`,
+                parts: [{ name: 'Failed', tone: 'plain-bar', size: c.failures, text: `${c.failures}×` }],
+              }))}
+            />
+          ) : (
+            <p>None.</p>
+          )}
+        </section>
+        <section>
+          <h2>Passed at once, by week</h2>
+          <Bars
+            rows={weeks.map((w) => ({
+              key: w.week,
+              label: shortDay(w.week),
+              size: w.at_once / w.tickets,
+              text: `${percent(w.at_once, w.tickets)} of ${w.tickets}`,
+            }))}
+          />
+        </section>
+        <section>
+          <h2>Passed at once, by builder</h2>
+          <Bars
+            rows={builders.map((b) => ({
+              key: b.builder,
+              label: b.builder,
+              size: b.at_once / b.tickets,
+              text: `${percent(b.at_once, b.tickets)} of ${b.tickets}`,
+            }))}
+          />
+        </section>
+      </div>
+    </>
+  )
+}

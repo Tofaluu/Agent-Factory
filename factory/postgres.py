@@ -11,60 +11,77 @@ from pathlib import Path
 
 import psycopg
 
-from . import config
+from . import config, fetched
 
 HIDDEN = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0), "stdin": subprocess.DEVNULL}
 SETTINGS = "\nlisten_addresses = '127.0.0.1'\nunix_socket_directories = ''\nshared_buffers = 64MB\nmax_connections = 20\ntimezone = 'UTC'\n"
 
 
-@functools.cache
+OLDEST = 17
+
+
 def programs():
-    """Where PostgreSQL's programs are: named by the reader, or the first that is new enough of those in ~/Tools, on the PATH and in the usual places."""
-    named, found = os.environ.get("FACTORY_POSTGRES"), shutil.which("initdb")
+    """The folder with PostgreSQL's programs."""
+    return found_here() or fetched.programs()
+
+
+def must_fetch():
+    return not found_here() and not fetched.here()
+
+
+@functools.cache
+def found_here():
+    """Named by the reader, or the first good one on this PC. None: it has to be fetched."""
+    named = os.environ.get("FACTORY_POSTGRES")
     made = cluster() / "PG_VERSION"
-    made = int(made.read_text()) if made.exists() else None
-    usual = [
-        p
+    needed = int(made.read_text()) if made.exists() else None  # only that version can read the database
+    others = []
+    for place in [] if named == "fetch" else [Path(named)] if named else usual_places():
+        version = version_of(place)
+        if version and (version == needed or not needed and version >= OLDEST):
+            return place
+        if version:
+            others.append("%d in %s" % (version, place))
+    if named in (None, "", "fetch") and needed in (None, fetched.VERSION) and fetched.possible():
+        return None
+    raise RuntimeError(
+        "PostgreSQL {} was not found{}. Install it, or set FACTORY_POSTGRES to the folder with initdb.".format(
+            needed or f"{OLDEST} or newer", ", only " + ", ".join(others) if others else ""
+        )
+    )
+
+
+def usual_places():
+    """~/Tools, the PATH, and where installers put it, the newest first."""
+    installed = [
+        path
         for top, below in (
             (os.environ.get("ProgramFiles", "/none"), "PostgreSQL/*/bin"),
             ("/usr/lib/postgresql", "*/bin"),
             ("/opt/homebrew/opt", "postgresql@*/bin"),
             ("/usr/local/opt", "postgresql@*/bin"),
         )
-        for p in Path(top).glob(below)
+        for path in Path(top).glob(below)
     ]
-    places = (
-        [Path(named)]
-        if named
-        else [
-            Path.home() / "Tools/postgresql/bin",
-            *([Path(found).parent] if found else []),
-            *sorted(usual, key=lambda p: -int((re.search(r"\d+", p.parent.name) or [0])[0])),
-        ]
-    )
-    old = []
-    for place in places:
-        if not list(place.glob("initdb*")):
-            continue
-        try:
-            version = int(
-                re.search(
-                    r"\) (\d+)",
-                    subprocess.run(
-                        [str(place / "initdb"), "--version"], capture_output=True, text=True, **HIDDEN
-                    ).stdout,
-                )[1]
-            )
-        except (OSError, TypeError):
-            continue  # cannot be run
-        if version == made or not made and version >= 17:
-            return place
-        old.append("%d in %s" % (version, place))
-    raise RuntimeError(
-        "PostgreSQL {} was not found{}. Install it, or set FACTORY_POSTGRES to the folder with initdb.".format(
-            made or "17 or newer", ", only " + ", ".join(old) if old else ""
-        )
-    )
+    installed.sort(key=lambda path: -int((re.search(r"\d+", path.parent.name) or [0])[0]))
+    on_path = shutil.which("initdb")
+    return [
+        Path.home() / "Tools/postgresql/bin",
+        *([Path(on_path).parent] if on_path else []),
+        *installed,
+    ]
+
+
+def version_of(place):
+    """The main version of the programs in a folder, or None when there are none that run."""
+    if not list(place.glob("initdb*")):
+        return None
+    try:
+        done = subprocess.run([str(place / "initdb"), "--version"], capture_output=True, text=True, **HIDDEN)
+    except OSError:
+        return None
+    said = re.search(r"\) (\d+)", done.stdout)
+    return int(said[1]) if said else None
 
 
 def tool(name, *args, check=True):

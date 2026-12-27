@@ -19,10 +19,10 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import compare, config, importer, live, notify, postgres, schema, visits
+from . import compare, conclusions, config, importer, live, notify, postgres, schema, visits
 
 EVERY = 60  # seconds between imports
-SQL = {p.stem: p.read_text(encoding="utf-8") for p in (config.HERE / "sql").glob("*.sql")}
+SQL = {p.stem: p.read_text(encoding="utf-8") for p in (config.PACKAGE / "sql").glob("*.sql")}
 LABELS, CHANGES = (
     config.DATA / "your-labels.json",
     config.DATA / "your-changes.json",
@@ -254,8 +254,14 @@ def costs(days: int = Query(30, ge=1, le=3650)):
 def times(days: int = Query(7, ge=1, le=3650)):
     return {
         part: ask("time_" + part, days=days, today=dt.date.today())
-        for part in ("days", "runs", "often", "tickets", "projects")
+        for part in ("days", "runs", "tickets", "projects")
     }
+
+
+@app.get("/api/conclusions")
+def concluded(days: int = Query(7, ge=1, le=3650)):
+    span = {"days": days, "today": dt.date.today()}
+    return conclusions.draw(ask("conclusions_commands", **span), ask("conclusions_tickets", **span))
 
 
 @app.get("/api/reasons")
@@ -361,9 +367,9 @@ def notifications(what: Notify):
             notify.show(
                 "Notifications are on", "You hear when an agent finishes its turn or something needs you."
             )
-        except (OSError, subprocess.SubprocessError):
+        except (OSError, subprocess.SubprocessError) as error:
             log.exception("no notification")
-            raise HTTPException(502, "Windows did not show a notification")
+            raise HTTPException(502, "Windows did not show a notification") from error
         notify.FLAG.write_text("")
     else:
         notify.FLAG.unlink(missing_ok=True)
@@ -405,5 +411,5 @@ def label(new: Label):
     return {"ok": True}
 
 
-if (config.HERE / "web/dist").exists():
-    app.mount("/", StaticFiles(directory=config.HERE / "web/dist", html=True))
+if (config.PACKAGE / "page").exists():
+    app.mount("/", StaticFiles(directory=config.PACKAGE / "page", html=True))

@@ -1,19 +1,21 @@
+import { answer, ONLINE } from './online'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 export async function ask<T>(path: string, options?: RequestInit): Promise<T> {
-  let answer: Response
+  if (ONLINE) return (await answer(path, options)) as T
+  let got: Response
   try {
-    answer = await fetch(path, options)
+    got = await fetch(path, options)
   } catch {
     throw new Error('The dashboard is not running. Start it with the Agent factory shortcut on your desktop.')
   }
-  if (!answer.ok)
+  if (!got.ok)
     throw new Error(
-      answer.status === 404
+      got.status === 404
         ? 'That was not found in the records.'
         : 'The dashboard could not read its database.',
     )
-  return answer.json() as Promise<T>
+  return got.json() as Promise<T>
 }
 
 export const put = <T>(path: string, what?: unknown, method = 'PUT') =>

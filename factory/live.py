@@ -12,8 +12,9 @@ FRESH = 1.5  # seconds between two looks at the logs
 LISTED = 10  # seconds between two searches for new logs
 DAY = 86400
 
-KNOWN = """SELECT s.id, s.tool, s.ticket_id, s.parent, s.agent, s.goal, s.work, s.folder, n.name AS about, t.title
+KNOWN = """SELECT s.id, s.tool, s.ticket_id, s.parent, s.agent, s.goal, s.work, s.folder, n.name AS about, t.title, a.round
 FROM sessions s LEFT JOIN folder_names n USING (folder) LEFT JOIN tickets t ON t.id = s.ticket_id
+  LEFT JOIN attempts a ON a.id = s.attempt_id
 WHERE s.last_active >= to_timestamp(%s) - interval '1 day'"""
 USUAL = """SELECT names[1] AS name, percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds) AS seconds
 FROM runs WHERE cardinality(names) = 1 GROUP BY 1 HAVING count(*) >= 3"""

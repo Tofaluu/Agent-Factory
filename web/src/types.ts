@@ -60,7 +60,7 @@ export interface Turn {
   state: 'working' | 'yours' | 'silent'
 }
 export type Kind = 'think' | 'write' | 'run' | 'wait' | 'you'
-/** Moments are seconds since 1970. An act: start, end, kind, file or script. A run: start, seconds, name. Spent: minute, tokens. */
+/** Moments are seconds since 1970. An act: start, end, kind, file or script. A run: start, seconds, scripts, whether it failed. Spent: minute, tokens. */
 export interface Lane {
   id: string
   name: string
@@ -70,13 +70,43 @@ export interface Lane {
   ticket: string | null
   folder: string | null
   about: string | null
+  goal: string | null
+  step: [now: string, done: number, of: number] | null
+  round: number | null
+  trouble: Trouble | null
   jobs: number
   acts: [number, number, Kind, string, string?][]
-  runs: [number, number, string[]][]
+  runs: [number, number, string[], boolean | null][]
   spent: [number, number][]
   now: [string, string] | null
   since: number | null
 }
+/** failing: so many times in a row. slow: so many times longer than usual. quiet: for so many minutes. */
+export interface Trouble {
+  kind: 'failing' | 'slow' | 'quiet'
+  name: string
+  times: number
+}
+interface Command {
+  names: string[]
+  times: number
+  seconds: number
+  known: number
+  failed: number
+  failed_seconds: number
+}
+export type Conclusion =
+  | {
+      kind: 'again'
+      id: string
+      reviews: number
+      sent_back: number
+      topic: string | null
+      came_back: number | null
+      seconds: number
+    }
+  | ({ kind: 'slow' } & Command)
+  | ({ kind: 'failing' } & Command)
 export interface Floor {
   start: number
   end: number
@@ -190,8 +220,7 @@ export interface Patterns {
 }
 export interface Times {
   days: { day: string; kind: Kind; seconds: number }[]
-  runs: { names: string[]; times: number; seconds: number }[]
-  often: { name: string; times: number }[]
+  runs: { names: string[]; times: number; seconds: number; failed: number }[]
   tickets: { id: string; title: string; seconds: number; kinds: Partial<Record<Kind, number>> }[]
   projects: { id: string; seconds: number; kinds: Partial<Record<Kind, number>> }[]
 }

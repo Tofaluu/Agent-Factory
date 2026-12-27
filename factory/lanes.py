@@ -26,6 +26,7 @@ class Worker:
     agent: str
     work: str
     goal: str | None
+    round: int | None
 
     @property
     def begins(self):
@@ -34,6 +35,11 @@ class Worker:
     @property
     def unnamed(self):
         return self.agent == self.tool
+
+    @property
+    def talks(self):
+        """A conversation with a person."""
+        return not self.parent and self.unnamed and self.work in ("coordinate", "unknown")
 
 
 @dataclass
@@ -50,6 +56,7 @@ class Lane:
     about: str | None = None
     goal: str | None = None
     step: list | None = None
+    round: int | None = None
     trouble: dict | None = None
     jobs: int = 0
     acts: list = field(default_factory=list)
@@ -101,6 +108,7 @@ def workers(logs, known, start, end, now):
             agent=row.get("agent") or state.get("agent") or state.get("title") or state["tool"],
             work=row.get("work", "unknown"),
             goal=state.get("goal") or row.get("goal") or row.get("title"),
+            round=row.get("round"),
         )
         if projects and not parent:
             worker.about = projects[roots[id(state)]]  # several projects at once: say which
@@ -130,21 +138,18 @@ def fill(people, usual, start, end, now):
     busy = {lead_of(w, people).id for w in people.values() if w.going and w.parent}
     for worker in sorted(people.values(), key=lambda w: w.begins or end):
         top = lead_of(worker, people)
-        lead = (
-            worker is top
-            and not worker.parent
-            and worker.unnamed
-            and worker.work in ("coordinate", "unknown")
-        )
+        lead = worker is top and worker.talks
         if not worker.acts and not (lead and worker.id in busy):
             continue
+        # Agents that nobody is seen to lead stand together by their ticket: its builds and its reviews.
+        group = "ticket " + top.ticket if top.ticket and not top.talks else top.id
         name = worker.tool.title() if lead else named(worker)
-        key = worker.id if lead else (top.id, name, worker.ticket, worker.about)
+        key = worker.id if lead else (group, name, worker.ticket, worker.about)
         while key in lanes and lanes[key].meets(worker):
             key = (key, "beside")
         if key not in lanes:
             lanes[key] = Lane(
-                worker.id, name, worker.tool, lead, top.id, worker.ticket, worker.folder, worker.about
+                worker.id, name, worker.tool, lead, group, worker.ticket, worker.folder, worker.about
             )
         lane = lanes[key]
         add(lane, worker, start, end)
@@ -159,7 +164,7 @@ def fill(people, usual, start, end, now):
 def add(lane, worker, start, end):
     state = worker.state
     lane.jobs += 1
-    lane.goal, lane.step = worker.goal, step(state)
+    lane.goal, lane.step, lane.round = worker.goal, step(state), worker.round
     lane.acts = sorted(lane.acts + worker.acts)
     ran = [
         [at, min(took, end - at), names, bad]
@@ -172,7 +177,7 @@ def add(lane, worker, start, end):
 
 def add_absent_leads(lanes, people):
     """A lead that did nothing itself in this time still stands above its helpers."""
-    led = {lane.group for lane in lanes.values() if lane.lead}
+    led = {lane.group for lane in lanes.values() if lane.lead or lane.id == lane.group}
     for group in {lane.group for lane in lanes.values()} - led:
         if group in people and people[group].unnamed:
             lead = people[group]
@@ -199,7 +204,7 @@ def number_talks(order, people, end):
     for worker in sorted(people.values(), key=lambda w: w.state["at"]):
         begun = activity.seconds(worker.state["at"]) < end
         lately = worker.state.get("seen", 0) > end - 86400
-        if not worker.parent and worker.unnamed and begun and lately:
+        if worker.talks and begun and lately:
             talks.setdefault((worker.tool, worker.about), []).append(worker.id)
     leads = [lane for lane in order if lane.lead]
     for lane in leads:

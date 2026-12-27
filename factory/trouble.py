@@ -12,7 +12,10 @@ def of(state, doing, usual, now):
     if failing := in_circles(state.get("runs", ()), now):
         return failing
     took = now - start
-    if kind == "run" and took >= LONG and usual.get(name) and took >= TIMES * usual[name]:
+    in_front = state.get(
+        "turn"
+    )  # what it left in the background, such as a server, may take as long as it likes
+    if kind == "run" and in_front and took >= LONG and usual.get(name) and took >= TIMES * usual[name]:
         return {"kind": "slow", "name": name, "times": round(took / max(1, usual[name]))}
     if kind == "think" and now - state.get("seen", now) >= LONG:
         return {"kind": "quiet", "name": "", "times": (now - state["seen"]) // 60}

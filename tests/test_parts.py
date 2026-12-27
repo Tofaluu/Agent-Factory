@@ -1,0 +1,186 @@
+"""The small parts that need no database: what a log line means, when an agent seems stuck, what slowed the work down,
+and getting PostgreSQL."""
+
+import hashlib
+import io
+import json
+import tarfile
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+from factory import claude_log, codex_log, conclusions, config, fetched, trouble
+from factory.state import step
+
+NOON = "2026-01-05T12:%02d:00Z"
+
+
+def codex(*entries):
+    state = {"days": {}, "total": [0, 0, 0]}
+    head = {"id": "x", "timestamp": NOON % 0, "cwd": "/shop"}
+    for minute, payload in enumerate([head, {"type": "task_started"}, *entries]):
+        line = {"timestamp": NOON % minute, "type": "event_msg", "payload": payload}
+        codex_log.read(json.dumps(line, separators=(",", ":")).encode(), state)
+    return state
+
+
+def claude(*entries):
+    state = {"days": {}}
+    for minute, entry in enumerate(entries):
+        line = {"timestamp": NOON % minute, "cwd": "/shop"} | entry
+        claude_log.read(json.dumps(line, separators=(",", ":")).encode(), state)
+    return state
+
+
+def uses(tool, given, key="1"):
+    part = {"type": "tool_use", "id": key, "name": tool, "input": given}
+    message = {"id": "m" + key, "model": "claude", "content": [part], "usage": {"input_tokens": 1}}
+    return {"type": "assistant", "message": message}
+
+
+def gets(text="", key="1", **more):
+    part = {"type": "tool_result", "tool_use_id": key, "content": text} | more
+    return {"type": "user", "message": {"content": [part]}}
+
+
+class Lines(unittest.TestCase):
+    def test_codex_says_whether_a_command_failed(self):
+        call = {"type": "custom_tool_call", "name": "exec", "call_id": "1", "input": "python tools/a.py"}
+        for output, failed in (
+            ('{"exit_code": 0}', False),
+            ('{"exit_code": 1}', True),
+            ([{"text": "Script failed\nbecause"}], True),
+            ([{"text": "Script completed"}], None),  # does not say how it ended
+        ):
+            answer = {"type": "custom_tool_call_output", "call_id": "1", "output": output}
+            self.assertEqual([run[3] for run in codex(call, answer)["runs"]], [failed], output)
+
+    def test_claude_says_whether_a_command_failed(self):
+        ask = uses("Bash", {"command": "python tools/a.py"})
+        for answer, failed in (
+            (gets("ok", is_error=False), False),
+            (gets("Exit code 1", is_error=True), True),
+            (gets("The user refused", is_error=True), None),  # it never ran
+            (gets("ok"), None),
+        ):
+            self.assertEqual([run[3] for run in claude(ask, answer)["runs"]], [failed], answer)
+
+    def test_the_title_and_the_present_step(self):
+        todos = [{"content": "Read", "status": "completed"}, {"content": "Build", "status": "in_progress"}]
+        state = claude({"type": "ai-title", "aiTitle": "Seat map"}, uses("TodoWrite", {"todos": todos}))
+        self.assertEqual((state["goal"], step(state)), ("Seat map", ["Build", 1, 2]))
+        state = claude(
+            uses("TaskCreate", {"subject": "Read"}, "1"),
+            uses("TaskCreate", {"subject": "Build"}, "2"),
+            uses("TaskUpdate", {"taskId": "1", "status": "completed"}, "3"),
+        )
+        self.assertIsNone(step(state), "no step has begun")
+        plan = json.dumps({"plan": [{"step": "Test", "status": "in_progress"}]})
+        state = codex({"type": "function_call", "name": "update_plan", "call_id": "1", "arguments": plan})
+        self.assertEqual(step(state), ["Test", 0, 1])
+
+    def test_a_helper_that_reported_is_finished_whatever_it_left_running(self):
+        behind = gets("started") | {"toolUseResult": {"backgroundTaskId": "b1"}}
+        state = claude(
+            uses("Bash", {"command": "python server.py"}, "1"),
+            behind,
+            uses("SubagentHandback", {}, "2"),
+            gets(key="2"),
+        )
+        self.assertEqual((state["done"], state["bg"]), (True, {}))
+
+
+class Trouble(unittest.TestCase):
+    def runs(self, *failed, name="a.py"):
+        return [[1000 + 60 * n, 10, [name], bad] for n, bad in enumerate(failed)]
+
+    def of(self, runs=(), doing=(2000, 2000, "think", ""), now=2000, **state):
+        return trouble.of({"runs": runs, "turn": 1, "seen": now} | state, list(doing), {"a.py": 60}, now)
+
+    def test_the_same_command_fails_again_and_again(self):
+        self.assertEqual(
+            self.of(self.runs(False, True, True, True)), {"kind": "failing", "name": "a.py", "times": 3}
+        )
+        self.assertIsNone(self.of(self.runs(True, True, False, True)), "it passed in between")
+        self.assertIsNone(self.of(self.runs(True, True, None)), "the log does not say how it ended")
+        self.assertIsNone(self.of(self.runs(True, True, True), now=9000), "that was long ago")
+        several = [
+            [start, took, ["a.py", "b.py"], bad] for start, took, _, bad in self.runs(True, True, True)
+        ]
+        self.assertIsNone(self.of(several), "which of the two failed is not known")
+
+    def test_a_command_takes_much_longer_than_usual(self):
+        doing = (1000, 2000, "run", "a.py")
+        self.assertEqual(self.of(doing=doing), {"kind": "slow", "name": "a.py", "times": 17})
+        self.assertIsNone(self.of(doing=doing, turn=None), "a server in the background may")
+        self.assertIsNone(self.of(doing=(1700, 2000, "run", "a.py")), "five minutes are nothing")
+        self.assertIsNone(self.of(doing=(1000, 2000, "run", "new.py")), "nobody knows what is usual")
+
+    def test_no_sign_of_life(self):
+        self.assertEqual(self.of(seen=1200), {"kind": "quiet", "name": "", "times": 13})
+        self.assertIsNone(self.of(seen=1900))
+
+
+class Conclusions(unittest.TestCase):
+    def command(self, name, seconds, failed=0, failed_seconds=0):
+        return {
+            "names": [name],
+            "times": 9,
+            "seconds": seconds,
+            "known": 9,
+            "failed": failed,
+            "failed_seconds": failed_seconds,
+        }
+
+    def test_one_of_each_kind_and_the_most_expensive_first(self):
+        commands = [
+            self.command("slow.py", 9000, 5, 4000),
+            self.command("bad.py", 2000, 4, 1500),
+            self.command("worse.py", 1800, 2, 1800),  # only twice
+        ]
+        tickets = [{"id": "A-1", "seconds": 5000}, {"id": "A-2", "seconds": 7000}]
+        found = conclusions.draw(commands, tickets)
+        self.assertEqual([f["kind"] for f in found], ["slow", "again", "failing"])
+        self.assertEqual((found[1]["id"], found[2]["names"], found[2]["seconds"]), ("A-2", ["bad.py"], 1500))
+        self.assertEqual(conclusions.draw([], []), [])
+
+
+class Fetching(unittest.TestCase):
+    def package(self):
+        inner, outer = io.BytesIO(), io.BytesIO()
+        with tarfile.open(fileobj=inner, mode="w:xz") as tar:
+            info = tarfile.TarInfo("bin/initdb")
+            info.size = 4
+            tar.addfile(info, io.BytesIO(b"here"))
+        with zipfile.ZipFile(outer, "w") as whole:
+            whole.writestr("postgres.txz", inner.getvalue())
+        return outer.getvalue()
+
+    def test_it_is_fetched_once_and_only_the_expected_file_is_used(self):
+        package = self.package()
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(config, "CLUSTER", Path(folder)):
+            site = mock.patch("urllib.request.urlopen", side_effect=lambda *_, **__: io.BytesIO(package))
+            with site as asked:
+                with self.assertRaisesRegex(RuntimeError, "not the file that was expected"):
+                    fetched.programs()
+                self.assertFalse(fetched.here())
+                right = {fetched.kind(): hashlib.sha256(package).hexdigest()}
+                with mock.patch.object(fetched, "CHECKSUMS", right):
+                    self.assertEqual((fetched.programs() / "initdb").read_bytes(), b"here")
+                    fetched.programs()
+                self.assertEqual(asked.call_count, 2)
+
+    def test_without_a_network_it_says_what_to_do(self):
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(config, "CLUSTER", Path(folder)),
+            mock.patch("urllib.request.urlopen", side_effect=OSError("no network")),
+            self.assertRaisesRegex(RuntimeError, "Install PostgreSQL"),
+        ):
+            fetched.programs()
+
+
+if __name__ == "__main__":
+    unittest.main()

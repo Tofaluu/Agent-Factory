@@ -1,0 +1,192 @@
+"""Writes session logs as Codex and Claude Code do, for the made-up project."""
+
+import json
+import random
+from datetime import timedelta
+
+FILES = ("booking.py", "fares.py", "piers.sql", "Timetable.tsx", "SeatMap.tsx")
+SCRIPTS = ("test_booking.py", "test_booking.py", "check.py", "check.py", "test_search_speed.py")
+FAILS = 0.18  # how often a command ends with an error
+
+
+def iso(at):
+    return at.isoformat().replace("+00:00", "Z")
+
+
+def spells(rng, begin, end):
+    """What an agent does between two moments: thinks, then writes a file or runs a script, again and again. Yields
+    when each step begins, its kind, its file or script and its seconds."""
+    at = begin
+    while True:
+        think, kind = rng.randint(15, 100), rng.choice(("write", "write", "run"))
+        script = rng.choice(SCRIPTS)
+        takes = rng.randint(90, 280) if script == "check.py" else rng.randint(20, 90)
+        writes = rng.randint(20, 90) if kind == "write" else 0
+        if at + timedelta(seconds=think + writes + takes) > end:
+            return
+        at += timedelta(seconds=think)
+        yield at, "think", "", 0
+        at += timedelta(seconds=writes)
+        if kind == "write":
+            yield at, "write", rng.choice(FILES), 1
+        else:
+            yield at, "run", script, takes
+            at += timedelta(seconds=takes)
+
+
+class Log:
+    def __init__(self, rng=None):
+        self.lines, self.calls, self.rng = [], 0, rng or random.Random(7)
+
+    def put(self, at, line):
+        self.lines.append((at, {"timestamp": iso(at)} | line))
+
+    def text(self):
+        ordered = sorted(self.lines, key=lambda line: line[0])
+        return "".join(json.dumps(line, separators=(",", ":")) + "\n" for _, line in ordered)
+
+    def step(self, at, kind, name, takes, failed=False):
+        self.calls += 1
+        call = f"call-{self.calls}"
+        self.call(at, call, kind, name)
+        if takes is not None:
+            self.answer(at + timedelta(seconds=takes), call, kind, failed)
+
+    def steps(self, begin, end):
+        for at, kind, name, takes in spells(self.rng, begin, end):
+            if kind == "think":
+                self.thought(at)
+            else:
+                self.step(at, kind, name, takes, kind == "run" and self.rng.random() < FAILS)
+
+
+class Codex(Log):
+    def __init__(self, name, at, folder, agent="", parent=None, rng=None):
+        super().__init__(rng)
+        self.new = 0
+        spawn = {"agent_path": "/root/" + agent, "parent_thread_id": parent}
+        source = {"subagent": {"thread_spawn": spawn}} if agent else "app"
+        head = {"id": name, "timestamp": iso(at), "cwd": str(folder), "source": source}
+        self.put(at, {"type": "session_meta", "payload": head})
+
+    def event(self, at, kind, **more):
+        self.put(at, {"type": "event_msg", "payload": {"type": kind} | more})
+
+    def item(self, at, kind, **more):
+        self.put(at, {"type": "response_item", "payload": {"type": kind} | more})
+
+    def thought(self, at):
+        self.item(at, "reasoning")
+
+    def call(self, at, call, kind, name):
+        patch = f"*** Begin Patch\n*** Update File: src/{name}\n"
+        tool, given = ("apply_patch", patch) if kind == "write" else ("exec", "python tools/" + name)
+        self.item(at, "custom_tool_call", name=tool, call_id=call, input=given)
+
+    def answer(self, at, call, kind, failed):
+        said = json.dumps({"exit_code": int(failed)}) if kind == "run" else "Done"
+        self.item(at, "custom_tool_call_output", call_id=call, output=said)
+
+    def used(self, at, new, reused, limit=None):
+        """Codex writes running totals."""
+        total = {
+            "input_tokens": new + reused,
+            "cached_input_tokens": reused,
+            "output_tokens": new // 12,
+        }
+        more = {}
+        if limit:
+            window = {"used_percent": limit[0], "window_minutes": 10080, "resets_at": limit[1]}
+            more = {"rate_limits": {"primary": window}}
+        self.event(at, "token_count", info={"total_token_usage": total}, **more)
+
+    def work(self, begin, end, tokens, running=None, ends=True):
+        self.event(begin, "task_started")
+        self.steps(begin, end)
+        self.spend(begin, end, tokens)
+        if running:
+            self.step(max(begin, end - timedelta(seconds=40)), "run", running, None)
+        elif ends:
+            self.event(end, "task_complete")
+
+    def spend(self, begin, end, until):
+        """Tokens grow evenly from what was used so far."""
+        steps = max(1, int((end - begin).total_seconds() // 120))
+        for n in range(1, steps + 1):
+            new = self.new + (until - self.new) * n // steps
+            self.used(begin + (end - begin) * n / steps, new, new * 14)
+        self.new = until
+
+    def circles(self, begin, end, script, tokens):
+        """The same test fails again and again, with a small edit in between."""
+        at = begin
+        while at + timedelta(seconds=330) < end:
+            self.thought(at + timedelta(seconds=70))
+            self.step(at + timedelta(seconds=110), "write", "SeatMap.tsx", 1)
+            self.step(at + timedelta(seconds=130), "run", script, 95, failed=True)
+            at += timedelta(seconds=260)
+        self.spend(begin, end, tokens)
+        self.step(at + timedelta(seconds=60), "run", script, None)
+
+
+class Claude(Log):
+    def __init__(self, name, folder, rng=None):
+        super().__init__(rng)
+        self.name, self.folder, self.before = name, str(folder), []
+
+    def put(self, at, line):
+        super().put(at, {"cwd": self.folder} | line)
+
+    def said(self, at, part, stop=None):
+        self.calls += 1
+        rng = self.rng
+        use = {
+            "input_tokens": rng.randint(200, 4000),
+            "cache_read_input_tokens": rng.randint(30_000, 90_000),
+            "output_tokens": 300,
+        }
+        message = {"id": f"{self.name}-{self.calls}", "model": "claude", "stop_reason": stop}
+        self.put(at, {"type": "assistant", "message": message | {"content": [part], "usage": use}})
+
+    def heard(self, at, content):
+        self.put(at, {"type": "user", "message": {"content": content}})
+
+    def thought(self, at, stop=None):
+        self.said(at, {"type": "text", "text": "."}, stop)
+
+    def call(self, at, call, kind, name):
+        tool, given = (
+            ("Edit", {"file_path": "src/" + name})
+            if kind == "write"
+            else ("Bash", {"command": "python tools/" + name})
+        )
+        self.said(at, {"type": "tool_use", "id": call, "name": tool, "input": given})
+
+    def answer(self, at, call, kind, failed):
+        result = {"type": "tool_result", "tool_use_id": call, "is_error": failed}
+        self.heard(at, [result | {"content": "Exit code 1" if failed else "ok"}])
+
+    def titled(self, title):
+        self.before.append(lambda at: self.put(at, {"type": "ai-title", "aiTitle": title}))
+
+    def planned(self, steps, done):
+        """Its own list of steps, of which the first are done."""
+
+        def plan(at):
+            states = ["completed"] * done + ["in_progress"] + ["pending"] * (len(steps) - done - 1)
+            todos = [{"content": text, "status": state} for text, state in zip(steps, states, strict=True)]
+            self.said(at, {"type": "tool_use", "id": "plan", "name": "TodoWrite", "input": {"todos": todos}})
+            self.answer(at + timedelta(seconds=1), "plan", "write", False)
+
+        self.before.append(plan)
+
+    def work(self, begin, end, running=None):
+        self.heard(begin, "Go on.")
+        for number, tell in enumerate(self.before, 1):
+            tell(begin + timedelta(seconds=number * 2))
+        self.before = []
+        self.steps(begin + timedelta(seconds=10), end)
+        if running:
+            self.step(max(begin, end - timedelta(seconds=40)), "run", running, None)
+        else:
+            self.thought(end, stop="end_turn")

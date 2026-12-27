@@ -10,7 +10,7 @@ from . import config
 
 
 def apply(db):
-    text = (config.HERE / "sql/schema.sql").read_text(encoding="utf-8")
+    text = (config.PACKAGE / "sql/schema.sql").read_text(encoding="utf-8")
     version = hashlib.sha256(text.encode()).hexdigest()[:16]
     db.execute("CREATE TABLE IF NOT EXISTS schema_version (version text PRIMARY KEY)")
     if db.execute("SELECT 1 FROM schema_version WHERE version = %s", (version,)).fetchone():

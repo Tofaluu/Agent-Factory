@@ -122,8 +122,11 @@ def heard(entry, content, state):
     if answers:
         ended = [activity.returned(state, at, p.get("tool_use_id"), failed(p)) for p in answers]
         if any(p.get("tool_use_id") == state.get("report", "") for p in answers):
-            state["done"] = True
-            activity.end(state, at)  # a helper handed in its report: that is its last step
+            state["done"] = (
+                True  # a helper handed in its report: that is its last step, whatever it left running
+            )
+            state["bg"] = {}
+            activity.end(state, at)
         if isinstance(entry.get("toolUseResult"), dict):
             left_behind(entry["toolUseResult"], state, at, ended[0])
         return

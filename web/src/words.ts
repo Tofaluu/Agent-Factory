@@ -1,4 +1,4 @@
-import type { Attempt, Cause, State } from './types'
+import type { Attempt, Cause, State, Trouble } from './types'
 
 export const stateWords: Record<State, string> = {
   'needs you': 'Needs you',
@@ -38,6 +38,15 @@ export const kindWords = {
   you: 'Asking you',
 }
 export const toolWords = { codex: 'Codex', claude: 'Claude' }
+
+/** Beside a running command its name is already there. */
+export function troubleWords({ kind, name, times }: Trouble, withName = false) {
+  if (kind === 'failing')
+    return withName ? `${name} failed ${times} times in a row` : `Failed ${times} times in a row`
+  if (kind === 'slow')
+    return withName ? `${name} takes ${times} times longer than usual` : `${times}× longer than usual`
+  return `${withName ? 'no' : 'No'} sign of life for ${times} min`
+}
 
 const doing: Record<string, string> = { coordinate: 'coordinating', build: 'building', review: 'reviewing' }
 export const jobOf = (work: string, ticket: string | null) =>

@@ -175,6 +175,27 @@ export function Stacks({
   )
 }
 
+/** One bar for the whole, with a name and a number for each part. */
+export function Whole({ parts }: { parts: { name: string; tone: string; size: number; text: string }[] }) {
+  return (
+    <div className="whole">
+      <div aria-hidden="true">
+        {parts.map((p) => (
+          <i key={p.name} className={p.tone} style={{ flexGrow: p.size }} />
+        ))}
+      </div>
+      <ul>
+        {parts.map((p) => (
+          <li key={p.name}>
+            <i className={'dot ' + p.tone} />
+            {p.name} <b>{p.text}</b>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 export const Legend = ({ of }: { of: [string, string][] }) => (
   <ul className="key">
     {of.map(([tone, name]) => (

@@ -14,8 +14,9 @@
   --goodbg: light-dark(#dff5e7, #12351f);
   --you: light-dark(#7a4300, #ffce85);
   --youbg: light-dark(#fff0d6, #3d2a0c);
-  --codex: light-dark(#257de0, #338ced);
-  --claude: light-dark(#f47230, #e76624);
+  --codex: #6b5bd2;
+  --claude: #d45a8c;
+  --bar: light-dark(#6b7490, #8b95b3);
 }
 * {
   box-sizing: border-box;
@@ -362,7 +363,7 @@ label select {
   height: 16px;
   min-width: 2px;
   border-radius: 0 4px 4px 0;
-  background: var(--codex);
+  background: var(--bar);
 }
 .value {
   font-size: 14px;
@@ -383,7 +384,7 @@ label select {
   height: 10px;
   border-radius: 2px;
   margin-right: 7px;
-  background: var(--codex);
+  background: var(--bar);
 }
 figure {
   margin: 12px 0 0;
@@ -434,7 +435,7 @@ figure {
 }
 .stack i {
   display: block;
-  background: var(--codex);
+  background: var(--bar);
   min-height: 1px;
   flex-basis: 0;
 }
@@ -659,13 +660,13 @@ progress::-webkit-progress-bar {
   background: var(--line);
 }
 progress::-webkit-progress-value {
-  background: var(--codex);
+  background: var(--bar);
 }
 progress.low::-webkit-progress-value {
   background: var(--bad);
 }
 progress::-moz-progress-bar {
-  background: var(--codex);
+  background: var(--bar);
 }
 progress.low::-moz-progress-bar {
   background: var(--bad);
@@ -786,6 +787,61 @@ progress {
   color: var(--you);
   font-weight: 600;
   margin: 4px 0 0;
+}
+.stuck {
+  color: var(--bad);
+  font-weight: 600;
+  margin: 4px 0 0;
+}
+.biggest {
+  margin: 12px 0 0;
+  max-width: none;
+}
+.whole > div {
+  display: flex;
+  gap: 2px;
+  height: 28px;
+}
+.whole i:not(.dot) {
+  flex-basis: 0;
+  min-width: 2px;
+  border-radius: 3px;
+}
+.whole ul {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 32px;
+  margin: 10px 0;
+  padding: 0;
+}
+.whole b {
+  font-weight: 400;
+  color: var(--soft);
+  margin-left: 6px;
+}
+.conclusions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 20px 40px;
+  list-style: none;
+  margin: 20px 0 36px;
+  padding: 0;
+}
+.conclusions li {
+  border-top: 3px solid var(--ink);
+  padding-top: 10px;
+}
+.conclusions h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.conclusions p {
+  margin: 4px 0 0;
+  color: var(--soft);
+  font-size: 15px;
 }
 .usage {
   list-style: none;
@@ -933,7 +989,7 @@ progress {
 }
 .floor {
   position: relative;
-  --grid: 236px minmax(0, 1fr) 160px 52px;
+  --grid: 236px minmax(0, 1fr) 176px 52px;
   font-variant-numeric: tabular-nums;
 }
 .crew {
@@ -948,14 +1004,13 @@ progress {
   min-height: 34px;
 }
 .lane-name {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+  display: grid;
+  align-content: center;
   border: 0;
   background: none;
   padding: 0 0 0 14px;
   min-height: 34px;
-  line-height: 34px;
+  line-height: 1.3;
   text-align: left;
   font-size: 15px;
   color: inherit;
@@ -966,16 +1021,22 @@ progress {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.lane-name em {
+  color: var(--soft);
+  font-style: normal;
+  font-weight: 400;
+  font-size: 13px;
+}
 .lane-name small {
   color: var(--soft);
+  font-weight: 400;
+  font-size: 13px;
   white-space: nowrap;
-  flex: none;
-}
-.lane-name small.about {
-  flex: 1 1 0;
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.lane:has(small, strong) {
+  min-height: 46px;
 }
 .lane-name:hover {
   background: none;
@@ -1009,10 +1070,14 @@ progress {
   border-radius: 3px;
 }
 .lane-now {
-  display: flex;
-  align-items: center;
+  display: grid;
   font-size: 14px;
-  overflow: hidden;
+  line-height: 1.35;
+}
+.lane-now strong {
+  color: var(--bad);
+  font-weight: 600;
+  font-size: 13px;
 }
 .lane-now span {
   overflow: hidden;
@@ -1071,6 +1136,11 @@ progress {
   float: right;
   font-weight: 600;
 }
+.lane-more .goal {
+  font-size: 16px;
+  font-weight: 600;
+  white-space: normal;
+}
 .lane-more .wide {
   grid-column: 1 / -1;
 }
@@ -1117,7 +1187,7 @@ progress {
 }
 .replay {
   display: grid;
-  grid-template-columns: 236px minmax(0, 1fr) 228px;
+  grid-template-columns: 236px minmax(0, 1fr) 244px;
   gap: 0 16px;
   align-items: center;
   margin-top: 8px;
@@ -1299,16 +1369,23 @@ button.go:active {
   display: block;
   min-width: 2px;
   border-radius: 2px;
-  background: var(--codex);
+  background: var(--bar);
 }
 .stacks i.claude {
   background: var(--claude);
 }
+i.codex,
+.dot.codex {
+  background: var(--codex) !important;
+}
 i.part-a {
-  background: var(--think) !important;
+  background: var(--bar) !important;
 }
 i.part-b {
-  background: var(--run) !important;
+  background: var(--link) !important;
+}
+i.plain-bar {
+  background: var(--bar) !important;
 }
 .tellme {
   background: var(--zone);

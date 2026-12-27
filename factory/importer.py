@@ -117,102 +117,84 @@ def attempt(
 
 
 def jobs(rows, tid, folders):
+    """The job folders of a ticket: agents started by hand, and loops of build, check and review."""
     in_loops = [
-        words.same_review(read(f)) for job in folders for f in job.glob("round-*-reviewer-result.txt")
+        words.same_review(read(file)) for job in folders for file in job.glob("round-*-reviewer-result.txt")
     ]
     for job in folders:
-        actor = JOB.match(job.name)[2]
-        if (job / "prompt.txt").exists() or (
-            job / "result.txt"
-        ).exists():  # started by hand; no result yet: still running, or stopped
-            text = said_in(job / "result.txt")
-            said = words.verdict(text)
-            if words.same_review(text) and words.same_review(text) in in_loops:
-                continue  # the same review, also filed under its loop
-            role = (
-                "review"
-                if words.work_of(actor) == "review" or said in ("approved", "changes needed")
-                else "build"
-            )
-            attempt(
-                rows,
-                job.name,
-                tid,
-                role,
-                text,
-                "handed over" if text and role == "build" else said,
-                changed(job / "prompt.txt"),
-                changed(job / "result.txt"),
-                actor,
-                source=job / ("result.txt" if text else "prompt.txt"),
-            )
-            continue
-        try:
-            loop = json.loads(read(job / "loop.json") or "{}")
-        except ValueError:
-            loop = {}  # being written right now
-        for n in sorted({int(m[1]) for f in job.iterdir() if (m := re.match(r"round-(\d+)-", f.name))}):
+        if (job / "prompt.txt").exists() or (job / "result.txt").exists():
+            by_hand(rows, tid, job, in_loops)
+        else:
+            loop(rows, tid, job)
 
-            def f(part):
-                return job / ("round-%d-%s.txt" % (n, part))
 
-            key = "%s/%d" % (job.name, n)
-            if f("worker-prompt").exists():
-                text = read(f("worker-result"))
-                blocked = re.search(r"\bis blocked\b|\*\*Status\*\* *blocked", text[:600], re.I)
-                attempt(
-                    rows,
-                    key + "/build",
-                    tid,
-                    "build",
-                    text,
-                    "blocked" if blocked else "handed over" if text else None,
-                    changed(f("worker-prompt")),
-                    changed(f("worker-output")),
-                    loop.get("worker", actor),
-                    n,
-                    f("worker-prompt"),
-                )
-            if f("check").exists():
-                text = read(f("check"))
-                attempt(
-                    rows,
-                    key + "/check",
-                    tid,
-                    "check",
-                    text,
-                    "passed" if "check: green" in text else "failed",
-                    changed(f("worker-result")),
-                    changed(f("check")),
-                    "check.py",
-                    n,
-                    f("check"),
-                )
-                for suite, passed, seconds, reason in words.suites(text):
-                    rows.put(
-                        "check_results",
-                        (key, suite),
-                        attempt_id=key + "/check",
-                        suite=suite,
-                        passed=passed,
-                        seconds=seconds,
-                        reason=reason,
-                    )
-            if f("reviewer-result").exists() or f("reviewer-prompt").exists():
-                text = said_in(f("reviewer-result"))
-                attempt(
-                    rows,
-                    key + "/review",
-                    tid,
-                    "review",
-                    text,
-                    words.verdict(text),
-                    changed(f("reviewer-prompt")),
-                    changed(f("reviewer-result")),
-                    loop.get("reviewer"),
-                    n,
-                    f("reviewer-result") if text else f("reviewer-prompt"),
-                )
+def by_hand(rows, tid, job, in_loops):
+    """Without a result it is still running, or it stopped."""
+    actor, text = JOB.match(job.name)[2], said_in(job / "result.txt")
+    if words.same_review(text) and words.same_review(text) in in_loops:
+        return  # the same review, also filed under its loop
+    said = words.verdict(text)
+    review = words.work_of(actor) == "review" or said in ("approved", "changes needed")
+    attempt(
+        rows,
+        job.name,
+        tid,
+        "review" if review else "build",
+        text,
+        "handed over" if text and not review else said,
+        changed(job / "prompt.txt"),
+        changed(job / "result.txt"),
+        actor,
+        source=job / ("result.txt" if text else "prompt.txt"),
+    )
+
+
+def loop(rows, tid, job):
+    try:
+        who = json.loads(read(job / "loop.json") or "{}")
+    except ValueError:
+        who = {}  # being written right now
+    who.setdefault("worker", JOB.match(job.name)[2])
+    numbers = {int(m[1]) for file in job.iterdir() if (m := re.match(r"round-(\d+)-", file.name))}
+    for number in sorted(numbers):
+        loop_round(rows, tid, job, number, who)
+
+
+def loop_round(rows, tid, job, number, who):
+    """One round: what was built, what the checks said, what the review said."""
+    key = "%s/%d" % (job.name, number)
+
+    def file(part):
+        return job / ("round-%d-%s.txt" % (number, part))
+
+    if file("worker-prompt").exists():
+        text = read(file("worker-result"))
+        blocked = re.search(r"\bis blocked\b|\*\*Status\*\* *blocked", text[:600], re.I)
+        said = "blocked" if blocked else "handed over" if text else None
+        times = changed(file("worker-prompt")), changed(file("worker-output"))
+        source = file("worker-prompt")
+        attempt(rows, key + "/build", tid, "build", text, said, *times, who["worker"], number, source)
+    if file("check").exists():
+        text = read(file("check"))
+        said = "passed" if "check: green" in text else "failed"
+        times = changed(file("worker-result")), changed(file("check"))
+        attempt(rows, key + "/check", tid, "check", text, said, *times, "check.py", number, file("check"))
+        for suite, passed, seconds, reason in words.suites(text):
+            rows.put(
+                "check_results",
+                (key, suite),
+                attempt_id=key + "/check",
+                suite=suite,
+                passed=passed,
+                seconds=seconds,
+                reason=reason,
+            )
+    if file("reviewer-result").exists() or file("reviewer-prompt").exists():
+        text = said_in(file("reviewer-result"))
+        said = words.verdict(text)
+        times = changed(file("reviewer-prompt")), changed(file("reviewer-result"))
+        source = file("reviewer-result") if text else file("reviewer-prompt")
+        attempt(rows, key + "/review", tid, "review", text, said, *times, who.get("reviewer"), number, source)
 
 
 def recorded_verdicts(rows, tid):

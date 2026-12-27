@@ -1,14 +1,15 @@
 import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AllPage } from './All'
-import { BottlenecksPage } from './Bottlenecks'
+import { BottlenecksPage } from './bottlenecks/Bottlenecks'
 import { ComparePage } from './Compare'
 import { put, useData, useRoute, useVisit } from './data'
-import { LivePage } from './Live'
+import { LivePage } from './live/Live'
 import { Waiting } from './parts'
 import { ReasonsPage } from './Reasons'
 import { Notify } from './Side'
 import { StoryPage } from './Story'
+import { CODE, ONLINE } from './online'
 import './style.css'
 import type { Now } from './types'
 
@@ -142,9 +143,13 @@ function App() {
       </main>
       <footer>
         {data && data.notify !== null && <Notify on={data.notify} changed={again} />}
-        <button type="button" className="plain" onClick={stop}>
-          Stop the dashboard
-        </button>
+        {ONLINE ? (
+          <a href={CODE}>Use it for your own agents</a>
+        ) : (
+          <button type="button" className="plain" onClick={stop}>
+            Stop the dashboard
+          </button>
+        )}
         <span className="quiet">Only reads. Never stops an agent.</span>
       </footer>
     </>

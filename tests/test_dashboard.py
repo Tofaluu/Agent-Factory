@@ -22,10 +22,22 @@ os.environ.update(
     FACTORY_CLAUDE_LOGS=str(ROOT / "claude"),
     FACTORY_DATABASE_URL=cluster.fresh("factory_test"),
 )
-import psycopg
-from fastapi.testclient import TestClient
+import psycopg  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
 
-from factory import activity, compare, config, importer, live, logs, notify, server, sessions, visits, words
+from factory import (  # noqa: E402
+    activity,
+    compare,
+    config,
+    importer,
+    live,
+    logs,
+    notify,
+    server,
+    sessions,
+    visits,
+    words,
+)
 
 NOW = dt.datetime.now(dt.UTC).replace(microsecond=0)
 
@@ -867,7 +879,7 @@ class Dashboard(unittest.TestCase):
                 call("Game-wt/X-999"),
                 total(stamp(25), 40, 0, 1),
             )
-            helper = put(
+            put(
                 "claude/x-Game/s9/subagents/agent-1.jsonl",
                 said(stamp(20), "m1", 5, 1, REPO)
                 | {
@@ -988,9 +1000,9 @@ class Dashboard(unittest.TestCase):
                     for f in self.app.get("/api/costs").json()["folders"]
                 },
                 {
-                    l["name"]: l["about"]
-                    for l in self.app.get("/api/live").json()["lanes"]
-                    if l["name"] in ("Lamps", "Paths", "Near")
+                    lane["name"]: lane["about"]
+                    for lane in self.app.get("/api/live").json()["lanes"]
+                    if lane["name"] in ("Lamps", "Paths", "Near")
                 },
             )
 
@@ -1433,13 +1445,13 @@ class Dashboard(unittest.TestCase):
             importer.run()
             live.floor.__init__()
             got = self.app.get("/api/live", params={"hours": 1}).json()
-            mine = [l for l in got["lanes"] if l["name"] == "Same name"]
-            self.assertEqual(sorted(l["jobs"] for l in mine), [1, 2])
+            mine = [lane for lane in got["lanes"] if lane["name"] == "Same name"]
+            self.assertEqual(sorted(lane["jobs"] for lane in mine), [1, 2])
             self.assertTrue(
-                all(got["start"] <= a[0] < a[1] <= got["end"] for l in mine for a in l["acts"])
+                all(got["start"] <= a[0] < a[1] <= got["end"] for lane in mine for a in lane["acts"])
             )  # nothing from before the hour
             self.assertAlmostEqual(
-                sum(a[1] - a[0] for l in mine for a in l["acts"]), 3600 - 300 + 700 + 50, delta=5
+                sum(a[1] - a[0] for lane in mine for a in lane["acts"]), 3600 - 300 + 700 + 50, delta=5
             )
         finally:
             for f in logs:
@@ -1509,7 +1521,7 @@ class Dashboard(unittest.TestCase):
                 os.utime(f)
             importer.run()
             lanes = view()["lanes"]
-            mine = {l["name"]: l for l in lanes if l["group"] == "s-m"}
+            mine = {lane["name"]: lane for lane in lanes if lane["group"] == "s-m"}
             self.assertEqual(
                 (mine["Codex"]["now"][0], mine["Roof tiles"]["now"][:2], mine["Roof tiles"]["lead"]),
                 ("helpers", ["run", "check.py"], False),
@@ -1524,10 +1536,10 @@ class Dashboard(unittest.TestCase):
                 db.execute(
                     """UPDATE log_positions SET state = state || '{"reader": 0, "acts": [[1]], "bg": {"x": [1]}}'"""
                 )  # read by an older version of this app
-            self.assertEqual({l["name"] for l in view()["lanes"] if l["group"] == "s-m"}, set(mine))
+            self.assertEqual({lane["name"] for lane in view()["lanes"] if lane["group"] == "s-m"}, set(mine))
             with open(logs[1], "a") as f:
                 f.write(lines(event(1, "task_complete")))
-            mine = {l["name"]: l for l in view()["lanes"] if l["group"] == "s-m"}
+            mine = {lane["name"]: lane for lane in view()["lanes"] if lane["group"] == "s-m"}
             self.assertEqual((mine["Codex"]["now"][0], mine["Roof tiles"]["now"]), ("yours", None))
             importer.run()
             self.assertEqual(
@@ -1535,7 +1547,11 @@ class Dashboard(unittest.TestCase):
             )
             self.assertEqual(self.rows("SELECT parent FROM sessions WHERE id = 's-h'"), [("s-m",)])
             self.assertEqual(
-                [l["id"] for l in view(end=int(NOW.timestamp()) - 5 * 3600)["lanes"] if l["group"] == "s-m"],
+                [
+                    lane["id"]
+                    for lane in view(end=int(NOW.timestamp()) - 5 * 3600)["lanes"]
+                    if lane["group"] == "s-m"
+                ],
                 [],
             )
             time_spent = self.app.get("/api/time", params={"days": 3650}).json()
@@ -1688,7 +1704,9 @@ class Dashboard(unittest.TestCase):
         def ask(*d):
             return self.app.get(
                 "/api/compare",
-                params=dict(zip(("before_from", "before_to", "after_from", "after_to"), map(str, d))),
+                params=dict(
+                    zip(("before_from", "before_to", "after_from", "after_to"), map(str, d), strict=True)
+                ),
             )
 
         got = ask(today - dt.timedelta(9), today - dt.timedelta(5), today - dt.timedelta(1), today).json()

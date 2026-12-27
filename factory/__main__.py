@@ -1,4 +1,6 @@
-"""python -m factory           starts the dashboard if it is not running, then opens it
+"""agent-factory, or in a checkout: python -m factory
+
+python -m factory           starts the dashboard if it is not running, then opens it
 python -m factory stop      stops it, database included
 python -m factory demo      shows a made-up project instead of yours
 python -m factory follow <folder>   follows one project; "follow all" goes back to every project on this PC
@@ -109,6 +111,9 @@ def start():
             | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
         )
         until = time.time() + 90
+        if fetches():
+            print("Getting PostgreSQL, once. This can take a minute.", flush=True)
+            until += 600
         while not answers():
             if background.poll() == REFUSED:
                 tell("The system does not allow port %d. Set FACTORY_PORT to another one." % config.WEB_PORT)
@@ -129,6 +134,14 @@ def start():
     if "--quiet" not in sys.argv:
         webbrowser.open(HOME)
     return 0
+
+
+def fetches():
+    """Will the start have to fetch PostgreSQL first?"""
+    try:
+        return postgres.must_fetch()
+    except RuntimeError:
+        return False  # the background process says what is wrong
 
 
 def stop():
@@ -176,10 +189,14 @@ def demo():
     return demo.run()
 
 
-if __name__ == "__main__":
+def main():
+    commands = {"start": start, "stop": stop, "serve": serve, "demo": demo, "follow": follow}
     what = next((a for a in sys.argv[1:] if not a.startswith("-")), "start")
-    sys.exit(
-        {"start": start, "stop": stop, "serve": serve, "demo": demo, "follow": follow}.get(
-            what, lambda: print(__doc__) or 2
-        )()
-    )
+    if what not in commands:
+        print(__doc__)
+        return 2
+    return commands[what]()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

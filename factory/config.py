@@ -3,8 +3,19 @@
 import os
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent.parent
-DATA = Path(os.environ.get("FACTORY_DATA", HERE / ".data"))
+PACKAGE = Path(__file__).resolve().parent
+HERE = PACKAGE.parent  # the folder to start "python -m factory" in
+
+
+def own_folder():
+    """Where the database and the reader's notes go: beside the code in a checkout, otherwise in the user's own place."""
+    if (HERE / "pyproject.toml").exists():
+        return HERE / ".data"
+    home = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share"
+    return Path(home) / "agent-factory"
+
+
+DATA = Path(os.environ.get("FACTORY_DATA", own_folder()))
 CODEX_LOGS = Path(
     os.environ.get(
         "FACTORY_CODEX_LOGS", Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")) / "sessions"

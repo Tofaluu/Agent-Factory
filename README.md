@@ -2,51 +2,50 @@
 
 [![checks](https://github.com/Tofaluu/Agent-Factory/actions/workflows/checks.yml/badge.svg)](https://github.com/Tofaluu/Agent-Factory/actions/workflows/checks.yml)
 
-When several coding agents work at once, it is hard to see what is going on. This shows it live, from the logs that Claude Code and Codex already write: who is working on what,
-where the time goes, what uses the most tokens, and what is done again and again.
+When several coding agents work at once, it is hard to see what is going on. This shows it live, from the logs that Claude Code and Codex already write: who is working on what, who is stuck, and what costs the most time and tokens.
+
+**[Try it in your browser](https://tofaluu.github.io/Agent-Factory/)** with made-up data, nothing to install.
 
 ![Replay of two hours of agents at work, then the time, token and review pages, with made-up data](docs/live.gif)
 
-- **Any project.** It reads the logs on your PC. No hooks, no change to your projects, no account.
-- **It only watches.** It never starts, stops or changes an agent, uses no AI while running, and only your PC can open it.
-- **It goes further with tickets.** If your agents work from ticket files, it also shows why reviews send work back and whether a new rule helped.
+- **Tells you what to fix first.** "F-038 took 3 h 13 min more after its first review. “No screen proof” came back in 5 reviews. Make it a rule in the ticket."
+- **Shows who is stuck.** The same test failed five times in a row, a command takes many times longer than usual, or there is no sign of life.
+- **Any project, no setup.** No hooks, no account, no change to your projects.
+- **Only watches.** It never starts, stops or changes an agent, uses no AI while running, and only your PC can open it.
 
 ## Start
 
-Needs [uv](https://docs.astral.sh/uv/), Node 26 and PostgreSQL 17 or newer. Only PostgreSQL's programs are used: the app runs a private database of its own, and needs no admin rights.
+With [uv](https://docs.astral.sh/uv/getting-started/installation/) on Windows, Linux or a Mac:
 
 ```
-git clone https://github.com/Tofaluu/Agent-Factory.git
-cd Agent-Factory
-uv sync
-cd web && npm ci && npm run build && cd ..
-uv run python -m factory
+uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.2.0/agent_factory_dashboard-0.2.0-py3-none-any.whl agent-factory
 ```
 
-It opens http://127.0.0.1:8321 and shows every project that Claude Code or Codex worked on. Codex's compressed older logs are read too. The first reading of about 6 GB of logs took 34 seconds on the author's PC.
+It opens http://127.0.0.1:8321 and shows every project that Claude Code or Codex worked on. The first start took 42 seconds on the author's PC, and the first reading of 6 GB of logs 31 seconds.
 
-| Command | |
+The app keeps a private PostgreSQL database and needs no admin rights. If you have no PostgreSQL 17 or newer, it fetches the programs once (14 to 71 MB) and checks them. Everything is in one folder: `%LOCALAPPDATA%\agent-factory` on Windows, `~/.local/share/agent-factory` elsewhere.
+
+| Add to the command | |
 |---|---|
-| `uv run python -m factory demo` | shows an invented project, without touching your records |
-| `uv run python -m factory follow <folder>` | follows only one project from the next start, `follow all` goes back |
-| `uv run python -m factory stop` | stops it, like the link at the bottom of every page |
-| `powershell -ExecutionPolicy Bypass -File shortcut.ps1` | puts a shortcut on the Windows desktop |
+| `demo` | shows an invented project, without touching your records |
+| `follow <folder>` | follows only one project from the next start, `follow all` goes back |
+| `stop` | stops it, like the link at the bottom of every page |
 
-It looks for PostgreSQL on the PATH and in the usual places. If it is somewhere else, set `FACTORY_POSTGRES` to the folder with `initdb`. `factory/config.py` lists the other settings.
+`factory/config.py` lists the settings. Tested on Windows and Linux; not yet on a Mac.
 
 ## Pages
 
 | Page | What it is for |
 |---|---|
-| Live | One row for each agent, with its helpers below it, a few seconds behind. Colours show thinking, writing, running and waiting. Click an agent for its last steps. Step back in time or press **Replay** to see it again. After two hours away it says what happened since. Below: where time goes, who used the most tokens, what was run repeatedly |
+| Live | One row for each agent, with its helpers below it, a few seconds behind. Colours show thinking, writing, running and waiting. Each says what it is for and whether it seems stuck. Click one for its last steps. Step back in time or press **Replay** to see it again. After two hours away it says what happened since |
 | Tickets \* | What needs you, what is under way and what is done. Each ticket has its own page with every review, what it asked for, the time and tokens it took, and whether that was more than usual |
-| Bottlenecks | The same three questions over days: **Time**, **Tokens** and **Reviews** \* (why work is sent back, which problems return, which checks fail) |
+| Bottlenecks | The most expensive problems first, with what to do about them. Then **Time**, **Tokens** and **Reviews** \* (why work is sent back, which problems return, which checks fail) |
 | Compare \* | Two periods side by side, such as before and after a new rule. It says "better" or "worse" only when chance is an unlikely cause, and "too few tickets" when it cannot say |
 
 \* Only for one project that you follow and that has tickets: Markdown files in `docs/tickets/` named like `C-012-title.md`, with a status line such as `- **Status:** open`. Job folders in `Saved/agent_jobs/` and a `STATE.md` add
-more detail but are optional. `python -m factory demo` writes an example of all of it to `.data/demo`.
+more detail but are optional. The demo writes an example of all of it into its data folder.
 
-Keep the `.data` folder: your own reasons and notes are only there, and so are the numbers from logs that Codex or Claude have deleted since.
+Keep the data folder: your own reasons and notes are only there, and so are the numbers from logs that Codex or Claude have deleted since.
 
 **Notify me when it is my turn** at the bottom of the page turns on Windows notifications: an agent finished its turn, or something new needs you. It waits until its helpers and background commands are done too. They come while the dashboard runs, also with the page closed. They are off until you
 click it. The first one adds an entry named AgentFactory.Dashboard to your own Windows settings (`HKCU\Software\Classes\AppUserModelId`), which Windows needs to show the name.
@@ -74,14 +73,17 @@ Codex's and Claude's session logs ───────────────�
                                                      every minute                      this PC only
 ```
 
-- `factory/importer.py` reads the records, `factory/sessions.py` the session logs, `factory/activity.py` turns their times into thinking, writing, running and waiting, `factory/words.py` turns review text into facts.
-- `factory/live.py` reads on in the logs between two imports, in memory, whenever the Live page asks.
-- `factory/rows.py` compares everything with the database and changes only what differs, in one transaction (`COPY` and `MERGE`).
-- `sql/` holds the schema and one file for each question a page asks.
-- `factory/visits.py` compares now with your last visit, which is kept in `.data/last-visit.json`.
-- `factory/notify.py` decides what is worth a notification and shows it.
-- `factory/server.py` is the API, `factory/__main__.py` starts and stops it, `factory/postgres.py` runs a private database.
-- `web/src/` is the React and TypeScript page.
+| Where | What it does |
+|---|---|
+| `logs.py`, `codex_log.py`, `claude_log.py` | Read the session logs, each only from where the last read stopped |
+| `activity.py`, `state.py` | Turn the times into thinking, writing, running and waiting. `Session` lists everything that is kept |
+| `sessions.py`, `projects.py` | Find the ticket or project of each session |
+| `importer.py`, `words.py`, `rows.py` | Read tickets, reviews and git, then change only what differs, in one transaction (`COPY` and `MERGE`) |
+| `live.py`, `lanes.py`, `trouble.py` | The Live page: read on between two imports, build the rows, notice who is stuck |
+| `conclusions.py`, `compare.py`, `sql/` | The answers: one SQL file for each question |
+| `server.py`, `postgres.py`, `fetched.py` | The API and the private database |
+| `demo_*.py`, `web/src/online.ts` | The made-up project, and the demo without a server |
+| `web/src/` | The page, in React and TypeScript |
 
 Decisions worth knowing:
 
@@ -91,8 +93,9 @@ Decisions worth knowing:
 - **It says when it does not know.** A session belongs to a ticket if it ran in that ticket's folder, if its agent's name carries the number of the one
   ticket being worked on at that time, or if nearly all its commands used that ticket's folder. A long conversation about several tickets is divided
   by the folder it last used, which is an estimate. Folders without a ticket are listed by name, or by their heading in `STATE.md` (`US-04 · Night` names US04-lamps), and the rest is shown as "not connected".
-- **Nothing private is stored.** From session logs it keeps numbers, times, folders, model and agent names, the names of the files written and the scripts run, and the few words a helper was started with ("Review the lamps"), never what was said or the commands themselves.
+- **Nothing private is stored.** From session logs it keeps numbers, times, folders, model and agent names, the names of the files written and the scripts run, and a few words on what the work is for: the title that Claude or Codex gave a conversation, what a helper was started with ("Review the lamps"), and the steps of an agent's own to-do list. Never what was said or the commands themselves.
 - **Thinking is what is left over.** The logs say when a command starts and ends. The rest of a turn, up to the next step, counts as thinking, and so do commands shorter than five seconds. The time before a file is written, or before a very long command, counts as writing.
+- **"Stuck" is a sign from the log, not a guess.** The same command failed three times in a row within an hour, one runs ten minutes and three times longer than usual, or nothing was written for ten minutes. Codex does not say for every command whether it failed; those count as neither.
 - **A long command is followed.** Codex lets it run and asks for it again later. It counts until Codex last heard of it. Each script in a command is counted. With several in one command only the time of all together is known, so times are shown for whole commands.
 - **Suggested reasons are marked.** A model can read the findings once and suggest a reason for each (`suggested_causes.json` in the data folder, optional
   and not in this repository). Yours always win.
@@ -104,14 +107,26 @@ Decisions worth knowing:
 Limits: token counts are not dollars. A turn that never wrote a result shows as running for 90 minutes. Reviews done in an app, without a result file, are
 taken from the ticket's own text; without a recorded verdict they have only a date. New findings get no suggested reason until someone gives one of that name a reason.
 
-## Checks
+## Work on it
+
+Needs uv and Node 26.
 
 ```
+git clone https://github.com/Tofaluu/Agent-Factory.git
+cd Agent-Factory/web && npm ci && npm run build && cd ..
+uv run python -m factory
+```
+
+`powershell -ExecutionPolicy Bypass -File shortcut.ps1` puts a shortcut on the Windows desktop. The checks, which GitHub runs for every change:
+
+```
+uv run ruff check factory tests
 uv run python -m unittest discover tests
-cd web && npm run check
+cd web && npm run check && npm test
+npm run online && uv run python -m factory demo --answers web/dist/answers.json && npm run browser
 ```
 
-The tests start a PostgreSQL of their own, build small made-up projects and run the whole path from log file to page data. GitHub runs them on Windows and Linux for every change. Token counts were also compared with five sessions counted by hand, and another
+The Python tests start a PostgreSQL of their own, build small made-up projects and run the whole path from log file to page data. The browser tests use the online demo. Token counts were also compared with five sessions counted by hand, and another
 agent recounted tokens, turn times and reviews from the raw logs with code of its own.
 
 ## Who made it

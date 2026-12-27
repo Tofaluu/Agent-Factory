@@ -2,6 +2,7 @@ name: checks
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 permissions:
   contents: read
@@ -13,29 +14,80 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    env:
+      FACTORY_POSTGRES: fetch # also proves that PostgreSQL can be fetched
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@v10.4.2
-      - name: PostgreSQL 18
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get install -y postgresql-common
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y postgresql-18
       - run: uv sync --locked
+      - run: uv run ruff check factory tests
+      - run: uv run ruff format --check factory tests
       - run: uv run python -W ignore -m unittest discover tests
-  web:
+
+  page:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: web
+    timeout-minutes: 15
+    env:
+      FACTORY_POSTGRES: fetch
     steps:
       - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
-      - run: npm run build
+        working-directory: web
+      - run: npm run check && npm test && npm run build && npm run online
+        working-directory: web
+      - run: uv sync --locked
+      - name: Answers for the online demo
+        run: uv run python -m factory demo --answers web/dist/answers.json
+      - name: Browser tests on the online demo
+        run: npm run browser
+        working-directory: web
+        env:
+          BROWSER_CHANNEL: chrome
+      - run: uv build --wheel
+      - name: The package starts by itself
+        run: |
+          uvx --from dist/*.whl agent-factory --quiet
+          curl -sf http://127.0.0.1:8321/ | grep "<title>Agent factory</title>"
+          uvx --from dist/*.whl agent-factory stop
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: dist/*.whl
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: web/dist
+
+  online:
+    needs: [tests, page]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
+
+  release:
+    needs: [tests, page]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+      - run: gh release create "$GITHUB_REF_NAME" *.whl --repo "$GITHUB_REPOSITORY" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
