@@ -12,19 +12,23 @@ class Floor:
     def __init__(self): self.logs, self.paths, self.read_at, self.listed_at, self.lock = {}, [], 0, 0, threading.Lock()
 
     def load(self, db):
-        """Starts from what the importer has read, so that no log is read twice. After an update of this app, what the old one read does not count."""
-        self.logs = {r["path"]: (r["position"], r["state"]) for r in db.execute("SELECT path, position, state FROM log_positions") if r["state"].get("reader") == sessions.READER}
+        """Starts from what the importer has read, so that no log is read twice. After an update of this app, what the old one read does not count:
+        the last day is read here, and what is older comes from the importer when it has read everything again."""
+        self.logs = {r["path"]: (r["position"], r["state"]) for r in db.execute("SELECT path, position, state FROM log_positions") if r["state"].get("reader") == sessions.READER} | self.logs; self.behind = False
 
     def refresh(self, db):
         with self.lock:
             now = time.time()
             if now - self.read_at < FRESH: return
-            if not self.logs: self.load(db)
-            if now - self.listed_at > LISTED: self.paths = list(sessions.every_log()); self.listed_at = now
+            if now - self.listed_at > LISTED:
+                if not self.logs or self.behind: self.load(db)
+                self.paths = list(sessions.every_log()); self.listed_at = now
             for tool, path in self.paths:
                 known = self.logs.get(str(path))
                 try:
-                    if known and path.stat().st_size == known[0]: continue
+                    at = path.stat()
+                    if known and at.st_size == known[0]: continue
+                    if not known and now - at.st_mtime > 86400: self.behind = True; continue
                     position, state, _ = sessions.read_log(path, known, tool)
                     if "subagents" in path.parts and not state.get("title") and (title := sessions.titled(path)): state["title"] = title
                     self.logs[str(path)] = (position, state)

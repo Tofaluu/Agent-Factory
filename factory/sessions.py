@@ -5,7 +5,7 @@ from . import activity, config
 
 
 FOLDER = re.compile(re.escape(config.TREES.name).encode() + rb"[\\/]+([A-Za-z0-9](?:[\w-]*\w)?)"); FILE = re.compile(rb"docs[\\/]+tickets[\\/]+([A-Z]+-\d+)-")
-READER = 20                                                                       # raise it when a log should be read again from its start
+READER = 21                                                                       # raise it when a log should be read again from its start
 
 
 STAMP = re.compile(rb'"timestamp":"([^"]+)"')
