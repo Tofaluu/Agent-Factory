@@ -13,7 +13,7 @@ def kept():
 
 
 def picture(tickets, tokens, imported):
-    return {"imported": imported, "tokens": tokens, "tickets": {t["id"]: [t["state"], int(t["merged_at"].timestamp()) if t["merged_at"] else 0, t["sent_back"]] for t in tickets}}
+    return {"imported": imported, "tokens": tokens, "tickets": {t["id"]: [t["state"], int(t["merged_at"].timestamp()) if t["merged_at"] else 0, t["sent_back"], int(t["sent_back_at"].timestamp()) if t["sent_back_at"] else 0] for t in tickets}}
 
 
 def rested(old, now): return now - old["seen"]["at"] > AWAY
@@ -40,11 +40,12 @@ def news(old, seen, now=None):
 
 
 def told(then, after, seen):
+    """An old review that is only found now, after an update of this app, is no news: its time is from before."""
     out = {"waiting": [], "merged": [], "sent_back": [], "started": []}
-    for tid, (state, merged, back) in after["tickets"].items():
+    for tid, (state, merged, back, *sent_at) in after["tickets"].items():
         if tid not in seen["tickets"]: continue
-        was, was_merged, was_back = then["tickets"].get(tid, ("not started", 0, 0)); waits = state == seen["tickets"][tid][0] == "needs you"          # not when it was answered since
-        what = "waiting" if waits and was != state else "merged" if merged > was_merged else "sent_back" if back > was_back else "started" if was == "not started" and state not in ("not started", "set aside", "needs you") else None
+        was, was_merged, was_back = then["tickets"].get(tid, ("not started", 0, 0))[:3]; waits = state == seen["tickets"][tid][0] == "needs you"          # not when it was answered since
+        what = "waiting" if waits and was != state else "merged" if merged > was_merged else "sent_back" if back > was_back and (not sent_at or sent_at[0] > then["at"]) else "started" if was == "not started" and state not in ("not started", "set aside", "needs you") else None
         if what: out[what].append(tid)
     tokens = max(0, after["tokens"] - then["tokens"])
     return {"since": then["at"], "tokens": tokens, **out} if tokens or any(out.values()) else None

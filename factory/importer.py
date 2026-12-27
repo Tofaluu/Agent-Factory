@@ -92,18 +92,23 @@ def written_reviews(rows, tid, text):
     """Reviews in the ticket's own text that no result file holds: work done from an app leaves no files. If the verdict was recorded, its time is known.
     Otherwise only the date is, so each is placed at the end of that day, before the merge if there was one."""
     recorded = {key: a for key, a in rows.get("attempts").items() if key.startswith("verdict/%s/" % tid)}
-    on_file = [(a["day"], a["outcome"]) for key, a in rows.get("attempts").items() if a["ticket_id"] == tid and a["role"] == "review" and a["outcome"] and key not in recorded]
+    on_file = [a | {"by": None if "/" in key else words.maker(a["actor"])} for key, a in rows.get("attempts").items() if a["ticket_id"] == tid and a["role"] == "review" and a["outcome"] and key not in recorded]
     source = rows.get("tickets")[tid]["source"]; missing = []
     for who, day, body in words.written_reviews(text):
         said, day = words.verdict(body), dt.date.fromisoformat(day)
         if same := min((k for k, a in recorded.items() if a["outcome"] == said and abs((a["day"] - day).days) < 2), key=lambda k: (abs((recorded[k]["day"] - day).days), recorded[k]["ended_at"]), default=None):
-            a = recorded.pop(same); del rows.get("attempts")[same]; attempt(rows, written_key(tid, who, day, body), tid, "review", body, said, a["started_at"], a["ended_at"], a["actor"] or who, source=source); continue
-        same = next((f for f in on_file if f[1] == said and abs((f[0] - day).days) < 2), None)           # agents write the date of another time zone now and then
-        if same: on_file.remove(same)
-        elif said: missing.append((who, day, body, said))
+            a = recorded.pop(same); del rows.get("attempts")[same]; attempt(rows, written_key(tid, who, day, body), tid, "review", body, said, a["started_at"], a["ended_at"], a["actor"] or who, source=source)
+            for m in missing: m[4].append(a["ended_at"])          # it stands below them in the ticket, so it came after them
+            continue
+        maker = words.maker(who); fits = [f for f in on_file if f["outcome"] == said and abs((f["day"] - day).days) < 2 and (None in (f["by"], maker) or f["by"] == maker)]
+        same = min(fits, key=lambda f: f["by"] != maker, default=None)           # agents write the date of another time zone now and then
+        if same:
+            on_file.remove(same)
+            if maker and maker != words.maker(same["actor"]): rows.get("attempts")[same["id"]]["actor"] = who          # a loop keeps only the name of its last reviewer; the ticket says who it was
+        elif said: missing.append((who, day, body, said, []))
     merges = [c["at"].astimezone() for c in rows.get("commits").values() if c["ticket_id"] == tid and c["is_merge"]]
-    for i, (who, day, body, said) in enumerate(missing):
-        at = min([dt.datetime.combine(day, dt.time(23)).astimezone(), changed(Path(source))] + [m for m in merges if m.date() == day]) - dt.timedelta(seconds=len(missing) - i)
+    for i, (who, day, body, said, later) in enumerate(missing):
+        at = min([dt.datetime.combine(day, dt.time(23)).astimezone(), changed(Path(source))] + [m for m in merges + later if m.astimezone().date() == day]) - dt.timedelta(seconds=len(missing) - i)
         attempt(rows, written_key(tid, who, day, body), tid, "review", body, said, at, at, who, source=source, day_only=True)
 
 

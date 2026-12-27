@@ -12,7 +12,8 @@ WITH last_verdict AS (
   WHERE ended_at IS NULL AND started_at > now() - interval '90 minutes'
   ORDER BY ticket_id, started_at DESC
 ), reviews AS (
-  SELECT ticket_id, count(*) AS reviews, count(*) FILTER (WHERE outcome = 'changes needed') AS sent_back FROM attempts
+  SELECT ticket_id, count(*) AS reviews, count(*) FILTER (WHERE outcome = 'changes needed') AS sent_back,
+    max(ended_at) FILTER (WHERE outcome = 'changes needed') AS sent_back_at FROM attempts
   WHERE role = 'review' AND outcome IN ('approved', 'changes needed') GROUP BY ticket_id
 ), work AS (
   SELECT ticket_id, max(at) AS last_seen FROM (
@@ -23,7 +24,7 @@ WITH last_verdict AS (
   SELECT ticket_id, min(at) AS first_commit, max(at) FILTER (WHERE is_merge) AS merged_at FROM commits GROUP BY ticket_id
 )
 SELECT t.id, t.title, t.status, t.main_status, t.assigned, t.reviewer, work.last_seen, history.first_commit, history.merged_at,
-  coalesce(reviews.reviews, 0) AS reviews, coalesce(reviews.sent_back, 0) AS sent_back,
+  coalesce(reviews.reviews, 0) AS reviews, coalesce(reviews.sent_back, 0) AS sent_back, reviews.sent_back_at,
   running.id AS running_id, running.role AS running_role, running.actor AS running_actor, running.started_at AS running_since,
   coalesce(split_part(t.main_status, ' ', 1) <> split_part(t.status, ' ', 1), false) AS disagrees,
   CASE

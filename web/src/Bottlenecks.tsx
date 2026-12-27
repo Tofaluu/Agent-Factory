@@ -34,6 +34,7 @@ function Time({ days }: { days: number }) {
   return <>
     <h1>{span(all)} of agent time</h1>
     <Stacks rows={sum.map(({ k, n }) => ({ key: k, label: <><i className={'dot k-' + k} />{kindWords[k]}</>, text: `${span(n)}, ${percent(n, all)}`, parts: [{ name: kindWords[k], tone: 'k-' + k, size: n, text: span(n) }] }))} />
+    <p className="quiet">Thinking is what is left between the recorded steps, so it includes waiting for the model.</p>
     {days > 1 && <><h2>By day</h2><Columns columns={byDay([...new Set(data.days.map(d => d.day))], day => used.map(k => ({ name: kindWords[k], tone: 'k-' + k, size: (at.get(day + k) ?? 0) / 3600 })))} format={n => (n ? (n % 1 ? span(n * 3600) : n + ' h') : '0')} title="Time by day" /></>}
     <div className="two">
       <section><h2>Commands that took the most time</h2>{data.runs.length ? <Stacks rows={data.runs.map(r => ({ key: r.names.join(), label: <span title={r.names.join(', ')}>{r.names.slice(0, 3).join(', ')}{r.names.length > 3 && ` and ${r.names.length - 3} more`}</span>, text: `${span(r.seconds)}, ${r.times}×`, parts: [{ name: 'Running', tone: 'k-run', size: r.seconds, text: span(r.seconds) }] }))} /> : <p>Nothing over a minute.</p>}</section>

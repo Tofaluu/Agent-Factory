@@ -158,6 +158,42 @@ class Dashboard(unittest.TestCase):
             self.assertEqual({f["id"]: f["summary"] for a in self.story("C-003")["attempts"] for f in a["findings"]}[finding], "Fix it.")        # an added review does not move the others' reasons
         finally: path.write_bytes(old); os.utime(path, ns=(at, at)); importer.run()
 
+    def test_reviews_written_in_other_ways(self):
+        """How C-139 and the first tickets write them: a reviewer of several words, the verdict in the heading, two reviews under one heading."""
+        path = REPO / "docs/tickets/C-003-x.md"; old, at = path.read_bytes(), path.stat().st_mtime_ns; day = (NOW.astimezone() - dt.timedelta(days=1)).date()
+        heads = "\n\n".join(h % day for h in ("**Review (Claude Opus, %s): changes needed.** One fault.", "**Review round 2 (Claude Opus, %s): approve, with follow-ups.** The four changes are in, and the Handoff is filled.", "**Review (codex-review, %s), round 3** \u2014 approve.", "**Review (codex independent reviewer, %s)**\n\napprove\n\nIt holds.",
+                 "### Review (Opus subagent, for claude-review, %s)\n\nchanges needed\n\n- [finding:cut-short] Cut too short.", "### Second and third review (Opus subagent, for claude-review, %s)\n\nchanges needed, twice\n\n- [finding:cut-short] Again.",
+                 "**Visual review (claude, %s): changes needed.** Too dark.", "**Review (codex, %s), round 4 handoff** approve"))
+        try:
+            path.write_bytes(old + ("\n" + heads).encode()); importer.run(); found = self.story("C-003")
+            self.assertEqual([a["outcome"] for a in found["attempts"]], ["changes needed", "approved", "approved", "approved", "changes needed", "changes needed", "changes needed"])
+            self.assertEqual([[f["name"] for f in a["findings"]] for a in found["attempts"]][4:], [["cut-short"], ["cut-short"], []]); self.assertEqual((found["ticket"]["reviews"], found["ticket"]["sent_back"]), (7, 4))
+        finally: path.write_bytes(old); os.utime(path, ns=(at, at)); importer.run()
+
+    def test_a_written_review_by_someone_else_is_not_the_one_on_file(self):
+        path = next((REPO / "docs/tickets").glob("C-001-*.md")); old, at = path.read_bytes(), path.stat().st_mtime_ns; before = self.story("C-001"); count = lambda: self.story("C-001")["ticket"]["reviews"]
+        filed = next(a for a in before["attempts"] if a["role"] == "review" and a["outcome"] == "changes needed" and "codex" in a["actor"])
+        try:
+            for who, more in (("codex-review", 0), ("Opus subagent, for claude-review", 1)):
+                path.write_bytes(old + ("\n### Review (%s, %s)\n\nchanges needed\n\n- Something.\n" % (who, filed["day"])).encode()); importer.run(); self.assertEqual(count(), before["ticket"]["reviews"] + more, who)
+        finally: path.write_bytes(old); os.utime(path, ns=(at, at)); importer.run()
+
+    def test_a_loop_keeps_only_its_last_reviewer(self):
+        path = next((REPO / "docs/tickets").glob("C-002-*.md")); old, at = path.read_bytes(), path.stat().st_mtime_ns; reviews = lambda: [(a["actor"], a["outcome"]) for a in self.story("C-002")["attempts"] if a["role"] == "review" and a["outcome"]]; before = reviews(); day = (NOW - dt.timedelta(minutes=44)).astimezone().date()
+        self.assertIn(("claude", "changes needed"), before)
+        try: path.write_bytes(old + ("\n### Review (codex, %s)\n\nchanges needed\n\n- Only this.\n" % day).encode()); importer.run(); self.assertEqual(reviews(), [("codex", o) if o == "changes needed" else (a, o) for a, o in before])
+        finally: path.write_bytes(old); os.utime(path, ns=(at, at)); importer.run()
+
+    def test_an_approval_stays_last(self):
+        """The approval has an exact time, the reviews written above it only a day: they still came first."""
+        path = REPO / "docs/tickets/C-003-x.md"; old, at = path.read_bytes(), path.stat().st_mtime_ns; folder = REPO / "Saved/agent_reviews/C-003/1"; day = (NOW - dt.timedelta(minutes=50)).astimezone().date()
+        try:
+            write(folder / "request.json", "{}", 54); write(folder / "verdict.json", json.dumps({"verdict": "approve", "reviewer": "claude-review"}), 50)
+            path.write_bytes(old + ("\n### Second and third review (Opus subagent, for claude-review, %s)\n\nchanges needed, twice\n\n- More.\n\n### Fourth review (Opus subagent, for claude-review, %s)\n\napprove\n" % (day, day)).encode()); importer.run()
+            self.assertEqual([a["outcome"] for a in self.story("C-003")["attempts"]], ["changes needed", "changes needed", "approved"])
+        finally:
+            path.write_bytes(old); os.utime(path, ns=(at, at)); [f.unlink() for f in folder.iterdir()]; folder.rmdir(); folder.parent.rmdir(); importer.run()
+
     def test_attention(self):
         alerts = lambda: {a["key"]: a for a in self.app.get("/api/now").json()["attention"]}; hide = lambda key, level: self.app.put("/api/hidden", json={"key": key, "level": level}, headers={"x-dashboard": "1"})
         self.assertNotIn("loop:C-001", alerts())                                      # sent back twice: not yet a loop
@@ -203,6 +239,7 @@ class Dashboard(unittest.TestCase):
         self.assertEqual(told(see(A=("not started", 0, 0)), see(A=("done", 5, 2), B=("not started", 0, 0), C=("running", 0, 0))), {"merged": ["A"], "started": ["C"]})
         self.assertEqual(told(see(A=("needs you", 0, 1), B=("sent back", 0, 1)), see(A=("needs you", 0, 1), B=("needs you", 0, 2))), {"waiting": ["B"]}); self.assertEqual(told(see(9), see(4)), {})
         self.assertEqual(told(see(A=("quiet", 0, 0)), see(3, A=("in progress", 0, 0))), {"tokens": 3})
+        left = {"seen": see(A=("done", 5, 0, 0), B=("sent back", 0, 1, 50)) | {"at": 100}}; self.assertEqual(visits.news(left, see(A=("done", 5, 1, 40), B=("sent back", 0, 2, 150)), 9999)["sent_back"], ["B"])          # A's old review was only found now
 
     def test_usage_left(self):
         resets = (NOW + dt.timedelta(days=4)).timestamp(); log = ROOT / "codex/2026/limits.jsonl"; other = ROOT / "claude/x-Game/hit.jsonl"

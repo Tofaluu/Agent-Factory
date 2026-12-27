@@ -26,10 +26,12 @@ export function StoryPage({ id }: { id: string }) {
   const events = [...attempts.filter(worthShowing).map(a => ({ at: a.ended_at ?? a.started_at ?? '', item: <Turn key={a.id} a={a} number={reviews.indexOf(a) + 1} changed={again} /> })),
     ...(first ? [{ at: first.at, item: <li key="first"><h3>Work first recorded</h3><p className="by">{when(first.at)}, {first.subject}</p></li> }] : []),
     ...merges.map(c => ({ at: c.at, item: <li key={c.sha} className="good"><h3>Merged</h3><p className="by">{when(c.at)}, {c.sha}</p></li> }))].sort((x, y) => Date.parse(x.at) - Date.parse(y.at))
+  const count = new Map<string, number>(); for (const r of reviews) if (r.actor) count.set(r.actor, (count.get(r.actor) ?? 0) + 1)
+  const by = [...count].sort((x, y) => y[1] - x[1])                    // who really reviewed, which is not always who was asked
   const jump = (n: number) => { const to = document.getElementById('review-' + n); to?.scrollIntoView({ block: 'center' }); to?.focus({ preventScroll: true }) }
   return <>
     {error && <Waiting error={error} />}
-    <p className="quiet">{t.id}, built by {t.assigned?.replace(/^-$/, '') || 'nobody yet'}, reviewed by {t.reviewer?.replace(/^-$/, '') || 'nobody yet'}</p>
+    <p className="quiet">{t.id}, built by {t.assigned?.replace(/^-$/, '') || 'nobody yet'}, reviewed by {by.length ? by.map(([name, n]) => by.length > 1 ? `${name} (${n})` : name).join(', ') : t.reviewer?.replace(/^-$/, '') || 'nobody yet'}</p>
     <h1>{t.title}</h1>
     <p className="big"><span className={'tag ' + (stateTone[t.state] ?? '')}>{stateWords[t.state]}</span> {reviews.length ? `Reviewed ${plural(reviews.length, 'time')}, ${back ? 'sent back ' + plural(back, 'time') : 'never sent back'}.` : inReviews > 0 ? 'Reviewed, but the result is not recorded.' : 'No review result is recorded.'}
       {merged && first && ` First recorded ${when(first.at)}, merged ${when(merged.at)}.`}</p>

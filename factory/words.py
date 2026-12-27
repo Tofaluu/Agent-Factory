@@ -43,15 +43,26 @@ def same_review(text):
     return [plain(x)[:120] for x in bullets(text)] or ([whole] if len(whole) > 40 else [])       # a bare "approve" identifies nothing
 
 
-REVIEW = re.compile(r"(?m)^(?:#{2,4} (?!Answer|Worker|Handoff|Commit|Visual|Orchestrator)(?:[\w-]+ ){0,3}?(?:re-)?review(?: round \d+)? \((?P<who>[\w-]+), (?P<day>\d{4}-\d\d-\d\d)[^)\n]*\)"
-                    r"(?!.*handoff).*$|\*\*Review \((?P<who2>[\w-]+), (?P<day2>\d{4}-\d\d-\d\d)\)\*\*)", re.I)
+BY = r"\((?P<who>[^(),\n]+)(?:, [^(),\n]+)*?, (?P<day>\d{4}-\d\d-\d\d)[^)\n]*\)"                                  # (codex-review, 2026-12-26) or (Opus subagent, for claude-review, 2026-12-26)
+HEADED = re.compile(r"(?mi)^#{2,4} (?!Answer|Worker|Handoff|Commit|Visual|Orchestrator)(?P<before>(?:[\w-]+ ){0,3}?)(?:re-)?review(?: round \d+)? " + BY + r"(?P<rest>(?!.*handoff).*)$")
+BOLD = re.compile(r"(?mi)^\*\*Review(?: round \d+)? " + BY + r"(?P<rest>(?![^*\n]*handoff)[^*\n]*)\*\*[ \u2014\u2013-]*\s*")
+def maker(name):
+    """Whose agent it is, or None when the name does not say."""
+    return next((of for part, of in (("codex", "codex"), ("claude", "claude"), ("opus", "claude"), ("sonnet", "claude"), ("agy", "agy")) if part in (name or "").lower()), None)
+
+
+ORDINAL = r"(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)"
 
 
 def written_reviews(text):
-    """(who, day, words) of each review that is written in a ticket, in order."""
-    for m in REVIEW.finditer(text):
-        body = text[m.end():]; end = re.search(r"(?m)^#{2,3} ", body) if m["who"] else re.search(r"\n\s*\n", body)
-        yield m["who"] or m["who2"], m["day"] or m["day2"], body[:end.start()] if end else body
+    """(who, day, words) of each review that is written in a ticket, in order. The verdict may stand in the heading itself.
+    "Second and third review" is two reviews; what they found is told together, so it is kept with the first of them."""
+    for m in sorted([*HEADED.finditer(text), *BOLD.finditer(text)], key=lambda m: m.start()):
+        headed = m.re is HEADED; body = text[m.end():]; end = re.search(r"(?m)^#{2,3} " if headed else r"\n\s*\n", body); body = body[:end.start()] if end else body
+        said = m["rest"].strip(" :,.")
+        if verdict(said) in ("approved", "changes needed"): body = said + "\n" + body
+        yield m["who"].strip(), m["day"], body
+        if headed and re.fullmatch(ORDINAL + " and " + ORDINAL + " ", m["before"], re.I) and verdict(body): yield m["who"].strip(), m["day"], verdict(body)
 
 
 def field(text, name):
