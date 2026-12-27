@@ -103,6 +103,8 @@ export interface Command {
   alone: number | null // seconds that the script takes by itself
   again: number // the same agent had just run it, and no edit was recorded since
   again_seconds: number
+  behind: number // so many ran in the background
+  behind_seconds: number
 }
 /** A ticket's or an agent's part of a command's time. */
 export interface Share {
@@ -117,7 +119,6 @@ export interface Share {
 }
 export interface CommandDetail extends Command {
   usual: number
-  behind: number // so many ran in the background
   together: Share[]
   longest: number
   tickets: Share[]

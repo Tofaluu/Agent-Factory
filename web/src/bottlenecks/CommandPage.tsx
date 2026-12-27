@@ -34,9 +34,9 @@ export function CommandPage({ name }: { name: string }) {
             {span(again_seconds)}.
           </li>
         )}
-        {data.behind > 0 && (
+        {data.behind_seconds >= 60 && (
           <li>
-            <b>{data.behind} ran in the background</b>, so the agent could go on.
+            <b>{span(data.behind_seconds)} of it ran in the background</b>, where the agent could go on.
           </li>
         )}
         {data.chain && (

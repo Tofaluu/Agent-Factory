@@ -6,7 +6,17 @@ from statistics import median
 
 from .activity import LOOP
 
-SUMS = ("times", "seconds", "known", "failed", "failed_seconds", "again", "again_seconds")
+SUMS = (
+    "times",
+    "seconds",
+    "known",
+    "failed",
+    "failed_seconds",
+    "again",
+    "again_seconds",
+    "behind",
+    "behind_seconds",
+)
 MOST = 8  # tickets and agents listed for one script
 CHAIN = " and more"  # ends the name of a chain
 
@@ -79,7 +89,6 @@ def of_script(rows, runs, name):
     return whole | {
         "usual": median(seconds) if seconds else 0,
         "longest": max(seconds, default=0),
-        "behind": sum(bool(r["behind"]) for r in its),
         "together": shares(its, lambda r: ", ".join(r["names"]), ())
         if whole["chain"] or whole["loop"]
         else [],

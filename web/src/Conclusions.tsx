@@ -33,8 +33,11 @@ function told(c: Conclusion): { what: ReactNode; next: string } {
           (c.ticket && 4 * c.ticket.seconds >= c.seconds
             ? `${c.ticket.name} alone took ${span(c.ticket.seconds)}. `
             : '') +
+          (4 * c.behind_seconds >= c.seconds
+            ? `${span(c.behind_seconds)} of it ran in the background. `
+            : '') +
           (c.loop
-            ? 'They wait for something shared, such as a lock. See what holds it.'
+            ? 'See what they wait for: a lock, another job, a build.'
             : c.chain
               ? (c.alone ? `Alone, ${c.script} takes ${span(c.alone)}. ` : '') +
                 'Run the parts one by one to see which is slow.'
