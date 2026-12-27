@@ -1,0 +1,42 @@
+"""What changed since the reader last looked. Pictures of the tickets are kept in one file on this PC: the newest one the
+reader saw, and those from just before and after they were away."""
+import json, time
+from . import config
+
+FILE = config.DATA / "last-visit.json"
+AWAY = 2 * 3600                                                           # seconds without the reader, after which a visit is a new one
+
+
+def kept():
+    try: return json.loads(FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError): return None
+
+
+def picture(tickets, tokens, imported):
+    return {"imported": imported, "tokens": tokens, "tickets": {t["id"]: [t["state"], int(t["merged_at"].timestamp()) if t["merged_at"] else 0, t["sent_back"]] for t in tickets}}
+
+
+def rested(old, now): return now - old["seen"]["at"] > AWAY
+
+
+def visit(old, seen, done=False, now=None):
+    """What to keep when the reader is here. before and after: around the time they were away. after waits for the first import
+    since they came back, so that it has all of that time and little of this visit. done: they have read the note."""
+    now = now or int(time.time()); new = {"seen": seen | {"at": now}, "before": None, "after": None, "back": now}
+    if done or not old: return new
+    if rested(old, now): return new | {"before": old["seen"]}
+    return new | {"before": old["before"], "after": old["after"] or (seen if old["before"] and seen["imported"] >= old["back"] else None), "back": old["back"]}
+
+
+def news(old, seen, now=None):
+    """Each ticket once, under the most important thing that happened to it. None when nothing did."""
+    then, after = (None, None) if not old else (old["seen"], seen) if rested(old, now or int(time.time())) else (old["before"], old["after"] or seen)
+    if not then: return None
+    out = {"waiting": [], "merged": [], "sent_back": [], "started": []}
+    for tid, (state, merged, back) in after["tickets"].items():
+        if tid not in seen["tickets"]: continue
+        was, was_merged, was_back = then["tickets"].get(tid, ("not started", 0, 0)); waits = state == seen["tickets"][tid][0] == "needs you"          # not when it was answered since
+        what = "waiting" if waits and was != state else "merged" if merged > was_merged else "sent_back" if back > was_back else "started" if was == "not started" and state not in ("not started", "set aside", "needs you") else None
+        if what: out[what].append(tid)
+    tokens = max(0, after["tokens"] - then["tokens"])
+    return {"since": then["at"], "tokens": tokens, **out} if tokens or any(out.values()) else None

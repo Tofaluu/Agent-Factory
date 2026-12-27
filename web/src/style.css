@@ -165,6 +165,8 @@ input, select, progress { accent-color: var(--brand) }
 .top h1 { margin: 0 }
 .yours { color: var(--you); font-weight: 600; margin: 4px 0 0 }
 .usage { list-style: none; margin: 0; padding: 0; display: flex; gap: 32px; font-size: 14px } .usage li { width: 210px } .usage small { color: var(--bad) } .usage progress { height: 6px }
+.away { margin: 12px 0 0; border-radius: 6px; background: var(--zone); padding: 6px 16px 10px; font-size: 15px } .away > p { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin: 0; max-width: none } .away > p button { margin-left: auto }
+.away ul { list-style: none; margin: 0; padding: 0 } .away li { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 0 12px; padding: 2px 0 } .away li button { min-height: 0 } .away a { white-space: nowrap } .away .is-you { color: var(--you); font-weight: 600 }
 .alerts { margin: 12px 0 0; border-radius: 6px; background: var(--zone); padding: 0 16px } .alerts.is-you { background: var(--youbg) }
 .alerts summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer } .alerts summary::before { content: "›"; width: 10px; font-size: 20px; line-height: 1; transition: transform .15s ease-out } .alerts[open] summary::before { transform: rotate(90deg) } .alerts summary::-webkit-details-marker { display: none }
 .alerts ul { list-style: none; margin: 0; padding: 0 0 8px } .alerts li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 24px; padding: 10px 0; border-top: 1px solid var(--line) } .alerts li > div:first-child { flex: 1 1 400px }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 export async function ask<T>(path: string, options?: RequestInit): Promise<T> {
   let answer: Response
@@ -27,6 +27,21 @@ export function useData<T>(path: string | null, every = 15000) {
     return () => { current = false; clearInterval(timer); document.removeEventListener('visibilitychange', read) }
   }, [path, turn, every])
   return { data: got && got.path === path ? got.data : null, error: error && error.path === path ? error.message : '', again: useCallback(() => setTurn(n => n + 1), []) }
+}
+
+const REST = 5 * 60000, signs = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'visibilitychange']
+
+/** Tells the server that the reader is here: after a rest, and at each import while they use the page. A page left open alone is not a visit. */
+export function useVisit(imported: string | null | undefined) {
+  const last = useRef(document.hidden ? 0 : Date.now())
+  useEffect(() => {
+    if (!imported) return
+    const tell = () => { put('/api/visit', {}).catch(() => {}) }
+    const here = () => { if (document.hidden) return; const rested = Date.now() - last.current > REST; last.current = Date.now(); if (rested) tell() }
+    if (!document.hidden && Date.now() - last.current < REST) tell()
+    signs.forEach(s => document.addEventListener(s, here, { passive: true }))
+    return () => signs.forEach(s => document.removeEventListener(s, here))
+  }, [imported])
 }
 
 /** The part of the address after #, such as /t/C-042. */

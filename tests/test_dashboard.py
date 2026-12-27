@@ -12,7 +12,7 @@ os.environ.update(FACTORY_REPO=str(REPO), FACTORY_DATA=str(ROOT / "data"), FACTO
                   FACTORY_DATABASE_URL="postgresql://factory:%s@127.0.0.1:8322/%s" % (password, NAME))
 import psycopg
 from fastapi.testclient import TestClient
-from factory import activity, compare, config, importer, live, notify, server, sessions, words
+from factory import activity, compare, config, importer, live, notify, server, sessions, visits, words
 
 NOW = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
 stamp = lambda minutes: (NOW - dt.timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z")
@@ -170,6 +170,38 @@ class Dashboard(unittest.TestCase):
         finally:
             for p in job.iterdir(): p.unlink()
             job.rmdir(); self.app.delete("/api/hidden", headers={"x-dashboard": "1"}); importer.run()
+
+    def test_what_happened_while_away(self):
+        put = lambda **what: self.app.put("/api/visit", json=what, headers={"x-dashboard": "1"}).status_code; away = lambda: self.app.get("/api/now").json()["away"]
+        def leave(hours): old = visits.kept(); old["seen"]["at"] -= int(hours * 3600); visits.FILE.write_text(json.dumps(old)); return old["seen"]["at"]
+        job = REPO / "Saved/agent_jobs/C-001-codex-20260103T000000Z"; log = ROOT / "codex/2026/night.jsonl"; paths = [REPO / ("docs/tickets/%s-x.md" % t) for t in ("C-003", "K-004")]; kept = [(p, p.read_bytes(), p.stat().st_mtime_ns) for p in paths]
+        head = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        try:
+            self.assertEqual((self.app.put("/api/visit", json={}).status_code, visits.kept(), away()), (403, None, None)); self.assertEqual((put(), away()), (200, None))          # the very first visit
+            leave(9); self.assertEqual((away(), put(), away()), (None, 200, None))                                                                                          # a night in which nothing happened
+            importer.run(); put(); leave(0)          # settled: from here on nothing of this visit is told
+            paths[0].write_text("# C-003 Nobody began\n\n- **Status:** blocked: needs owner (which?)\n"); paths[1].write_text("# K-004 Twin\n\n- **Status:** in progress\n")
+            git("commit", "-qm", "[C-004] Merge", "--allow-empty"); write(job / "prompt.txt", "go", 55); write(job / "result.txt", "changes needed\n- Late again.\n", 50); write(log, lines(meta("s-n", stamp(9), REPO, "x"), total(stamp(8), 70, 0, 1))); importer.run()
+            self.assertIsNone(away()); leave(1.9); self.assertIsNone(away()); since = leave(0.2)
+            night = {"since": since, "tokens": 70, "waiting": ["C-003"], "merged": ["C-004"], "sent_back": ["C-001"], "started": ["K-004"]}; self.assertEqual(away(), night)
+            self.assertEqual([put(), away(), put(), away()], [200, night, 200, night]); leave(1); importer.run(); self.assertEqual((put(), away()), (200, night))                              # it stays until it is read
+            with open(log, "a") as f: f.write(lines(total(stamp(7), 90, 0, 1)))
+            paths[0].write_text("# C-003 Nobody began\n\n- **Status:** in progress\n"); importer.run(); self.assertEqual((put(), away()), (200, night | {"waiting": []}))          # what happens during the visit is not added, and an answered question is gone
+            self.assertEqual((put(seen=True), away(), put(), away()), (200, None, 200, None)); leave(3); self.assertIsNone(away())
+            visits.FILE.write_text("{"); self.assertEqual((away(), put(), away()), (None, 200, None))
+        finally:
+            for p in job.glob("*"): p.unlink()
+            if job.exists(): job.rmdir()
+            for p, old, at in kept: p.write_bytes(old); os.utime(p, ns=(at, at))
+            git("reset", "-q", "--soft", head); log.unlink(missing_ok=True); visits.FILE.unlink(missing_ok=True)
+            with psycopg.connect(config.database()) as db: db.execute("DELETE FROM log_positions WHERE path = %s", (str(log),))
+            importer.run()
+
+    def test_a_ticket_is_told_once(self):
+        see = lambda tokens=0, **t: {"imported": 0, "tokens": tokens, "tickets": {k: list(v) for k, v in t.items()}}; told = lambda a, b: {k: v for k, v in (visits.news({"seen": a | {"at": 0}}, b, 9999) or {}).items() if v}
+        self.assertEqual(told(see(A=("not started", 0, 0)), see(A=("done", 5, 2), B=("not started", 0, 0), C=("running", 0, 0))), {"merged": ["A"], "started": ["C"]})
+        self.assertEqual(told(see(A=("needs you", 0, 1), B=("sent back", 0, 1)), see(A=("needs you", 0, 1), B=("needs you", 0, 2))), {"waiting": ["B"]}); self.assertEqual(told(see(9), see(4)), {})
+        self.assertEqual(told(see(A=("quiet", 0, 0)), see(3, A=("in progress", 0, 0))), {"tokens": 3})
 
     def test_usage_left(self):
         resets = (NOW + dt.timedelta(days=4)).timestamp(); log = ROOT / "codex/2026/limits.jsonl"; other = ROOT / "claude/x-Game/hit.jsonl"

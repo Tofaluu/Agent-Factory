@@ -4,13 +4,13 @@
 
 | Ticket | State |
 |---|---|
-| The live view: Live, Tickets, Bottlenecks, Compare | built, waits for an independent review |
+| The live view: Live, Tickets, Bottlenecks, Compare | done, reviewed once with 7 serious findings, all corrected |
 | F-003 All tickets is easy to look through | done with the live view |
 | F-004 What the tokens went to, in fewer rows | done with the live view |
 | F-007 Reviews are counted the same everywhere | done with the live view |
-| F-005 Was this ticket expensive? | next |
-| F-006 What happened since I last looked | next |
-| F-008 Work without a ticket gets its name | next |
+| F-005 Was this ticket expensive? | built, in review |
+| F-006 What happened since I last looked | built, in review |
+| F-008 Work without a ticket gets its name | built, in review |
 | F-001 More than one project | later |
 | F-002 Compare two ways of working | later |
 

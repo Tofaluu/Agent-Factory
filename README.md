@@ -13,7 +13,7 @@ Set it up once (below), then double-click **Agent factory** on the desktop. It s
 
 | Page | What it is for |
 |---|---|
-| Live | One row for each agent, with its helpers below it, a few seconds behind. Colours show thinking, writing, running and waiting. Click an agent for its last steps. Step back in time or press **Replay** to see it again. Below: where time goes, who used the most tokens, what was run repeatedly |
+| Live | One row for each agent, with its helpers below it, a few seconds behind. Colours show thinking, writing, running and waiting. Click an agent for its last steps. Step back in time or press **Replay** to see it again. After two hours away it says what happened since. Below: where time goes, who used the most tokens, what was run repeatedly |
 | Tickets | What needs you, what is under way and what is done. Each ticket has its own page with every review, what it asked for, the time and tokens it took, and whether that was more than usual |
 | Bottlenecks | The same three questions over days: **Time**, **Tokens** and **Reviews** (why work is sent back, which problems return, which checks fail) |
 | Compare | Two periods side by side, such as before and after a new rule. It says "better" or "worse" only when chance is an unlikely cause, and "too few tickets" when it cannot say |
@@ -44,6 +44,7 @@ Codex's and Claude's session logs ───────────────�
 - `factory/live.py` reads on in the logs between two imports, in memory, whenever the Live page asks.
 - `factory/rows.py` compares everything with the database and changes only what differs, in one transaction (`COPY` and `MERGE`).
 - `sql/` holds the schema and one file for each question a page asks.
+- `factory/visits.py` compares now with your last visit, which is kept in `.data/last-visit.json`.
 - `factory/notify.py` decides what is worth a notification and shows it.
 - `factory/server.py` is the API, `factory/__main__.py` starts and stops it, `factory/postgres.py` runs a private database.
 - `web/src/` is the React and TypeScript page.
@@ -56,7 +57,7 @@ Decisions worth knowing:
   by the folder it last used, which is an estimate. Folders without a ticket are listed by name, or by their heading in `STATE.md` (`US-04 · Night` names US04-lamps), and the rest is shown as "not connected".
 - **Nothing private is stored.** From session logs it keeps numbers, times, folders, model and agent names, the names of the files written and the scripts run, and the few words a helper was started with ("Review the lamps"), never what was said or the commands themselves.
 - **Thinking is what is left over.** The logs say when a command starts and ends. The rest of a turn, up to the next step, counts as thinking, and so do commands shorter than five seconds. The time before a file is written, or before a very long command, counts as writing.
-- **A long command is followed.** Codex lets it run and asks for it again later. It counts until Codex last heard of it.
+- **A long command is followed.** Codex lets it run and asks for it again later. It counts until Codex last heard of it. Each script in a command is counted, but with several in one, only the time of all together is known; a + beside a time says so.
 - **Suggested reasons are marked.** A model can read the findings once and suggest a reason for each (`suggested_causes.json` in the data folder, optional
   and not in this repository). Yours always win.
 - **One answer is enough.** When you give a finding a reason, others with the same name get it too, as long as all reasons for that name agree.
@@ -87,6 +88,6 @@ powershell -ExecutionPolicy Bypass -File shortcut.ps1
 cd web && npm run check
 ```
 
-The tests build a small made-up project and run the whole path. Token counts were also compared with five sessions counted by hand: all five are equal. The number of script runs in three days was counted a second way: 705 against 696.
+The tests build a small made-up project and run the whole path. Token counts were also compared with five sessions counted by hand: all five are equal. Another agent recounted tokens, turn times and review counts from the raw logs with code of its own.
 
 Built with Claude Code.
