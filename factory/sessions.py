@@ -1,12 +1,12 @@
 """Reads Codex's and Claude's own logs for tokens. Only numbers, times, folders and agent names are kept, never what was said."""
-import datetime as dt, functools, io, json, os, re
+import datetime as dt, functools, io, json, os, re, time
 from pathlib import Path
 import zstandard
 from . import activity, config
 
 
 FOLDER = re.compile(re.escape(config.TREES.name).encode() + rb"[\\/]+([A-Za-z0-9](?:[\w-]*\w)?)") if config.TREES else re.compile(rb"(?!)"); FILE = re.compile(rb"docs[\\/]+tickets[\\/]+([A-Z]+-\d+)-")
-READER = "23 %s" % (config.REPO.as_posix() if config.REPO else "*")                       # raise the number when a log should be read again from its start
+READER = "24 %s" % (config.REPO.as_posix() if config.REPO else "*")                       # raise the number when a log should be read again from its start
 
 
 STAMP = re.compile(rb'"timestamp":"([^"]+)"')
@@ -14,7 +14,8 @@ STAMP = re.compile(rb'"timestamp":"([^"]+)"')
 
 def read_log(path, known, tool):
     """Continues where the last read stopped. State: who the session is, and its tokens per day."""
-    fresh = lambda: (0, {"days": {}, "total": [0, 0, 0], "reader": READER, "tool": tool})
+    root = {"root": known[1]["root"]} if known and known[1].get("root") else {}
+    fresh = lambda: (0, {"days": {}, "total": [0, 0, 0], "reader": READER, "tool": tool} | root)
     position, state = known if known and known[1].get("reader") == READER else fresh()
     size = path.stat().st_size
     if path.suffix == ".zst": return read_packed(path, size, position, state, fresh, tool)
@@ -30,6 +31,7 @@ def read_on(f, position, state, tool):
         position += len(line)
         try: (codex_line if tool == "codex" else claude_line)(line, state)
         except (ValueError, KeyError, TypeError, AttributeError): state["unread"] = state.get("unread", 0) + 1
+    if state.get("cwd") and not state.get("root") and (root := root_of(state["cwd"])) != tidy(state["cwd"]): state["root"] = root          # a worktree may be gone tomorrow
     return position
 
 
@@ -198,40 +200,44 @@ def every_log():
         for p in top.glob("**/*.jsonl"): yield "codex", p
         for p in top.glob("**/*.jsonl.zst"):
             if not Path(plain(p)).exists(): yield "codex", p
-    for top in config.CLAUDE_LOGS.glob("*"):
-        if wanted(top):
-            for p in top.glob("**/*.jsonl"): yield "claude", p
+    for p in config.CLAUDE_LOGS.glob("*/**/*.jsonl"):
+        if wanted(p): yield "claude", p
 
 
-started_in = {}                                                                  # a folder of Claude's logs: where its first session ran
+started_in = {}                                                                  # a log of Claude's: where its session ran
 
 
-def wanted(top):
-    """Claude keeps the logs of each working folder together, so other projects need not be read."""
+def wanted(path):
+    """The logs of other projects need not be read. A look at the first lines tells; the name of the log's folder does not, shop/web and shop-web have the same."""
     if config.REPO is None: return True
-    if top not in started_in:
-        for p in top.glob("**/*.jsonl"):
-            try:
-                with open(p, "rb") as f: cwd = next((r["cwd"] for r in (json.loads(line) for line, _ in zip(f, range(50)) if b'"cwd"' in line and line.endswith(b"\n")) if isinstance(r, dict) and r.get("cwd")), None)
-            except (OSError, ValueError): continue
-            if cwd: started_in[top] = cwd; break
-    return top not in started_in or ours(started_in[top])
+    if path not in started_in:
+        try:
+            with open(path, "rb") as f: cwd = next((r["cwd"] for r in (json.loads(line) for line, _ in zip(f, range(50)) if b'"cwd"' in line and line.endswith(b"\n")) if isinstance(r, dict) and r.get("cwd")), None)
+        except (OSError, ValueError): return True
+        if not cwd: return True
+        started_in[path] = cwd
+    return ours(started_in[path])
 
 
 def tidy(cwd): return cwd.replace("\\", "/").rstrip("/")
 def same(cwd): return os.path.normcase(tidy(str(cwd))).replace("\\", "/")          # Windows does not tell C:/Shop from c:/shop
 
 
+TOPS = [top for repo in ({config.REPO, config.REPO.resolve()} if config.REPO else ()) for top in (repo, repo.with_name(repo.name + "-wt"))]          # a log may name a link or what it leads to
+def at_top(cwd): return any(same(cwd) == same(top) for top in TOPS[::2])
+
+
 @functools.lru_cache(maxsize=None)
-def ours(cwd):
+def ours(cwd, root=None):
     """Does a session in this folder belong to what is followed? The project's own folder, one inside it, or one of its worktrees."""
-    return config.REPO is None or any((same(cwd) + "/").startswith(same(top) + "/") for top in (config.REPO, config.TREES)) or same(root_of(cwd)) == same(config.REPO)
+    return config.REPO is None or any((same(cwd) + "/").startswith(same(top) + "/") for top in TOPS) or at_top(root or root_of(cwd))
 
 
 @functools.lru_cache(maxsize=None)
 def root_of(cwd):
     """The project a session worked on: the repository's folder, also from a folder inside it or from a worktree."""
     cwd = re.sub(r"/\.claude/worktrees/.*", "", tidy(cwd)); here = Path(cwd)
+    if not cwd or cwd.endswith(":"): return ""                                    # no folder, or a whole drive
     for folder in (here, *here.parents):
         try:
             if folder.name.endswith("-wt") and (folder.with_name(folder.name[:-3]) / ".git").exists(): return folder.with_name(folder.name[:-3]).as_posix()          # maybe a worktree that was removed since
@@ -273,13 +279,13 @@ def collect(rows, positions, tickets, worked):
             key = (tool, minutes, resets, used); first, last = [dt.datetime.fromisoformat(x.replace("Z", "+00:00")) for x in (first, last)]; old = rows.get("limits").get(key)
             rows.put("limits", key, tool=tool, minutes=minutes, resets_at=dt.datetime.fromtimestamp(resets, dt.timezone.utc), used=used, at=min(first, old["at"]) if old else first, seen=max(last, old["seen"]) if old else last)
         cwd = tidy(s.get("cwd", "")); script = by_script(path, s)
-        if "at" not in s or not ours(cwd): continue
+        if "at" not in s or not ours(cwd, s.get("root")) or unused(s): continue
         at = dt.datetime.fromisoformat(s["at"].replace("Z", "+00:00")); agent = s.get("agent") or ""
         if tool == "claude" and "title" not in s: s["title"] = titled(path)
         agent = agent or s.get("title", ""); top = tool == "codex" and not s.get("child") and not script or tool == "claude" and "subagents" not in path.parts and not script       # somebody talks to it
-        main = top and not inside_tree(cwd) and (tool == "codex" or bool(config.REPO) and same(cwd) == same(config.REPO)); inside = config.TREES and re.search(re.escape(config.TREES.name) + r"/([A-Z]+-\d+)(?:/|$)", cwd)
+        main = top and not inside_tree(cwd) and (tool == "codex" or bool(config.REPO) and at_top(cwd)); inside = config.TREES and re.search(re.escape(config.TREES.name) + r"/([A-Z]+-\d+)(?:/|$)", cwd)
         tid = attempt = folder = None; work, how = "unknown", "not connected"
-        if not tickets: folder, how, work = root_of(cwd), "ran in the project's folder", "coordinate" if top else work_from(agent)
+        if not tickets: folder, how, work = s.get("root") or root_of(cwd), "ran in the project's folder", "coordinate" if top else work_from(agent)
         elif inside and inside[1] in tickets:
             tid, how = inside[1], "ran in the ticket's folder"; work = work_from(agent)
             near = min(((abs((begin - at).total_seconds()), key, role) for begin, key, role in starts.get(tid, [])), default=(999,))
@@ -292,7 +298,7 @@ def collect(rows, positions, tickets, worked):
             if len(close) == 1: tid, how = close[0], "agent's name and time"; work = work_from(agent)
             elif alike: how = "could be " + ", ".join(sorted(close or alike))
         elif tool == "codex" and top: work, how = "coordinate", "runs the other agents, many tickets"
-        elif top and same(cwd) == same(config.REPO): work, how = "coordinate", "ran in the main folder, many tickets"
+        elif top and at_top(cwd): work, how = "coordinate", "ran in the main folder, many tickets"
         key = key_of(path, s); parent = parent_of(path, s); launched += [(t, key) for t in s.get("launched", ())]
         if script: by_hand.append((key, at.timestamp()))
         for start, end, kind, name, place in s.get("acts", ()): rows.put("activity", (key, start), session_id=key, started_at=moment(start), day=moment(start).astimezone().date(), seconds=end - start, kind=kind, name=name, place=place if tickets else "")
@@ -313,6 +319,7 @@ def collect(rows, positions, tickets, worked):
 
 
 def moment(at): return dt.datetime.fromtimestamp(at, dt.timezone.utc)
+def unused(s): return s.get("tool") == "codex" and not s["days"] and s.get("seen", 0) < time.time() - 86400          # Codex keeps empty copies of Claude's sessions
 def by_script(path, s): return bool(s.get("by_hand") or s.get("script") and "subagents" not in path.parts)          # started from a command line
 def key_of(path, s): return s.get("id") or "claude:" + path.stem
 def parent_of(path, s): return "claude:" + path.parent.parent.name if path.parent.name == "subagents" else s.get("parent")

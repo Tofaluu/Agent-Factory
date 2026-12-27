@@ -16,7 +16,8 @@ def programs():
     places = [Path(named)] if named else [Path.home() / "Tools/postgresql/bin", *([Path(found).parent] if found else []), *sorted(usual, key=lambda p: -int((re.search(r"\d+", p.parent.name) or [0])[0]))]; old = []
     for place in places:
         if not list(place.glob("initdb*")): continue
-        version = int(re.search(r"\) (\d+)", subprocess.run([str(place / "initdb"), "--version"], capture_output=True, text=True, **HIDDEN).stdout)[1])
+        try: version = int(re.search(r"\) (\d+)", subprocess.run([str(place / "initdb"), "--version"], capture_output=True, text=True, **HIDDEN).stdout)[1])
+        except (OSError, TypeError): continue                                    # cannot be run
         if version == made or not made and version >= 17: return place
         old.append("%d in %s" % (version, place))
     raise RuntimeError("PostgreSQL %s was not found%s. Install it, or set FACTORY_POSTGRES to the folder with initdb." % (made or "17 or newer", ", only " + ", ".join(old) if old else ""))
@@ -45,7 +46,9 @@ def start():
     if os.environ.get("FACTORY_DATABASE_URL"): return False
     if not (cluster() / "PG_VERSION").exists(): create()
     if tool("pg_ctl", "status", "-D", cluster(), check=False) == 0: started = False
-    else: tool("pg_ctl", "start", "-w", "-t", 60, "-D", cluster(), "-l", config.CLUSTER / "postgres.log", "-o", "-p %d" % config.DB_PORT); started = True
+    elif tool("pg_ctl", "start", "-w", "-t", 60, "-D", cluster(), "-l", config.CLUSTER / "postgres.log", "-o", "-p %d" % config.DB_PORT, check=False):
+        raise RuntimeError("The database did not start. Another program may use port %d: set FACTORY_DB_PORT to a free one. Its own log is %s" % (config.DB_PORT, config.CLUSTER / "postgres.log"))
+    else: started = True
     with psycopg.connect(config.database("postgres"), autocommit=True, connect_timeout=10) as db:
         have = {n for n, in db.execute("SELECT datname FROM pg_database")}
         for name in ("factory",):

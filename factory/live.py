@@ -39,9 +39,9 @@ class Floor:
     def lanes(self, db, start, end, now):
         """One lane for each job between two moments: the agents that people talk to, and below each the helpers it started. Helpers with
         the same name and work share a lane, so that a third review stands beside the first two."""
-        with self.lock: logs = [(Path(p), s) for p, (_, s) in self.logs.items() if "at" in s and sessions.ours(s.get("cwd", ""))]
+        with self.lock: logs = [(Path(p), s) for p, (_, s) in self.logs.items() if "at" in s and sessions.ours(s.get("cwd", ""), s.get("root")) and not sessions.unused(s)]
         known = {r["id"]: r for r in db.execute("SELECT id, tool, ticket_id, parent, agent, work, folder, name AS about FROM sessions LEFT JOIN folder_names USING (folder) WHERE last_active >= to_timestamp(%s) - interval '1 day'", (start,))}
-        launched = [(t, sessions.key_of(p, s)) for p, s in logs for t in s.get("launched", ())]; people, scripts = {}, {}; names = sessions.called({sessions.root_of(s.get("cwd", "")) for _, s in logs}) if config.REPO is None else {}
+        launched = [(t, sessions.key_of(p, s)) for p, s in logs for t in s.get("launched", ())]; people, scripts = {}, {}; root = lambda s: s.get("root") or sessions.root_of(s.get("cwd", "")); names = sessions.called({root(s) for _, s in logs}) if config.REPO is None else {}
         for path, s in logs:
             key = sessions.key_of(path, s); going = activity.current(s, now) if end >= now else []
             acts = [[max(a[0], start), min(a[1], end), *a[2:]] for a in [*s.get("acts", ()), *going] if a[1] > start and a[0] < end]
@@ -49,7 +49,7 @@ class Floor:
                 "parent": row.get("parent") or sessions.parent_of(path, s) or (sessions.launcher(activity.seconds(s["at"]), launched) if sessions.by_script(path, s) else None),
                 "ticket": row.get("ticket_id") or ticket_in(s.get("cwd", "")), "folder": row.get("folder"), "about": row.get("about"), "agent": row.get("agent") or s.get("agent") or s.get("title") or s["tool"], "work": row.get("work", "unknown")}
 
-            if config.REPO is None and not people[key]["parent"]: people[key]["about"] = names[sessions.root_of(s.get("cwd", ""))]          # several projects at once: say which
+            if config.REPO is None and not people[key]["parent"]: people[key]["about"] = names[root(s)]          # several projects at once: say which
             if sessions.by_script(path, s) and not people[key]["parent"] and not people[key]["ticket"]:          # nobody talks to these, and who started them is not known: one group for each project
                 people[key]["agent"] = name = s["tool"].title() + " from a script"; first = scripts.setdefault((name, people[key]["about"]), key); people[key]["parent"] = first if first != key else None
 

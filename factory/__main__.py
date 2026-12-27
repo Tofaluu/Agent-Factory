@@ -3,11 +3,11 @@ python -m factory stop      stops it, database included
 python -m factory demo      shows a made-up project instead of yours
 python -m factory follow <folder>   follows one project; "follow all" goes back to every project on this PC
 python -m factory serve     what the first one starts in the background"""
-import ctypes, json, logging, socket, subprocess, sys, time, urllib.error, urllib.request, webbrowser
+import ctypes, errno, json, logging, socket, subprocess, sys, time, urllib.error, urllib.request, webbrowser
 from pathlib import Path
 from . import config, postgres
 
-TAKEN = 3
+TAKEN, REFUSED = 3, 4
 HOME = "http://127.0.0.1:%d" % config.WEB_PORT
 
 
@@ -21,7 +21,7 @@ def serve():
     door = socket.socket()
     if sys.platform != "win32": door.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)          # there a port stays taken for a minute after a stop; on Windows this would let two programs share it
     try: door.bind(("127.0.0.1", config.WEB_PORT))                         # first, so a second copy ends here and touches neither the log nor the database
-    except OSError: return TAKEN
+    except OSError as e: return TAKEN if e.errno in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", 0)) else REFUSED
     config.DATA.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(filename=config.DATA / "dashboard.log", filemode="w", level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
@@ -58,6 +58,7 @@ def start():
                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
         until = time.time() + 90
         while not answers():
+            if background.poll() == REFUSED: tell("The system does not allow port %d. Set FACTORY_PORT to another one." % config.WEB_PORT); return 1
             if background.poll() == TAKEN and somebody_else(): tell("Another program uses port %d. Set FACTORY_PORT to a free one." % config.WEB_PORT); return 1
             if background.poll() not in (None, TAKEN) or time.time() > until:         # taken: another copy is starting, wait for that one
                 tell("The dashboard could not start. %s\nMore in %s" % (reason(), config.DATA / "dashboard.log")); return 1
@@ -82,8 +83,8 @@ def follow():
     if said != "all" and not Path(said).is_dir(): print("There is no folder %s" % said); return 1
     config.DATA.mkdir(parents=True, exist_ok=True)
     if said == "all": file.unlink(missing_ok=True)
-    else: file.write_text(str(Path(said).resolve()), encoding="utf-8")
-    print("Following %s from the next start." % ("every project on this PC" if said == "all" else Path(said).resolve())); return 0
+    else: file.write_text(str(Path(said).absolute()), encoding="utf-8")
+    print("Following %s from the next start." % ("every project on this PC" if said == "all" else Path(said).absolute())); return 0
 
 
 def demo():

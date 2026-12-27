@@ -104,6 +104,16 @@ class AnyProject(unittest.TestCase):
         got = self.ask(root=root); self.assertEqual(sorted((x["name"], x["about"]) for x in got["live?hours=2"]["lanes"] if x["lead"]), [("Claude", "blog"), ("Claude", "shop")])
         self.assertEqual({w["work"]: w["new_input"] for w in got["costs?days=7"]["work"]}, {"main conversations": 2, "work without a ticket": 32}); self.assertEqual(sorted((t["folder"], t["state"]) for t in got["now"]["turns"]), [("blog", "yours"), ("shop", "yours")])          # one for each project
 
+    def test_unusual_folders(self):
+        """A worktree that is removed later, two folders with one log folder, a link, a drive, and an empty copy that Codex made of a Claude session."""
+        root = self.folder("shop"); tree = root / "fix1"; tree.mkdir(); (tree / ".git").write_text("gitdir: %s\n" % (root / "shop/.git/worktrees/fix1")); db = cluster.fresh("factory_odd"); used = lambda got: sum(w["new_input"] for w in got["costs?days=7"]["work"])
+        write(root / "codex/1.jsonl", *codex("s1", tree, 9)); write(root / "claude/x-shop-web/0.jsonl", *claude(root / "shop-web", 10)); write(root / "claude/x-shop-web/1.jsonl", *claude(root / "shop/web", 300)); self.assertEqual(used(self.ask(root / "shop", db, root)), 309)
+        shutil.rmtree(tree); self.assertEqual(used(self.ask(root / "shop", db, root)), 309); got = self.ask(None, db, root); self.assertEqual({f["folder"]: f["new_input"] for f in got["costs?days=7"]["folders"]}, {"shop": 309, "shop-web": 10}); self.assertEqual(used(self.ask(root / "shop", db, root)), 309)
+        link = root / "link"; subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(root / "shop")], check=True, capture_output=True) if sys.platform == "win32" else link.symlink_to(root / "shop", True)
+        self.assertEqual(used(self.ask(link, db, root)), 309); link.rmdir() if sys.platform == "win32" else link.unlink()
+        empty = codex("s2", root / "shop", 0)[:1]; empty[0]["timestamp"] = empty[0]["payload"]["timestamp"] = stamp(5000); write(root / "codex/2.jsonl", *empty); write(root / "codex/3.jsonl", *codex("s3", "C:\\", 2)); got = self.ask(root=root)
+        self.assertEqual({f["folder"]: (f["new_input"], f["sessions"]) for f in got["costs?days=7"]["folders"]}, {"shop": (300, 1), "shop-web": (10, 1), "fix1": (9, 1), "Unknown folder": (2, 1)})
+
     def test_no_logs(self):
         root = self.folder(); got = self.ask(root=root)["now"]; self.assertEqual((got["searched"], got["problem"]), ([str(root / "codex"), str(root / "claude")], "")); self.assertIsNone(self.ask()["now"]["searched"])
 
