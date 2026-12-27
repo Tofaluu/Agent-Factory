@@ -4,8 +4,19 @@ python -m factory demo      shows a made-up project instead of yours
 python -m factory follow <folder>   follows one project; "follow all" goes back to every project on this PC
 python -m factory serve     what the first one starts in the background"""
 
-import ctypes, errno, json, logging, socket, subprocess, sys, time, urllib.error, urllib.request, webbrowser
+import ctypes
+import errno
+import json
+import logging
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import webbrowser
 from pathlib import Path
+
 from . import config, postgres
 
 TAKEN, REFUSED = 3, 4
@@ -109,8 +120,9 @@ def start():
                 background.poll() not in (None, TAKEN) or time.time() > until
             ):  # taken: another copy is starting, wait for that one
                 tell(
-                    "The dashboard could not start. %s\nMore in %s"
-                    % (reason(), config.DATA / "dashboard.log")
+                    "The dashboard could not start. {}\nMore in {}".format(
+                        reason(), config.DATA / "dashboard.log"
+                    )
                 )
                 return 1
             time.sleep(0.3)
@@ -144,7 +156,7 @@ def follow():
         print("Following %s" % (config.REPO or "every project on this PC"))
         return 0
     if said != "all" and not Path(said).is_dir():
-        print("There is no folder %s" % said)
+        print(f"There is no folder {said}")
         return 1
     config.DATA.mkdir(parents=True, exist_ok=True)
     if said == "all":

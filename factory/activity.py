@@ -4,7 +4,8 @@ Kept are times, kinds and the names of files and scripts, never what was said.
 A session's state holds: acts [start, end, kind, name, folder it worked in] without gaps inside a turn; runs [start, seconds, names of the scripts], one for each command. How a command's time was shared among its scripts is not known, so nothing here says it;
 open, the calls without an answer yet; left, the commands Codex left running, by number, with start, name and when it was last heard of; bg, commands left running in the background, with start, name and until when to believe it; launched, when it started another agent from the command line."""
 
-import datetime as dt, re
+import datetime as dt
+import re
 
 SHORT = 5  # seconds; a shorter command counts as part of the thinking around it
 LONG = 600  # characters; whoever gives a longer command was writing it

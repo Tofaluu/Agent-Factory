@@ -1,9 +1,16 @@
 """The dashboard's web server. Only this PC can reach it. A page can change only what the reader wrote: reasons, noted
 changes, hidden alerts and when they last looked."""
 
-import datetime as dt, json, logging, re, subprocess, threading, time
+import datetime as dt
+import json
+import logging
+import re
+import subprocess
+import threading
+import time
 from contextlib import asynccontextmanager
 from typing import Literal
+
 import psycopg
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
@@ -11,6 +18,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+
 from . import compare, config, importer, live, notify, postgres, schema, visits
 
 EVERY = 60  # seconds between imports

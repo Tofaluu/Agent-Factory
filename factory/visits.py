@@ -1,7 +1,9 @@
 """What changed since the reader last looked. Pictures of the tickets are kept in one file on this PC: the newest one the
 reader saw, and those from just before and after they were away."""
 
-import json, time
+import json
+import time
+
 from . import config
 
 FILE = config.DATA / "last-visit.json"

@@ -1,6 +1,11 @@
 """Windows notifications, also when no page is open. Off until the reader turns them on."""
 
-import base64, logging, os, subprocess, sys
+import base64
+import logging
+import os
+import subprocess
+import sys
+
 from . import config
 
 FLAG = config.DATA / "notifications-on"
@@ -29,8 +34,13 @@ $lines = $xml.GetElementsByTagName('text')
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:TOAST_ID).Show((New-Object Windows.UI.Notifications.ToastNotification $xml))
 """
 
-possible = lambda: sys.platform == "win32" and not config.DEMO
-wanted = lambda: possible() and FLAG.exists()
+
+def possible():
+    return sys.platform == "win32" and not config.DEMO
+
+
+def wanted():
+    return possible() and FLAG.exists()
 
 
 def show(title, text, route="/"):
@@ -72,7 +82,9 @@ def news(old, new):
         return []
     out = [
         (
-            "%s finished its turn%s" % (TOOLS[t["tool"]], " in " + t["folder"] if t.get("folder") else ""),
+            "{} finished its turn{}".format(
+                TOOLS[t["tool"]], " in " + t["folder"] if t.get("folder") else ""
+            ),
             "It waits for your next message.",
             "/",
         )

@@ -1,8 +1,16 @@
 """A private PostgreSQL for the dashboard: only this PC can reach it, and it runs only while the dashboard does."""
 
-import functools, os, re, secrets, shutil, subprocess, tempfile
+import functools
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
+
 import psycopg
+
 from . import config
 
 HIDDEN = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0), "stdin": subprocess.DEVNULL}
@@ -53,8 +61,9 @@ def programs():
             return place
         old.append("%d in %s" % (version, place))
     raise RuntimeError(
-        "PostgreSQL %s was not found%s. Install it, or set FACTORY_POSTGRES to the folder with initdb."
-        % (made or "17 or newer", ", only " + ", ".join(old) if old else "")
+        "PostgreSQL {} was not found{}. Install it, or set FACTORY_POSTGRES to the folder with initdb.".format(
+            made or "17 or newer", ", only " + ", ".join(old) if old else ""
+        )
     )
 
 
@@ -65,7 +74,7 @@ def tool(name, *args, check=True):
         out.seek(0)
         said = out.read().decode(errors="replace")
     if check and done.returncode:
-        raise RuntimeError("%s: %s" % (name, said.strip()[-600:]))
+        raise RuntimeError(f"{name}: {said.strip()[-600:]}")
     return done.returncode
 
 
@@ -86,7 +95,7 @@ def create():
         "factory",
         "-A",
         "scram-sha-256",
-        "--pwfile=%s" % password,
+        f"--pwfile={password}",
         "-E",
         "UTF8",
         "--locale=C",

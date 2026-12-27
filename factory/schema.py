@@ -2,8 +2,10 @@
 Everything else can be read again from the records, so a changed schema simply starts it over."""
 
 import hashlib
+
 from psycopg import sql
 from psycopg.rows import tuple_row
+
 from . import config
 
 

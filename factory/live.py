@@ -1,8 +1,11 @@
 """Who is doing what at this moment, or at any moment that the logs still tell. The importer writes to the database once a minute; this
 reads on in the logs whenever a page asks, and keeps what it read in memory only."""
 
-import re, threading, time
+import re
+import threading
+import time
 from pathlib import Path
+
 from . import activity, config, sessions
 
 FRESH = 1.5  # seconds between two looks at the logs
@@ -75,7 +78,10 @@ class Floor:
         }
         launched = [(t, sessions.key_of(p, s)) for p, s in logs for t in s.get("launched", ())]
         people, scripts = {}, {}
-        root = lambda s: s.get("root") or sessions.root_of(s.get("cwd", ""))
+
+        def root(s):
+            return s.get("root") or sessions.root_of(s.get("cwd", ""))
+
         names = sessions.called({root(s) for _, s in logs}) if config.REPO is None else {}
         for path, s in logs:
             key = sessions.key_of(path, s)

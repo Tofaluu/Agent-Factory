@@ -1,12 +1,25 @@
 """The dashboard without tickets: on every project of a PC, and on one folder that has nothing but session logs."""
 
-import datetime as dt, json, os, shutil, subprocess, sys, tempfile, unittest
+import datetime as dt
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
 from pathlib import Path
-import zstandard
-import cluster
 
-NOW = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
-stamp = lambda minutes: (NOW - dt.timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z")
+import cluster
+import zstandard
+
+NOW = dt.datetime.now(dt.UTC).replace(microsecond=0)
+
+
+def stamp(minutes):
+    return (NOW - dt.timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z")
+
+
 ASK = """
 import json
 from fastapi.testclient import TestClient
@@ -203,7 +216,10 @@ class AnyProject(unittest.TestCase):
         ticket.parent.mkdir(parents=True)
         ticket.write_text("# T-001 X\n\n- **Status:** open\n")
         db = cluster.fresh("factory_switch")
-        see = lambda repo: len(self.ask(repo and root / repo, db, root)["now"]["tickets"])
+
+        def see(repo):
+            return len(self.ask(repo and root / repo, db, root)["now"]["tickets"])
+
         self.assertEqual(
             [see(x) for x in ("a/shop", None, "b/shop", "a/shop", "b/shop", "a/shop", None)],
             [1, 0, 0, 1, 0, 1, 0],
@@ -232,17 +248,22 @@ class AnyProject(unittest.TestCase):
         rows = codex("s1", root / "shop", 100)
         log = root / "codex/r.jsonl"
         db = cluster.fresh("factory_packed")
-        total = lambda: [
-            sum(f[k] for f in self.ask(None, db, root)["costs?days=7"]["folders"])
-            for k in ("new_input", "sessions")
-        ]
-        pack = lambda path, *rows: (
-            write(path, *rows),
-            path.with_name(path.name + ".zst").write_bytes(
-                zstandard.ZstdCompressor().compress(path.read_bytes())
-            ),
-            path.unlink(),
-        )
+
+        def total():
+            return [
+                sum(f[k] for f in self.ask(None, db, root)["costs?days=7"]["folders"])
+                for k in ("new_input", "sessions")
+            ]
+
+        def pack(path, *rows):
+            return (
+                write(path, *rows),
+                path.with_name(path.name + ".zst").write_bytes(
+                    zstandard.ZstdCompressor().compress(path.read_bytes())
+                ),
+                path.unlink(),
+            )
+
         write(log, *rows[:-1])
         pack(root / "codex/old.jsonl", *codex("s0", root / "shop", 30))
         self.assertEqual(total(), [130, 2])
@@ -263,7 +284,10 @@ class AnyProject(unittest.TestCase):
 
     def test_claude_from_a_script_is_no_conversation(self):
         root = self.folder("shop", "blog")
-        by = lambda rows, how: [r | {"entrypoint": how} for r in rows]
+
+        def by(rows, how):
+            return [r | {"entrypoint": how} for r in rows]
+
         for n in range(3):
             write(root / ("claude/shop/s%d.jsonl" % n), *by(claude(root / "shop", 10), "sdk-cli"))
         write(root / "claude/shop/me.jsonl", *by(claude(root / "shop", 1), "cli"))
@@ -290,7 +314,10 @@ class AnyProject(unittest.TestCase):
         tree.mkdir()
         (tree / ".git").write_text("gitdir: %s\n" % (root / "shop/.git/worktrees/fix1"))
         db = cluster.fresh("factory_odd")
-        used = lambda got: sum(w["new_input"] for w in got["costs?days=7"]["work"])
+
+        def used(got):
+            return sum(w["new_input"] for w in got["costs?days=7"]["work"])
+
         write(root / "codex/1.jsonl", *codex("s1", tree, 9))
         write(root / "claude/x-shop-web/0.jsonl", *claude(root / "shop-web", 10))
         write(root / "claude/x-shop-web/1.jsonl", *claude(root / "shop/web", 300))

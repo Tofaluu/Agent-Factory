@@ -2,15 +2,24 @@
 
 Writes three weeks of an invented ferry-booking project into .data/demo, exactly as the agents would leave it. The real records are not touched."""
 
-import datetime as dt, json, os, random, shutil, subprocess, sys, time, webbrowser
-from pathlib import Path
+import datetime as dt
+import json
+import os
+import random
+import shutil
+import subprocess
+import sys
+import time
+import webbrowser
+
 import psycopg
+
 from . import config, postgres
 
 PORT, NAME = 8331, "Harbour"
 HOME = config.DATA / "demo"
 REPO = HOME / NAME
-NOW = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+NOW = dt.datetime.now(dt.UTC).replace(microsecond=0)
 TITLES = """Timetable for each pier|Search by date and pier|Seat count under load|Pay by card|Refund a cancelled trip|Ticket as a QR code|Scan tickets offline|Child and senior fares|Season tickets|Bikes and prams|Wheelchair spaces
 Storm warnings on the booking page|Move passengers after a cancellation|Email with the ticket|Text message on delays|Crew rota|Captain's checklist|Fuel log|Fleet map|Arrival times from GPS|Group bookings|School trips|Invoices for companies
 Price rules by season|Discount codes|Login without a password|Delete my account|Export for the accountant|Daily sales report|Rate limit on search|Faster timetable queries|Backup and restore|Error page in plain words|Keyboard use in the seat map
@@ -64,57 +73,73 @@ def build():
     better_from = NOW - dt.timedelta(days=7)
     commits, causes = [], {}
     jobs = REPO / "Saved/agent_jobs"
-    minutes = lambda n: dt.timedelta(minutes=n)
-    seconds = lambda n: dt.timedelta(seconds=n)
+
+    def minutes(n):
+        return dt.timedelta(minutes=n)
+
+    def seconds(n):
+        return dt.timedelta(seconds=n)
+
     logs = 0
-    codex = lambda name, at, cwd, agent, steps, end=None: write(
-        HOME / "codex" / (name + ".jsonl"),
-        "".join(
-            json.dumps(r, separators=(",", ":")) + "\n"
-            for r in [
-                {
-                    "timestamp": iso(at),
-                    "type": "session_meta",
-                    "payload": {
-                        "id": name,
+
+    def codex(name, at, cwd, agent, steps, end=None):
+        return write(
+            HOME / "codex" / (name + ".jsonl"),
+            "".join(
+                json.dumps(r, separators=(",", ":")) + "\n"
+                for r in [
+                    {
                         "timestamp": iso(at),
-                        "cwd": str(cwd),
-                        "source": {"subagent": {"thread_spawn": {"agent_path": "/root/" + agent}}}
-                        if agent
-                        else "app",
+                        "type": "session_meta",
+                        "payload": {
+                            "id": name,
+                            "timestamp": iso(at),
+                            "cwd": str(cwd),
+                            "source": {"subagent": {"thread_spawn": {"agent_path": "/root/" + agent}}}
+                            if agent
+                            else "app",
+                        },
                     },
-                },
-                *steps,
-                *([end] if end else []),
-            ]
-        ),
-        at,
-    )
-    iso = lambda t: t.isoformat().replace("+00:00", "Z")
+                    *steps,
+                    *([end] if end else []),
+                ]
+            ),
+            at,
+        )
+
+    def iso(t):
+        return t.isoformat().replace("+00:00", "Z")
+
     resets = (NOW + dt.timedelta(days=3, hours=5)).timestamp()
-    limit = lambda percent: {
-        "rate_limits": {"primary": {"used_percent": percent, "window_minutes": 10080, "resets_at": resets}}
-    }
-    used = lambda at, new, reused, out, more={}: {
-        "timestamp": iso(at),
-        "type": "event_msg",
-        "payload": {
-            "type": "token_count",
-            "info": {
-                "total_token_usage": {
-                    "input_tokens": new + reused,
-                    "cached_input_tokens": reused,
-                    "output_tokens": out,
-                }
-            },
+
+    def limit(percent):
+        return {
+            "rate_limits": {
+                "primary": {"used_percent": percent, "window_minutes": 10080, "resets_at": resets}
+            }
         }
-        | more,
-    }
+
+    def used(at, new, reused, out, more={}):
+        return {
+            "timestamp": iso(at),
+            "type": "event_msg",
+            "payload": {
+                "type": "token_count",
+                "info": {
+                    "total_token_usage": {
+                        "input_tokens": new + reused,
+                        "cached_input_tokens": reused,
+                        "output_tokens": out,
+                    }
+                },
+            }
+            | more,
+        }
 
     def claude(name, at, end, cwd, new, reused, out):
-        line = lambda t, **more: (
-            json.dumps({"timestamp": iso(t), "cwd": str(cwd)} | more, separators=(",", ":")) + "\n"
-        )
+        def line(t, **more):
+            return json.dumps({"timestamp": iso(t), "cwd": str(cwd)} | more, separators=(",", ":")) + "\n"
+
         write(
             HOME / "claude" / (NAME + "-made-up") / (name + ".jsonl"),
             line(at, type="user")
@@ -159,11 +184,13 @@ def build():
             yield "end", end, 0, ""
 
     def codex_acts(begin, end, running=False):
-        item = lambda at, kind, **more: {
-            "timestamp": iso(at),
-            "type": "response_item",
-            "payload": {"type": kind} | more,
-        }
+        def item(at, kind, **more):
+            return {
+                "timestamp": iso(at),
+                "type": "response_item",
+                "payload": {"type": kind} | more,
+            }
+
         for n, (what, at, took, name) in enumerate(acts(begin, end, running)):
             if what in ("start", "end"):
                 yield {
@@ -179,7 +206,7 @@ def build():
                     "custom_tool_call",
                     name="apply_patch" if what == "write" else "exec",
                     call_id=str(n),
-                    input="*** Begin Patch\n*** Update File: src/%s\n" % name
+                    input=f"*** Begin Patch\n*** Update File: src/{name}\n"
                     if what == "write"
                     else "python tools/" + name,
                 )
@@ -188,17 +215,20 @@ def build():
 
     def claude_acts(begin, end, running=False):
         for n, (what, at, took, name) in enumerate(acts(begin, end, running)):
-            said = lambda *parts, stop=None: {
-                "type": "assistant",
-                "timestamp": iso(at),
-                "message": {
-                    "id": "%s-%d" % (begin, n),
-                    "model": "claude",
-                    "stop_reason": stop,
-                    "content": list(parts),
-                    "usage": {"input_tokens": rng.randint(200, 4000), "output_tokens": 300},
-                },
-            }
+
+            def said(*parts, stop=None):
+                return {
+                    "type": "assistant",
+                    "timestamp": iso(at),
+                    "message": {
+                        "id": "%s-%d" % (begin, n),
+                        "model": "claude",
+                        "stop_reason": stop,
+                        "content": list(parts),
+                        "usage": {"input_tokens": rng.randint(200, 4000), "output_tokens": 300},
+                    },
+                }
+
             if what == "start":
                 yield {"type": "user", "timestamp": iso(at), "message": {"content": "Go on."}}
             elif what in ("thought", "end"):
@@ -262,7 +292,9 @@ def build():
             spans[-1][1],
         )
 
-    over = lambda at: {"timestamp": iso(at), "type": "event_msg", "payload": {"type": "task_complete"}}
+    def over(at):
+        return {"timestamp": iso(at), "type": "event_msg", "payload": {"type": "task_complete"}}
+
     for i, title in enumerate(TITLES):
         tid = "F-%03d" % (i + 1)
         at = NOW - dt.timedelta(days=18 - i * 0.42, hours=rng.random() * 5)
@@ -286,7 +318,7 @@ def build():
                 at = NOW - minutes(420)
                 rounds = 1
             same = rng.choice(PROBLEMS[:6])
-            job = jobs / ("%s-%s-%s" % (tid, worker, at.strftime("%Y%m%dT%H%M%SZ")))
+            job = jobs / ("{}-{}-{}".format(tid, worker, at.strftime("%Y%m%dT%H%M%SZ")))
             write(
                 job / "loop.json",
                 json.dumps(
@@ -295,7 +327,10 @@ def build():
                 at,
             )
             for n in range(1, rounds + 1):
-                file = lambda part: job / ("round-%d-%s.txt" % (n, part))
+
+                def file(part):
+                    return job / ("round-%d-%s.txt" % (n, part))
+
                 begin = at
                 at += minutes(rng.randint(14, 50))
                 write(file("worker-prompt"), "Build it.", begin)
@@ -305,8 +340,7 @@ def build():
                 at += minutes(3)
                 write(
                     file("check"),
-                    "PASS tools/test_booking.py (ok, 4.1 s)\n%s\ncheck: %s\n"
-                    % (
+                    "PASS tools/test_booking.py (ok, 4.1 s)\n{}\ncheck: {}\n".format(
                         "FAIL tools/test_search_speed.py (timed out after 20 s, 20.0 s)"
                         if slow
                         else "PASS tools/test_search_speed.py (ok, 6.0 s)",
@@ -328,7 +362,7 @@ def build():
                 at += minutes(rng.randint(2, 9))
                 write(
                     file("reviewer-result"),
-                    "changes needed\n\n" + "\n".join("- [finding:%s] %s" % (p[0], p[2]) for p in found)
+                    "changes needed\n\n" + "\n".join(f"- [finding:{p[0]}] {p[2]}" for p in found)
                     if back
                     else "approved\n\nIt does what the ticket asks.",
                     at,
@@ -371,9 +405,10 @@ def build():
             else:
                 commits.append((min(at, NOW - minutes(30)), tid, "Merge"))
         write(
-            REPO / ("docs/tickets/%s-%s.md" % (tid, title.lower().replace(" ", "-").replace("'", ""))),
-            "# %s %s\n\n- **Status:** %s\n- **Assigned:** %s  **Reviewer:** %s\n"
-            % (tid, title, status, worker, "codex" if worker == "claude" else "claude"),
+            REPO / ("docs/tickets/{}-{}.md".format(tid, title.lower().replace(" ", "-").replace("'", ""))),
+            "# {} {}\n\n- **Status:** {}\n- **Assigned:** {}  **Reviewer:** {}\n".format(
+                tid, title, status, worker, "codex" if worker == "claude" else "claude"
+            ),
             NOW - dt.timedelta(days=19),
         )
     running = "F-%03d" % (len(TITLES) - 2)
@@ -463,7 +498,7 @@ def build():
     commits.sort()
     stream = ""
     for at, tid, subject in commits:
-        text = "[%s] %s" % (tid, subject)
+        text = f"[{tid}] {subject}"
         stream += "commit refs/heads/main\ncommitter Demo <demo@example.com> %d +0000\ndata %d\n%s\n" % (
             at.timestamp(),
             len(text.encode()),

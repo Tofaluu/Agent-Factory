@@ -29,11 +29,14 @@ class Rows:
                 keys = [n for n, k in info if k]
                 rest = [n for n in names if n not in keys]
                 I = sql.Identifier
-                both = lambda left, right, cols: (
-                    sql.SQL(", ").join(sql.SQL("{}.{}").format(I(left), I(n)) for n in cols)
-                    if right is None
-                    else None
-                )
+
+                def both(left, right, cols):
+                    return (
+                        sql.SQL(", ").join(sql.SQL("{}.{}").format(I(left), I(n)) for n in cols)
+                        if right is None
+                        else None
+                    )
+
                 c.execute(
                     sql.SQL("CREATE TEMP TABLE incoming (LIKE {} INCLUDING DEFAULTS) ON COMMIT DROP").format(
                         I(table)

@@ -27,13 +27,20 @@ def verdict(a, b, sum_up, good):
 
 def measures(tickets, before, after):
     """before and after are (first day, last day)."""
-    inside = lambda day, span: day is not None and span[0] <= day <= span[1]
-    merged = lambda t: t["merged_at"].astimezone().date() if t["merged_at"] else None
-    hours = lambda t: (
-        (t["merged_at"] - t["first_commit"]).total_seconds() / 3600
-        if t["merged_at"] and t["merged_at"] > t["first_commit"]
-        else None
-    )
+
+    def inside(day, span):
+        return day is not None and span[0] <= day <= span[1]
+
+    def merged(t):
+        return t["merged_at"].astimezone().date() if t["merged_at"] else None
+
+    def hours(t):
+        return (
+            (t["merged_at"] - t["first_commit"]).total_seconds() / 3600
+            if t["merged_at"] and t["merged_at"] > t["first_commit"]
+            else None
+        )
+
     out = []
     for key, day, value, sum_up, good in (
         ("at_once", lambda t: t["first_review"], lambda t: 1 if t["at_once"] else 0, mean, "more"),
@@ -81,19 +88,25 @@ def cost(tickets, tid, tokens):
     """One sentence on what a ticket took beside the finished ones, or None. tokens: its own, by kind of work."""
     mine = next(t for t in tickets if t["id"] == tid)
     finished = [t for t in tickets if t["done"] and t["id"] != tid]
-    rank = lambda key: tenths(mine[key], [t[key] for t in finished if t[key]])
+
+    def rank(key):
+        return tenths(mine[key], [t[key] for t in finished if t[key]])
+
     if not (place := rank("new_input")):
         return None
     more, less = place
     group = "finished tickets"
     other = "other " if mine["done"] else ""
-    of = lambda n: "all %s%s" % (other, group) if n == 10 else "%d of 10 %s" % (n, group)
+
+    def of(n):
+        return f"all {other}{group}" if n == 10 else "%d of 10 %s" % (n, group)
+
     if more >= UNUSUAL:
         work = {}
         for u in tokens:
             work[u["work"]] = work.get(u["work"], 0) + u["new_input"]
         part = max(work, key=work.get)
-        say = "more new tokens than %s, %s %s" % (
+        say = "more new tokens than {}, {} {}".format(
             of(more),
             "mostly" if 2 * work[part] > mine["new_input"] else "the largest part",
             PARTS[part],
@@ -110,6 +123,6 @@ def cost(tickets, tid, tokens):
     return (
         ("Used " if mine["done"] else "So far, used ")
         + say
-        + (", with more %s than usual" % " and ".join(also) if also else "")
+        + (", with more {} than usual".format(" and ".join(also)) if also else "")
         + "."
     )

@@ -1,8 +1,14 @@
 """Runs the whole path on a small made-up project: files -> importer -> PostgreSQL -> API. python -m unittest discover tests
 It starts a PostgreSQL of its own (cluster.py), never the real one."""
 
-import datetime as dt, json, os, subprocess, tempfile, unittest
+import datetime as dt
+import json
+import os
+import subprocess
+import tempfile
+import unittest
 from pathlib import Path
+
 import cluster
 
 HOME = Path(__file__).resolve().parent.parent
@@ -18,10 +24,14 @@ os.environ.update(
 )
 import psycopg
 from fastapi.testclient import TestClient
+
 from factory import activity, compare, config, importer, live, notify, server, sessions, visits, words
 
-NOW = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
-stamp = lambda minutes: (NOW - dt.timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z")
+NOW = dt.datetime.now(dt.UTC).replace(microsecond=0)
+
+
+def stamp(minutes):
+    return (NOW - dt.timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z")
 
 
 def write(path, text, minutes=60):
@@ -46,8 +56,8 @@ def lines(*rows):
 
 def ticket(tid, title, status):
     write(
-        REPO / ("docs/tickets/%s-x.md" % tid),
-        "# %s %s\n\n- **Status:** %s\n- **Assigned:** codex  **Reviewer:** claude\n" % (tid, title, status),
+        REPO / (f"docs/tickets/{tid}-x.md"),
+        f"# {tid} {title}\n\n- **Status:** {status}\n- **Assigned:** codex  **Reviewer:** claude\n",
     )
 
 
@@ -247,7 +257,7 @@ class Dashboard(unittest.TestCase):
 
     def test_what_was_said_is_never_stored(self):
         for (table,) in self.rows("SELECT tablename FROM pg_tables WHERE schemaname = 'public'"):
-            self.assertNotIn("SECRET", str(self.rows('SELECT * FROM "%s"' % table)))
+            self.assertNotIn("SECRET", str(self.rows(f'SELECT * FROM "{table}"')))
 
     def test_note_under_a_heading(self):
         path = REPO / "STATE.md"
@@ -296,9 +306,14 @@ class Dashboard(unittest.TestCase):
 
     def test_labels(self):
         finding = self.story("C-001")["attempts"][0]["findings"][0]["id"]
-        put = lambda **a: self.app.put(
-            "/api/labels", json={"finding_id": finding, "cause": "scope"} | a, headers={"x-dashboard": "1"}
-        )
+
+        def put(**a):
+            return self.app.put(
+                "/api/labels",
+                json={"finding_id": finding, "cause": "scope"} | a,
+                headers={"x-dashboard": "1"},
+            )
+
         self.assertEqual(
             self.app.put("/api/labels", json={"finding_id": finding, "cause": "scope"}).status_code, 403
         )
@@ -379,7 +394,7 @@ class Dashboard(unittest.TestCase):
             path.write_bytes(
                 old
                 + (
-                    "\n### Review (claude, %s)\n\nchanges needed\n- Something earlier.\n\n" % day + heads
+                    f"\n### Review (claude, {day})\n\nchanges needed\n- Something earlier.\n\n" + heads
                 ).encode()
             )
             importer.run()
@@ -449,8 +464,7 @@ class Dashboard(unittest.TestCase):
             path.write_bytes(
                 old
                 + (
-                    "\n**Review (codex, %s)** approve.\n\n**Review (codex, %s)** approve.\n\n**Review (codex, 2026-13-45)** approve.\n"
-                    % (day, day)
+                    f"\n**Review (codex, {day})** approve.\n\n**Review (codex, {day})** approve.\n\n**Review (codex, 2026-13-45)** approve.\n"
                 ).encode()
             )
             head.write_bytes(b"broken")
@@ -469,7 +483,10 @@ class Dashboard(unittest.TestCase):
         path = next((REPO / "docs/tickets").glob("C-001-*.md"))
         old, at = path.read_bytes(), path.stat().st_mtime_ns
         before = self.story("C-001")
-        count = lambda: self.story("C-001")["ticket"]["reviews"]
+
+        def count():
+            return self.story("C-001")["ticket"]["reviews"]
+
         filed = next(
             a
             for a in before["attempts"]
@@ -480,7 +497,7 @@ class Dashboard(unittest.TestCase):
                 path.write_bytes(
                     old
                     + (
-                        "\n### Review (%s, %s)\n\nchanges needed\n\n- Something.\n" % (who, filed["day"])
+                        "\n### Review ({}, {})\n\nchanges needed\n\n- Something.\n".format(who, filed["day"])
                     ).encode()
                 )
                 importer.run()
@@ -493,17 +510,20 @@ class Dashboard(unittest.TestCase):
     def test_a_loop_keeps_only_its_last_reviewer(self):
         path = next((REPO / "docs/tickets").glob("C-002-*.md"))
         old, at = path.read_bytes(), path.stat().st_mtime_ns
-        reviews = lambda: [
-            (a["actor"], a["outcome"])
-            for a in self.story("C-002")["attempts"]
-            if a["role"] == "review" and a["outcome"]
-        ]
+
+        def reviews():
+            return [
+                (a["actor"], a["outcome"])
+                for a in self.story("C-002")["attempts"]
+                if a["role"] == "review" and a["outcome"]
+            ]
+
         before = reviews()
         day = (NOW - dt.timedelta(minutes=44)).astimezone().date()
         self.assertIn(("claude", "changes needed"), before)
         try:
             path.write_bytes(
-                old + ("\n### Review (codex, %s)\n\nchanges needed\n\n- Only this.\n" % day).encode()
+                old + (f"\n### Review (codex, {day})\n\nchanges needed\n\n- Only this.\n").encode()
             )
             importer.run()
             self.assertEqual(
@@ -528,8 +548,7 @@ class Dashboard(unittest.TestCase):
             path.write_bytes(
                 old
                 + (
-                    "\n### Second and third review (Opus subagent, for claude-review, %s)\n\nchanges needed, twice\n\n- More.\n\n### Fourth review (Opus subagent, for claude-review, %s)\n\napprove\n"
-                    % (day, day)
+                    f"\n### Second and third review (Opus subagent, for claude-review, {day})\n\nchanges needed, twice\n\n- More.\n\n### Fourth review (Opus subagent, for claude-review, {day})\n\napprove\n"
                 ).encode()
             )
             importer.run()
@@ -546,10 +565,14 @@ class Dashboard(unittest.TestCase):
             importer.run()
 
     def test_attention(self):
-        alerts = lambda: {a["key"]: a for a in self.app.get("/api/now").json()["attention"]}
-        hide = lambda key, level: self.app.put(
-            "/api/hidden", json={"key": key, "level": level}, headers={"x-dashboard": "1"}
-        )
+        def alerts():
+            return {a["key"]: a for a in self.app.get("/api/now").json()["attention"]}
+
+        def hide(key, level):
+            return self.app.put(
+                "/api/hidden", json={"key": key, "level": level}, headers={"x-dashboard": "1"}
+            )
+
         self.assertNotIn("loop:C-001", alerts())  # sent back twice: not yet a loop
         job = REPO / "Saved/agent_jobs/C-001-codex-20260103T000000Z"
         third = write(job / "result.txt", "changes needed\n- [finding:late-reply] Late again.\n", 50)
@@ -576,8 +599,11 @@ class Dashboard(unittest.TestCase):
             importer.run()
 
     def test_what_happened_while_away(self):
-        put = lambda **what: self.app.put("/api/visit", json=what, headers={"x-dashboard": "1"}).status_code
-        away = lambda: self.app.get("/api/now").json()["away"]
+        def put(**what):
+            return self.app.put("/api/visit", json=what, headers={"x-dashboard": "1"}).status_code
+
+        def away():
+            return self.app.get("/api/now").json()["away"]
 
         def leave(hours):
             old = visits.kept()
@@ -587,7 +613,7 @@ class Dashboard(unittest.TestCase):
 
         job = REPO / "Saved/agent_jobs/C-001-codex-20260103T000000Z"
         log = ROOT / "codex/2026/night.jsonl"
-        paths = [REPO / ("docs/tickets/%s-x.md" % t) for t in ("C-003", "K-004")]
+        paths = [REPO / (f"docs/tickets/{t}-x.md") for t in ("C-003", "K-004")]
         kept = [(p, p.read_bytes(), p.stat().st_mtime_ns) for p in paths]
         head = subprocess.run(
             ["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True
@@ -659,14 +685,16 @@ class Dashboard(unittest.TestCase):
             importer.run()
 
     def test_a_ticket_is_told_once(self):
-        see = lambda tokens=0, **t: {
-            "imported": 0,
-            "tokens": tokens,
-            "tickets": {k: list(v) for k, v in t.items()},
-        }
-        told = lambda a, b: {
-            k: v for k, v in (visits.news({"seen": a | {"at": 0}}, b, 9999) or {}).items() if v
-        }
+        def see(tokens=0, **t):
+            return {
+                "imported": 0,
+                "tokens": tokens,
+                "tickets": {k: list(v) for k, v in t.items()},
+            }
+
+        def told(a, b):
+            return {k: v for k, v in (visits.news({"seen": a | {"at": 0}}, b, 9999) or {}).items() if v}
+
         self.assertEqual(
             told(
                 see(A=("not started", 0, 0)),
@@ -701,8 +729,12 @@ class Dashboard(unittest.TestCase):
             }
             return r
 
-        now = lambda: self.app.get("/api/now").json()
-        limits = lambda: {x["tool"]: x for x in now()["limits"]}
+        def now():
+            return self.app.get("/api/now").json()
+
+        def limits():
+            return {x["tool"]: x for x in now()["limits"]}
+
         self.assertEqual(limits(), {})
         try:
             write(
@@ -762,20 +794,28 @@ class Dashboard(unittest.TestCase):
             importer.run()
 
     def test_the_folder_used_tells_the_ticket(self):
-        call = lambda text: {
-            "timestamp": stamp(20),
-            "type": "response_item",
-            "payload": {"type": "function_call", "arguments": json.dumps({"command": text})},
-        }
+        def call(text):
+            return {
+                "timestamp": stamp(20),
+                "type": "response_item",
+                "payload": {"type": "function_call", "arguments": json.dumps({"command": text})},
+            }
+
         wt = "cd C:\\\\x\\Game-wt\\%s; SECRET"
         files = {}
-        put = lambda name, *rows: files.setdefault(write(ROOT / name, lines(*rows)), 1)
-        parts = lambda sid: {
-            t: n
-            for t, n in self.rows(
-                "SELECT place, sum(new_input)::int FROM session_days WHERE session_id = %s GROUP BY 1", sid
-            )
-        }
+
+        def put(name, *rows):
+            return files.setdefault(write(ROOT / name, lines(*rows)), 1)
+
+        def parts(sid):
+            return {
+                t: n
+                for t, n in self.rows(
+                    "SELECT place, sum(new_input)::int FROM session_days WHERE session_id = %s GROUP BY 1",
+                    sid,
+                )
+            }
+
         app = meta("s-main", stamp(30), REPO, "")
         app["payload"]["source"] = "app"
         before = self.rows("SELECT sum(new_input) FROM session_days")[0][0]
@@ -927,14 +967,16 @@ class Dashboard(unittest.TestCase):
         path = REPO / "STATE.md"
         old, at = path.read_bytes(), path.stat().st_mtime_ns
         logs = []
-        use = lambda folder: {
-            "timestamp": stamp(20),
-            "type": "response_item",
-            "payload": {
-                "type": "function_call",
-                "arguments": json.dumps({"command": "../Game-wt/%s/x" % folder}),
-            },
-        }
+
+        def use(folder):
+            return {
+                "timestamp": stamp(20),
+                "type": "response_item",
+                "payload": {
+                    "type": "function_call",
+                    "arguments": json.dumps({"command": f"../Game-wt/{folder}/x"}),
+                },
+            }
 
         def look(state):
             path.write_text(old.decode() + state, encoding="utf-8")
@@ -1033,19 +1075,29 @@ class Dashboard(unittest.TestCase):
         return state
 
     def test_what_a_codex_agent_did(self):
-        ago = lambda s: (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
-        event = lambda s, kind: {"timestamp": ago(s), "type": "event_msg", "payload": {"type": kind}}
-        call = lambda s, key, given, name="exec": {
-            "timestamp": ago(s),
-            "type": "response_item",
-            "payload": {"type": "custom_tool_call", "call_id": key, "name": name, "input": given},
-        }
-        back = lambda s, key: {
-            "timestamp": ago(s),
-            "type": "response_item",
-            "payload": {"type": "custom_tool_call_output", "call_id": key},
-        }
-        think = lambda s: {"timestamp": ago(s), "type": "response_item", "payload": {"type": "reasoning"}}
+        def ago(s):
+            return (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
+
+        def event(s, kind):
+            return {"timestamp": ago(s), "type": "event_msg", "payload": {"type": kind}}
+
+        def call(s, key, given, name="exec"):
+            return {
+                "timestamp": ago(s),
+                "type": "response_item",
+                "payload": {"type": "custom_tool_call", "call_id": key, "name": name, "input": given},
+            }
+
+        def back(s, key):
+            return {
+                "timestamp": ago(s),
+                "type": "response_item",
+                "payload": {"type": "custom_tool_call_output", "call_id": key},
+            }
+
+        def think(s):
+            return {"timestamp": ago(s), "type": "response_item", "payload": {"type": "reasoning"}}
+
         s = self.reading(
             "w.jsonl",
             [
@@ -1081,17 +1133,23 @@ class Dashboard(unittest.TestCase):
         self.assertEqual(activity.current(s, t), [])
 
     def test_a_long_command_is_followed(self):
-        ago = lambda s: (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
-        call = lambda s, key, given, name="exec": {
-            "timestamp": ago(s),
-            "type": "response_item",
-            "payload": {"type": "custom_tool_call", "call_id": key, "name": name, "input": given},
-        }
-        back = lambda s, key, text="": {
-            "timestamp": ago(s),
-            "type": "response_item",
-            "payload": {"type": "custom_tool_call_output", "call_id": key, "output": text},
-        }
+        def ago(s):
+            return (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
+
+        def call(s, key, given, name="exec"):
+            return {
+                "timestamp": ago(s),
+                "type": "response_item",
+                "payload": {"type": "custom_tool_call", "call_id": key, "name": name, "input": given},
+            }
+
+        def back(s, key, text=""):
+            return {
+                "timestamp": ago(s),
+                "type": "response_item",
+                "payload": {"type": "custom_tool_call_output", "call_id": key, "output": text},
+            }
+
         s = self.reading(
             "l.jsonl",
             [
@@ -1124,17 +1182,24 @@ class Dashboard(unittest.TestCase):
 
     def test_several_scripts_in_one_command(self):
         """Each one counts. How long each took is not known, only how long the command did."""
-        ago = lambda s: (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
-        call = lambda s, key, given: {
-            "timestamp": ago(s),
-            "type": "response_item",
-            "payload": {"type": "custom_tool_call", "call_id": key, "name": "exec", "input": given},
-        }
-        back = lambda s, key: {
-            "timestamp": ago(s),
-            "type": "response_item",
-            "payload": {"type": "custom_tool_call_output", "call_id": key},
-        }
+
+        def ago(s):
+            return (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
+
+        def call(s, key, given):
+            return {
+                "timestamp": ago(s),
+                "type": "response_item",
+                "payload": {"type": "custom_tool_call", "call_id": key, "name": "exec", "input": given},
+            }
+
+        def back(s, key):
+            return {
+                "timestamp": ago(s),
+                "type": "response_item",
+                "payload": {"type": "custom_tool_call_output", "call_id": key},
+            }
+
         s = self.reading(
             "s.jsonl",
             [
@@ -1168,22 +1233,28 @@ class Dashboard(unittest.TestCase):
         )
 
     def test_a_copied_history_counts_for_nobody_twice(self):
-        ago = lambda s: (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
-        call = lambda s, key: {
-            "timestamp": ago(s),
-            "type": "response_item",
-            "payload": {
-                "type": "custom_tool_call",
-                "call_id": key,
-                "name": "exec",
-                "input": "python copied.py",
-            },
-        }
-        back = lambda s, key: {
-            "timestamp": ago(s),
-            "type": "response_item",
-            "payload": {"type": "custom_tool_call_output", "call_id": key},
-        }
+        def ago(s):
+            return (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
+
+        def call(s, key):
+            return {
+                "timestamp": ago(s),
+                "type": "response_item",
+                "payload": {
+                    "type": "custom_tool_call",
+                    "call_id": key,
+                    "name": "exec",
+                    "input": "python copied.py",
+                },
+            }
+
+        def back(s, key):
+            return {
+                "timestamp": ago(s),
+                "type": "response_item",
+                "payload": {"type": "custom_tool_call_output", "call_id": key},
+            }
+
         head = meta("h", ago(500), REPO, "x")
         head["payload"]["subagent_history_start_ordinal"] = 4
         s = self.reading(
@@ -1202,11 +1273,18 @@ class Dashboard(unittest.TestCase):
         self.assertEqual(sum(d[0] for d in s["days"].values()), 30)
 
     def test_a_command_in_the_background_goes_on(self):
-        ago = lambda s: (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
+        def ago(s):
+            return (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
+
         t = int(NOW.timestamp())
-        heard = lambda s, content, **more: (
-            {"type": "user", "timestamp": ago(s), "cwd": str(REPO), "message": {"content": content}} | more
-        )
+
+        def heard(s, content, **more):
+            return {
+                "type": "user",
+                "timestamp": ago(s),
+                "cwd": str(REPO),
+                "message": {"content": content},
+            } | more
 
         def answer(s, mid, part, stop=None):
             r = said(ago(s), mid, 1, 1, REPO)
@@ -1238,28 +1316,41 @@ class Dashboard(unittest.TestCase):
         self.assertNotIn("SECRET", str(s))
 
     def test_the_background_ends_while_the_agent_works(self):
-        ago = lambda s: (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
+        def ago(s):
+            return (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
+
         t = int(NOW.timestamp())
-        heard = lambda s, content, **more: (
-            {"type": "user", "timestamp": ago(s), "cwd": str(REPO), "message": {"content": content}} | more
-        )
+
+        def heard(s, content, **more):
+            return {
+                "type": "user",
+                "timestamp": ago(s),
+                "cwd": str(REPO),
+                "message": {"content": content},
+            } | more
 
         def answer(s, mid, part, stop=None):
             r = said(ago(s), mid, 1, 1, REPO)
             r["message"] |= {"content": [part], "stop_reason": stop}
             return r
 
-        start = lambda command, result: [
-            heard(900, "Go"),
-            answer(890, "1", {"type": "tool_use", "id": "c1", "name": "Bash", "input": {"command": command}}),
-            heard(889, [{"type": "tool_result", "tool_use_id": "c1"}], toolUseResult=result),
-        ]
-        notice = lambda s, text, operation="enqueue": {
-            "type": "queue-operation",
-            "operation": operation,
-            "timestamp": ago(s),
-            "content": "<task-notification>\n<task-id>b1</task-id>\n" + text,
-        }
+        def start(command, result):
+            return [
+                heard(900, "Go"),
+                answer(
+                    890, "1", {"type": "tool_use", "id": "c1", "name": "Bash", "input": {"command": command}}
+                ),
+                heard(889, [{"type": "tool_result", "tool_use_id": "c1"}], toolUseResult=result),
+            ]
+
+        def notice(s, text, operation="enqueue"):
+            return {
+                "type": "queue-operation",
+                "operation": operation,
+                "timestamp": ago(s),
+                "content": "<task-notification>\n<task-id>b1</task-id>\n" + text,
+            }
+
         done = answer(500, "2", {"type": "text", "text": "x"}, "end_turn")
         s = self.reading(
             "q.jsonl",
@@ -1285,7 +1376,9 @@ class Dashboard(unittest.TestCase):
         self.assertEqual(s["bg"], {})
 
     def test_a_report_ends_a_helper(self):
-        ago = lambda s: (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
+        def ago(s):
+            return (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
+
         r = said(ago(90), "1", 1, 1, REPO)
         r["message"] |= {
             "stop_reason": "tool_use",
@@ -1293,12 +1386,15 @@ class Dashboard(unittest.TestCase):
                 {"type": "tool_use", "id": "h", "name": "SubagentHandback", "input": {"message": "SECRET"}}
             ],
         }
-        heard = lambda s, content: {
-            "type": "user",
-            "timestamp": ago(s),
-            "cwd": str(REPO),
-            "message": {"content": content},
-        }
+
+        def heard(s, content):
+            return {
+                "type": "user",
+                "timestamp": ago(s),
+                "cwd": str(REPO),
+                "message": {"content": content},
+            }
+
         rows = [heard(100, "Go"), r, heard(89, [{"type": "tool_result", "tool_use_id": "h"}])]
         s = self.reading("r.jsonl", rows, "claude")
         self.assertEqual((s["done"], s["turn"], activity.current(s, int(NOW.timestamp()))), (True, None, []))
@@ -1315,17 +1411,19 @@ class Dashboard(unittest.TestCase):
         self.assertEqual([a[2] for a in activity.current(s, int(NOW.timestamp()))], ["think"])
 
     def test_two_helpers_at_once_have_two_lanes(self):
-        ago = lambda s: (
-            (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
-        )
-        event = lambda s, kind: {"timestamp": ago(s), "type": "event_msg", "payload": {"type": kind}}
+        def ago(s):
+            return (dt.datetime.now(dt.UTC) - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
+
+        def event(s, kind):
+            return {"timestamp": ago(s), "type": "event_msg", "payload": {"type": kind}}
+
         logs = []
         for sid, begin, end in (("s-p1", 7000, 300), ("s-p2", 900, 200), ("s-p3", 100, 50)):
             head = meta(sid, ago(begin), REPO, "same_name")
             head["payload"]["source"]["subagent"]["thread_spawn"]["parent_thread_id"] = "s-a"
             logs.append(
                 write(
-                    ROOT / ("codex/2026/%s.jsonl" % sid),
+                    ROOT / (f"codex/2026/{sid}.jsonl"),
                     lines(head, event(begin, "task_started"), event(end, "task_complete")),
                 )
             )
@@ -1364,15 +1462,19 @@ class Dashboard(unittest.TestCase):
             sessions.builder = real
 
     def test_who_is_doing_what(self):
-        ago = lambda s: (
-            (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
-        )
-        event = lambda s, kind: {"timestamp": ago(s), "type": "event_msg", "payload": {"type": kind}}
-        call = lambda s, key, given: {
-            "timestamp": ago(s),
-            "type": "response_item",
-            "payload": {"type": "custom_tool_call", "call_id": key, "name": "exec", "input": given},
-        }
+        def ago(s):
+            return (dt.datetime.now(dt.UTC) - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
+
+        def event(s, kind):
+            return {"timestamp": ago(s), "type": "event_msg", "payload": {"type": kind}}
+
+        def call(s, key, given):
+            return {
+                "timestamp": ago(s),
+                "type": "response_item",
+                "payload": {"type": "custom_tool_call", "call_id": key, "name": "exec", "input": given},
+            }
+
         head = meta("s-m", ago(1500), REPO, "")
         head["payload"]["source"] = "app"
         helper = meta("s-h", ago(900), REPO, "roof_tiles")
@@ -1476,7 +1578,9 @@ class Dashboard(unittest.TestCase):
             importer.run()
 
     def test_notifications(self):
-        turn = lambda state: [{"id": "a", "tool": "codex", "state": state}]
+        def turn(state):
+            return [{"id": "a", "tool": "codex", "state": state}]
+
         loop = {
             "key": "loop:C-1",
             "kind": "loop",
@@ -1487,7 +1591,10 @@ class Dashboard(unittest.TestCase):
         }
         limit = {"key": "limit:x", "kind": "limit", "about": "x", "title": "codex", "level": 1, "amount": 81}
         see = notify.picture
-        news = lambda a, b: [n[0] for n in notify.news(a, b)]
+
+        def news(a, b):
+            return [n[0] for n in notify.news(a, b)]
+
         self.assertEqual(news(None, see([loop], turn("yours"))), [])
         self.assertEqual(news(see([], turn("working")), see([], turn("yours"))), ["Codex finished its turn"])
         self.assertEqual(news(see([], turn("yours")), see([], turn("yours"))), [])
@@ -1500,7 +1607,9 @@ class Dashboard(unittest.TestCase):
             news(see([limit], []), see([limit | {"level": 2}], [])), ["Codex is close to its usage limit"]
         )
         shown = []
-        put = lambda on, **headers: self.app.put("/api/notify", json={"on": on}, headers=headers).status_code
+
+        def put(on, **headers):
+            return self.app.put("/api/notify", json={"on": on}, headers=headers).status_code
 
         def broken(*a):
             raise OSError("no")
@@ -1522,10 +1631,15 @@ class Dashboard(unittest.TestCase):
 
     def test_same_name_gets_the_same_reason(self):
         first, second = [a["findings"][0] for a in self.story("C-001")["attempts"]]
-        put = lambda cause: self.app.put(
-            "/api/labels", json={"finding_id": first["id"], "cause": cause}, headers={"x-dashboard": "1"}
-        )
-        waiting = lambda: {f["id"] for f in self.app.get("/api/reasons").json()}
+
+        def put(cause):
+            return self.app.put(
+                "/api/labels", json={"finding_id": first["id"], "cause": cause}, headers={"x-dashboard": "1"}
+            )
+
+        def waiting():
+            return {f["id"] for f in self.app.get("/api/reasons").json()}
+
         self.assertTrue({first["id"], second["id"]} <= waiting())
         try:
             put("bug")
@@ -1539,11 +1653,13 @@ class Dashboard(unittest.TestCase):
         self.assertIn(second["id"], waiting())
 
     def test_noted_changes(self):
-        send = lambda **a: self.app.post(
-            "/api/changes",
-            json={"day": "2026-01-05", "text": " New reviewer "} | a,
-            headers={"x-dashboard": "1"},
-        )
+        def send(**a):
+            return self.app.post(
+                "/api/changes",
+                json={"day": "2026-01-05", "text": " New reviewer "} | a,
+                headers={"x-dashboard": "1"},
+            )
+
         self.assertEqual(
             (
                 send(text="  ").status_code,
@@ -1560,15 +1676,21 @@ class Dashboard(unittest.TestCase):
             json.loads((config.DATA / "your-changes.json").read_text()),
             [{"day": "2026-01-05", "text": "New reviewer"}],
         )
-        drop = lambda: self.app.delete("/api/changes/%d" % number, headers={"x-dashboard": "1"}).status_code
+
+        def drop():
+            return self.app.delete("/api/changes/%d" % number, headers={"x-dashboard": "1"}).status_code
+
         self.assertEqual((drop(), drop(), self.app.get("/api/changes").json()), (200, 404, []))
 
     def test_compare(self):
         today = dt.date.today()
-        ask = lambda *d: self.app.get(
-            "/api/compare",
-            params=dict(zip(("before_from", "before_to", "after_from", "after_to"), map(str, d))),
-        )
+
+        def ask(*d):
+            return self.app.get(
+                "/api/compare",
+                params=dict(zip(("before_from", "before_to", "after_from", "after_to"), map(str, d))),
+            )
+
         got = ask(today - dt.timedelta(9), today - dt.timedelta(5), today - dt.timedelta(1), today).json()
         by = {m["key"]: m for m in got["measures"]}
         self.assertEqual(
@@ -1584,7 +1706,9 @@ class Dashboard(unittest.TestCase):
         self.assertEqual(ask(today, today - dt.timedelta(1), today, today).status_code, 422)
 
     def test_verdicts_on_differences(self):
-        say = lambda a, b, good="more": compare.verdict(a, b, compare.mean, good)
+        def say(a, b, good="more"):
+            return compare.verdict(a, b, compare.mean, good)
+
         low, high = [0] * 18 + [1] * 2, [1] * 18 + [0] * 2
         self.assertEqual(
             [
@@ -1599,16 +1723,23 @@ class Dashboard(unittest.TestCase):
         )
 
     def test_was_it_expensive(self):
-        row = lambda n, new, done=True, reviews=1, seconds=60: {
-            "id": "T-%d" % n,
-            "done": done,
-            "new_input": new,
-            "reviews": reviews,
-            "seconds": seconds,
-        }
+        def row(n, new, done=True, reviews=1, seconds=60):
+            return {
+                "id": "T-%d" % n,
+                "done": done,
+                "new_input": new,
+                "reviews": reviews,
+                "seconds": seconds,
+            }
+
         others = [row(n, n * 100) for n in range(1, 11)]
-        build = lambda new: [{"work": "build", "new_input": new}]
-        say = lambda mine, tokens, them=others: compare.cost([*them, mine], mine["id"], tokens)
+
+        def build(new):
+            return [{"work": "build", "new_input": new}]
+
+        def say(mine, tokens, them=others):
+            return compare.cost([*them, mine], mine["id"], tokens)
+
         self.assertEqual(
             say(
                 row(99, 950, reviews=5, seconds=900),

@@ -1,10 +1,17 @@
 """Reads Codex's and Claude's own logs for tokens. Only numbers, times, folders and agent names are kept, never what was said."""
 
-import datetime as dt, functools, io, json, os, re, time
+import datetime as dt
+import functools
+import io
+import json
+import os
+import re
+import time
 from pathlib import Path
-import zstandard
-from . import activity, config
 
+import zstandard
+
+from . import activity, config
 
 FOLDER = (
     re.compile(re.escape(config.TREES.name).encode() + rb"[\\/]+([A-Za-z0-9](?:[\w-]*\w)?)")
@@ -23,7 +30,10 @@ STAMP = re.compile(rb'"timestamp":"([^"]+)"')
 def read_log(path, known, tool):
     """Continues where the last read stopped. State: who the session is, and its tokens per day."""
     root = {"root": known[1]["root"]} if known and known[1].get("root") else {}
-    fresh = lambda: (0, {"days": {}, "total": [0, 0, 0], "reader": READER, "tool": tool} | root)
+
+    def fresh():
+        return (0, {"days": {}, "total": [0, 0, 0], "reader": READER, "tool": tool} | root)
+
     position, state = known if known and known[1].get("reader") == READER else fresh()
     size = path.stat().st_size
     if path.suffix == ".zst":
@@ -447,7 +457,7 @@ TOPS = [
 ]  # a log may name a link or what it leads to
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def real(cwd):
     try:
         return str(Path(cwd).resolve()) if Path(cwd).is_absolute() else cwd
@@ -459,7 +469,7 @@ def at_top(cwd):
     return any(same(at) == same(top) for at in (cwd, real(cwd)) for top in TOPS[::2])
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def ours(cwd, root=None):
     """Does a session in this folder belong to what is followed? The project's own folder, one inside it, or one of its worktrees."""
     return (
@@ -469,7 +479,7 @@ def ours(cwd, root=None):
     )
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def root_of(cwd):
     """The project a session worked on: the repository's folder, also from a folder inside it or from a worktree."""
     cwd = re.sub(r"/\.claude/worktrees/.*", "", tidy(cwd))
@@ -560,7 +570,7 @@ def collect(rows, positions, tickets, worked):
                 key,
                 tool=tool,
                 minutes=minutes,
-                resets_at=dt.datetime.fromtimestamp(resets, dt.timezone.utc),
+                resets_at=dt.datetime.fromtimestamp(resets, dt.UTC),
                 used=used,
                 at=min(first, old["at"]) if old else first,
                 seen=max(last, old["seen"]) if old else last,
@@ -695,7 +705,7 @@ def collect(rows, positions, tickets, worked):
 
 
 def moment(at):
-    return dt.datetime.fromtimestamp(at, dt.timezone.utc)
+    return dt.datetime.fromtimestamp(at, dt.UTC)
 
 
 def unused(s):

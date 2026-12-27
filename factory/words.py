@@ -103,12 +103,12 @@ def written_reviews(text):
 
 
 def field(text, name):
-    return (re.search(r"\*\*%s:\*\*[ \t]*([^*\n]+)" % name, text) or [0, ""])[1].strip()
+    return (re.search(rf"\*\*{name}:\*\*[ \t]*([^*\n]+)", text) or [0, ""])[1].strip()
 
 
 CODE = r"[A-Z]+-?\d{1,3}"
 JOIN = r"(?:, *(?:and +)?| +(?:and|through|to) +| *[–-] *)"
-HEADING = re.compile(r"(?m)^#{2,} +(%s(?:%s%s)*)(?: *[·:]| +—) +(.+)$" % (CODE, JOIN, CODE))
+HEADING = re.compile(rf"(?m)^#{{2,}} +({CODE}(?:{JOIN}{CODE})*)(?: *[·:]| +—) +(.+)$")
 STAND = re.compile(
     r"(?:^stop|[\s.·,(]*(?:\b(?:(?:ready )?for owner review|verified|pending|(?:before )?Q\d+|\d{4}-\d\d-\d\d)\b[\s.)]*)+)$",
     re.I,
@@ -125,7 +125,7 @@ def headings(text):
             pass
         codes = []
         kind = last = None
-        for join, other, n in re.findall("(%s)?([A-Z]+)-?(\\d+)" % JOIN, m[1]):
+        for join, other, n in re.findall(f"({JOIN})?([A-Z]+)-?(\\d+)", m[1]):
             if other == kind and join.strip() in ("through", "to", "–", "-"):
                 codes += ["%s%0*d" % (kind, len(last), k) for k in range(int(last) + 1, int(n))]
             codes.append(other + n)

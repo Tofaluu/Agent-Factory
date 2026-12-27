@@ -3,13 +3,21 @@ Tickets, job folders, git and STATE.md are optional: without them only the sessi
 
     python -m factory.importer"""
 
-import datetime as dt, hashlib, json, logging, re, subprocess, time
+import datetime as dt
+import hashlib
+import json
+import logging
+import re
+import subprocess
+import time
 from pathlib import Path
+
 import psycopg
+
 from . import config, schema, sessions, words
 from .rows import Rows
 
-UTC = dt.timezone.utc
+UTC = dt.UTC
 TABLES = (
     "tickets",
     "attempts",
@@ -44,7 +52,7 @@ def every_ticket():
     if not config.REPO:
         return found
     if not config.REPO.exists():
-        raise RuntimeError("There is no folder %s" % config.REPO)
+        raise RuntimeError(f"There is no folder {config.REPO}")
     for p in sorted((config.REPO / "docs/tickets").glob("*.md")):
         if m := re.match(r"([A-Z]+-\d+)-", p.name):
             found.setdefault(m[1], p)
@@ -144,7 +152,10 @@ def jobs(rows, tid, folders):
         except ValueError:
             loop = {}  # being written right now
         for n in sorted({int(m[1]) for f in job.iterdir() if (m := re.match(r"round-(\d+)-", f.name))}):
-            f = lambda part: job / ("round-%d-%s.txt" % (n, part))
+
+            def f(part):
+                return job / ("round-%d-%s.txt" % (n, part))
+
             key = "%s/%d" % (job.name, n)
             if f("worker-prompt").exists():
                 text = read(f("worker-result"))
@@ -254,7 +265,7 @@ def recorded_verdicts(rows, tid):
             continue
         attempt(
             rows,
-            "verdict/%s/%s" % (tid, folder.name),
+            f"verdict/{tid}/{folder.name}",
             tid,
             "review",
             "",
@@ -269,7 +280,7 @@ def recorded_verdicts(rows, tid):
 def written_reviews(rows, tid, text):
     """Reviews in the ticket's own text that no result file holds: work done from an app leaves no files. If the verdict was recorded, its time is known.
     Otherwise only the date is, so each is placed at the end of that day, before the merge if there was one."""
-    recorded = {key: a for key, a in rows.get("attempts").items() if key.startswith("verdict/%s/" % tid)}
+    recorded = {key: a for key, a in rows.get("attempts").items() if key.startswith(f"verdict/{tid}/")}
     on_file = [
         a | {"by": None if "/" in key else words.maker(a["actor"])}
         for key, a in rows.get("attempts").items()
@@ -338,10 +349,7 @@ def written_reviews(rows, tid, text):
 
 
 def written_key(tid, who, day, body):
-    return "%s/written/%s" % (
-        tid,
-        hashlib.sha256((who + str(day) + words.plain(body)[:200]).encode()).hexdigest()[:10],
-    )  # stays the same when other reviews are added
+    return f"{tid}/written/{hashlib.sha256((who + str(day) + words.plain(body)[:200]).encode()).hexdigest()[:10]}"  # stays the same when other reviews are added
 
 
 def git(rows, tickets):
@@ -400,7 +408,7 @@ def orchestrator_note(rows):
         "",
     )  # with or without a heading above it
     for name, m in [("Wave", re.search(r"(?m)^Wave: (.+)", text))] + [
-        (n, re.search(r"\*\*%s:?\*\* *(.+)" % n, newest)) for n in ("Status", "Remaining", "Blockers")
+        (n, re.search(rf"\*\*{n}:?\*\* *(.+)", newest)) for n in ("Status", "Remaining", "Blockers")
     ]:
         if m:
             rows.put("notes", name, name=name, text=words.plain(m[1]), at=changed(path))
@@ -488,7 +496,7 @@ def run(url=None):
         ):
             missed["times"] += 1
             raise RuntimeError(
-                "The tickets in %s are gone" % config.REPO
+                f"The tickets in {config.REPO} are gone"
             )  # for a moment better the last good import than an empty page
         missed["times"] = 0
         count = rows.write(db, TABLES)

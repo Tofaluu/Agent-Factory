@@ -1,7 +1,13 @@
 """A PostgreSQL of the tests' own, in .data/test-<port> on a free port, so that they need nothing running, can never reach your records and
 two runs at once do not meet."""
 
-import atexit, os, shutil, socket, subprocess, sys, time
+import atexit
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 HOME = Path(__file__).resolve().parent.parent
@@ -47,6 +53,6 @@ def fresh(name):
     import psycopg
 
     with psycopg.connect(url() + "postgres", autocommit=True) as db:
-        db.execute('DROP DATABASE IF EXISTS "%s" WITH (FORCE)' % name)
-        db.execute('CREATE DATABASE "%s"' % name)
+        db.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        db.execute(f'CREATE DATABASE "{name}"')
     return url() + name
