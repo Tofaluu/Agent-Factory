@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   attempt_id text REFERENCES attempts DEFERRABLE INITIALLY DEFERRED,
   parent     text REFERENCES sessions DEFERRABLE INITIALLY DEFERRED,   -- the agent that started it
   agent      text NOT NULL,
+  goal       text,                        -- the title of its conversation
   work       text NOT NULL CHECK (work IN ('build', 'review', 'coordinate', 'unknown')),
   model      text,
   started_at timestamptz NOT NULL,
@@ -94,6 +95,7 @@ CREATE TABLE IF NOT EXISTS runs (
   number     integer NOT NULL,
   seconds    integer NOT NULL CHECK (seconds >= 0),
   names      text[] NOT NULL,
+  failed     boolean,                     -- none when the log does not say
   PRIMARY KEY (session_id, number));
 
 CREATE TABLE IF NOT EXISTS session_days (

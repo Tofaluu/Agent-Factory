@@ -1,7 +1,7 @@
 """What an agent was doing, second by second: thinking, writing, running something, or waiting. Read from the times in the session logs.
 Kept are times, kinds and the names of files and scripts, never what was said.
 
-A session's state holds: acts [start, end, kind, name, folder it worked in] without gaps inside a turn; runs [start, seconds, names of the scripts], one for each command. How a command's time was shared among its scripts is not known, so nothing here says it;
+A session's state holds: acts [start, end, kind, name, folder it worked in] without gaps inside a turn; runs [start, seconds, names of the scripts, whether it failed or None when the log does not say], one for each command. How a command's time was shared among its scripts is not known, so nothing here says it;
 open, the calls without an answer yet; left, the commands Codex left running, by number, with start, name and when it was last heard of; bg, commands left running in the background, with start, name and until when to believe it; launched, when it started another agent from the command line."""
 
 import datetime as dt
@@ -159,7 +159,7 @@ def ran(state, start, name):
     return next((r for r in reversed(state.get("runs", ())) if r[0] == start and label(r[2]) == name), None)
 
 
-def returned(state, at, key):
+def returned(state, at, key, failed=None):
     """The answer to a call came. Returns when the call began, and its name."""
     if key not in state.get("open", {}):
         return None
@@ -168,8 +168,9 @@ def returned(state, at, key):
     if kind == "run" and name:
         if first and (old := ran(state, first, name)):
             old[1] = max(old[1], min(at - first, 7200))
+            old[3] = old[3] if failed is None else failed
         else:
-            state.setdefault("runs", []).append([start, at - start, [n for n in names if n]])
+            state.setdefault("runs", []).append([start, at - start, [n for n in names if n], failed])
     if at - start >= SHORT or kind == "write":
         put(state, state["upto"], start, "think")
         put(state, start, at, kind, name)
@@ -198,10 +199,10 @@ def asks_for(state, at, given):
     return next((k[:2] for k in known if at - k[2] <= 900), None)
 
 
-def ran_behind(state, at, start, name):
+def ran_behind(state, at, start, name, failed=None):
     """A command in the background ended. It counts in full, and while nobody was at work in front of it, it is what the agent did."""
     if name and (run := ran(state, start, name)):
-        run[1] = at - start
+        run[1], run[3] = at - start, failed
     if not state.get("turn"):
         put(state, state.get("upto", start), at, "run", name)
 

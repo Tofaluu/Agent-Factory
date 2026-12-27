@@ -25,7 +25,7 @@ os.environ.update(
 import psycopg
 from fastapi.testclient import TestClient
 
-from factory import activity, compare, config, importer, live, notify, server, sessions, visits, words
+from factory import activity, compare, config, importer, live, logs, notify, server, sessions, visits, words
 
 NOW = dt.datetime.now(dt.UTC).replace(microsecond=0)
 
@@ -1068,7 +1068,7 @@ class Dashboard(unittest.TestCase):
         """What the reader makes of one log, without the database."""
         path = write(ROOT / "loose" / name, lines(*rows))
         try:
-            _, state, _ = sessions.read_log(path, None, tool)
+            _, state, _ = logs.read_log(path, None, tool)
         finally:
             path.unlink()
         self.assertNotIn("unread", state)
@@ -1164,7 +1164,7 @@ class Dashboard(unittest.TestCase):
                 back(480, "4"),
             ],
         )
-        self.assertEqual([r[1:] for r in s["runs"]], [[300, ["long.py"]]])
+        self.assertEqual([r[1:3] for r in s["runs"]], [[300, ["long.py"]]])
         self.assertEqual([a[3] for a in s["acts"] if a[2] == "run"], ["long.py"] * 3 + [""])
         for command, name in (
             ("python -u tools/a.py", "a.py"),
@@ -1213,7 +1213,7 @@ class Dashboard(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            [r[1:] for r in s["runs"]], [[100, ["a.py", "b.py"]], [10, ["a.py"]], [60, ["git push"]]]
+            [r[1:3] for r in s["runs"]], [[100, ["a.py", "b.py"]], [10, ["a.py"]], [60, ["git push"]]]
         )
         self.assertEqual(
             [
@@ -1269,7 +1269,7 @@ class Dashboard(unittest.TestCase):
                 total(ago(249), 1030, 0, 1),
             ],
         )
-        self.assertEqual([r[1:] for r in s["runs"]], [[50, ["copied.py"]]])
+        self.assertEqual([r[1:3] for r in s["runs"]], [[50, ["copied.py"]]])
         self.assertEqual(sum(d[0] for d in s["days"].values()), 30)
 
     def test_a_command_in_the_background_goes_on(self):

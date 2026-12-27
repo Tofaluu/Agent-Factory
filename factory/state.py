@@ -1,0 +1,144 @@
+"""What is kept of one session's log, and the small steps that both kinds of log share.
+
+Only numbers, times, folders, names and the few words of a title or plan step are kept, never what was said."""
+
+import datetime as dt
+import re
+from typing import TypedDict
+
+from . import config
+
+TITLE = 90  # characters kept of a title or a step
+
+
+class Session(TypedDict, total=False):
+    """Kept as JSON between two reads, so times are ISO strings or seconds since 1970, and tuples are lists."""
+
+    reader: str  # which version of this code read it, for which project
+    tool: str  # codex or claude
+    unread: int  # lines that could not be understood
+    packed: int  # size of the compressed file that was read to its end
+
+    # Who it is
+    id: str
+    cwd: str
+    root: str  # the repository, when that is not cwd itself
+    at: str  # when it began
+    agent: str  # the name another agent gave it
+    title: str  # what a helper of Claude was started for
+    goal: str  # the title of a conversation
+    model: str
+    child: bool  # another agent started it
+    parent: str
+    by_hand: bool  # Codex: started from a command line
+    script: bool  # Claude: started from a command line or a program
+    line: int  # Codex: lines read, to know where a helper's own part begins
+    own: int
+
+    # Tokens: new input, reused input, output
+    days: dict[str, list[int]]
+    parts: dict[str, dict[str, list[int]]]  # by day, then by the ticket or folder it was working in
+    total: list[int]  # Codex: the running total so far
+    message: str  # Claude: the answer that the last tokens belong to, its day and its total so far
+    message_day: str
+    message_use: list[int]
+    spent: list[list[int]]  # minute, new tokens
+    limits: list[list]  # window in minutes, reset, percent, first and last seen
+
+    # Which ticket it works on
+    folders: dict[str, int]
+    files: dict[str, int]
+    on: list  # the ticket or folder it last used, commands since
+
+    # What it does; see activity.py
+    seen: int  # the last entry
+    before: int  # the entry before
+    last: str  # the last time it used tokens
+    done: bool
+    turn: int  # when the present turn began
+    upto: int  # acts are known up to here
+    mark: int  # the last thing that was thought or said
+    asked: int  # when a person last wrote
+    heard: int
+    acts: list[list]
+    runs: list[list]
+    open: dict[str, list]
+    left: dict[str, list]
+    bg: dict[str, list]
+    launched: list[int]
+    report: str
+    plan: list[list[str]]  # its own list of steps: text, status
+
+
+FOLDER = (
+    re.compile(re.escape(config.TREES.name).encode() + rb"[\\/]+([A-Za-z0-9](?:[\w-]*\w)?)")
+    if config.TREES
+    else re.compile(rb"(?!)")
+)
+FILE = re.compile(rb"docs[\\/]+tickets[\\/]+([A-Z]+-\d+)-")
+
+
+def local_day(stamp):
+    return dt.datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone().date().isoformat()
+
+
+def add(state, day, new, reused, output):
+    places = [state["days"].setdefault(day, [0, 0, 0])]
+    if new and state.get("seen"):  # for each minute, to replay it
+        minute, spent = state["seen"] // 60 * 60, state.setdefault("spent", [])
+        if spent and spent[-1][0] == minute:
+            spent[-1][1] += new
+        else:
+            spent.append([minute, new])
+    if on := state.get("on"):
+        places.append(state.setdefault("parts", {}).setdefault(day, {}).setdefault(on[0], [0, 0, 0]))
+    for d in places:
+        d[0] += new
+        d[1] += reused
+        d[2] += output
+
+
+def touch(state, line):
+    """A command was given: which ticket's folder does it use? Only the ticket's number is kept. What follows
+    counts for that ticket, until another one is used or ten commands went by without it."""
+    kind = "folders"
+    ids = {ticket_or_folder(name.decode()) for name in FOLDER.findall(line)}
+    if not ids:
+        kind, ids = "files", {name.decode() for name in FILE.findall(line)}
+    for name in ids:
+        counts = state.setdefault(kind, {})
+        counts[name] = counts.get(name, 0) + 1
+    on = state.get("on")
+    if ids:
+        state["on"] = [ids.pop(), 0] if len(ids) == 1 else None
+    elif on:
+        state["on"] = [on[0], on[1] + 1] if on[1] < 9 else None
+
+
+def ticket_or_folder(name):
+    """C-135-red is C-135's too."""
+    ticket = re.match(r"[A-Z]+-\d+(?=-|$)", name)
+    return ticket[0] if ticket else name
+
+
+def limit(state, stamp, minutes, used, resets):
+    """Keeps one entry for each step of a usage limit: window, reset, percent, first and last time seen."""
+    if not minutes or not resets or used is None:
+        return
+    resets = round(resets / 600) * 600
+    known = state.setdefault("limits", [])
+    last = next((x for x in reversed(known) if x[0] == minutes), None)
+    if last and last[1:3] == [resets, used]:
+        last[4] = stamp
+    else:
+        known.append([minutes, resets, used, stamp, stamp])
+
+
+def step(state):
+    """Where it is in its own plan: the present step, how many are done, how many there are."""
+    plan = state.get("plan")
+    if not plan:
+        return None
+    done = sum(status == "completed" for _, status in plan)
+    now = next((text for text, status in plan if status == "in_progress"), None)
+    return [now, done, len(plan)] if now else None
