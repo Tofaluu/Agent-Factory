@@ -1,5 +1,5 @@
 import type { Lane } from '../types'
-import { clock, kindWords, plural, span } from '../words'
+import { clock, kindWords, plural, sessionPage, span } from '../words'
 import { repeats, share } from './time'
 
 /** What opens below a row: its aim, its time, its last steps and what it ran more than once. */
@@ -51,12 +51,11 @@ export function Details({ lane, at, live }: { lane: Lane; at: number; live: bool
         ))}
         {!runs.length && <p className="quiet">Nothing twice</p>}
       </div>
-      {(lane.ticket || lane.about || lane.jobs > 1) && (
-        <p className="wide">
-          {lane.jobs > 1 && `${plural(lane.jobs, 'agent')} one after another. `}
-          {lane.ticket ? <a href={'#/t/' + lane.ticket}>Open {lane.ticket}</a> : lane.about}
-        </p>
-      )}
+      <p className="wide">
+        {lane.jobs > 1 && `${plural(lane.jobs, 'agent')} one after another. `}
+        {lane.ticket ? <a href={'#/t/' + lane.ticket}>Open {lane.ticket}</a> : lane.about}{' '}
+        <a href={sessionPage(lane.id)}>Open this {lane.lead ? 'conversation' : 'helper'}</a>
+      </p>
     </div>
   )
 }

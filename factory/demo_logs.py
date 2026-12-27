@@ -73,6 +73,7 @@ class Codex(Log):
         source = {"subagent": {"thread_spawn": spawn}} if agent else "app"
         head = {"id": name, "timestamp": iso(at), "cwd": str(folder), "source": source}
         self.put(at, {"type": "session_meta", "payload": head})
+        self.put(at, {"type": "turn_context", "payload": {"model": "gpt-6.2-sol"}})
 
     def event(self, at, kind, **more):
         self.put(at, {"type": "event_msg", "payload": {"type": kind} | more})
@@ -155,7 +156,7 @@ class Claude(Log):
             "cache_read_input_tokens": rng.randint(30_000, 90_000),
             "output_tokens": 300,
         }
-        message = {"id": f"{self.name}-{self.calls}", "model": "claude", "stop_reason": stop}
+        message = {"id": f"{self.name}-{self.calls}", "model": "claude-opus-5-6", "stop_reason": stop}
         self.put(at, {"type": "assistant", "message": message | {"content": [part], "usage": use}})
 
     def heard(self, at, content):

@@ -41,7 +41,8 @@ If a port is taken, set `FACTORY_PORT`, also for the demo. `factory/config.py` l
 |---|---|
 | Live | One row for each agent, with its helpers below it, a few seconds behind. Colours show thinking, writing, running and waiting. On top, one sentence for each agent at work, and whether it seems stuck. Click an agent for its last steps. Step back in time or press **Replay** to see it again. After two hours away it says what happened since |
 | Tickets \* | What needs you, what is under way and what is done. Each ticket has its own page with every review, what it asked for, the time and tokens it took, and whether that was more than usual |
-| Bottlenecks | The most expensive problems first, with what to do about them. Then **Time**, **Tokens** and **Reviews** \* (why work is sent back, which problems return, which checks fail). A click on a command shows for which tickets and agents it ran, how often it failed, and how often it ran again without an edit |
+| Bottlenecks | The most expensive problems first, with what to do about them. Then **Time**, **Cost** (in dollars at API prices or in tokens, by model, ticket and conversation) and **Reviews** \* (why work is sent back, which problems return, which checks fail). A click on a command shows for which tickets and agents it ran, how often it failed, and how often it ran again without an edit |
+| Search | Press `/`: tickets, conversations, files, commands and the problems that reviews found, as you type. A conversation has its own page: what it ran and wrote, what it cost, and its helpers |
 | Compare \* | Two periods side by side, such as before and after a new rule. It says "likely better" or "likely worse" only when chance is an unlikely cause, and "too few tickets" when it cannot say |
 
 \* Only for one project that you follow and that has tickets: GitHub pull requests and issues, or Markdown files.
@@ -84,7 +85,7 @@ There are good tools that show more agents or more detail. This one is for findi
 | [ai-observer](https://github.com/tobilg/ai-observer) | Telemetry (OpenTelemetry) and session files from several tools, with costs |
 | **This one** | All agents side by side with a replay, the time split into thinking, writing, running and waiting, what is run repeatedly, why reviews send work back, and a before-and-after comparison that says when the difference could be chance |
 
-It has no dollar costs, no search and no conversation text, and it reads only Claude Code and Codex.
+It keeps no conversation text, so the search finds names, not sentences, and it reads only Claude Code and Codex.
 
 ## How it works
 
@@ -126,7 +127,9 @@ Decisions worth knowing:
 - **Changing the schema is safe.** All tables except your reasons, noted changes and hidden alerts are rebuilt from the records.
 - **The forecast is simple.** Usage left comes from Codex's own logs. "Runs out" assumes that the pace of the last day goes on. Claude writes a limit down only when it is reached, so for Claude there is no percentage.
 
-Limits: token counts are not dollars. A turn that never wrote a result shows as running for 90 minutes. Reviews done in an app, without a result file, are
+- **Dollars are the makers' API prices.** Each request is priced by its own model and size, with cache writes and reads apart (`factory/prices.json`, checked on 2026-12-27). With a subscription you do not pay them, but they show what weighs most. Tokens of a model without a known price are counted as missing, not guessed; add a price as `"prices"` in `settings.json`. Codex does not log a faster service tier, so its tokens count at the standard price. A separate script that shares no code with the app got the same dollars, to a tenth of a cent, for all 814 conversations it could read.
+
+Limits: a turn that never wrote a result shows as running for 90 minutes. Reviews done in an app, without a result file, are
 taken from the ticket's own text; without a recorded verdict they have only a date. New findings get no suggested reason until someone gives one of that name a reason.
 
 ## Would it have helped?

@@ -9,6 +9,7 @@ import {
   shortTopic,
   kindWords,
   lasted,
+  money,
   percent,
   plural,
   span,
@@ -120,6 +121,7 @@ export function StoryPage({ id }: { id: string }) {
       ),
     })),
   ].sort((x, y) => Date.parse(x.at) - Date.parse(y.at))
+  const dollars = tokens.reduce((n, u) => n + u.dollars, 0)
   const count = new Map<string, number>()
   for (const who of reviews.flatMap((r) => r.actor?.split(', ') ?? []))
     count.set(who, (count.get(who) ?? 0) + 1)
@@ -223,6 +225,7 @@ export function StoryPage({ id }: { id: string }) {
           />
           {read > 0 && (
             <p>
+              {dollars > 0 && <b>{money(dollars)} at API prices. </b>}
               {compact(read)} new tokens{inReviews > 0 && `, ${percent(inReviews, read)} of them in reviews`}
             </p>
           )}

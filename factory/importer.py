@@ -26,6 +26,7 @@ TABLES = (
     "commits",
     "sessions",
     "session_days",
+    "model_days",
     "activity",
     "runs",
     "limits",

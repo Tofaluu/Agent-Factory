@@ -1,4 +1,4 @@
-import type { Attempt, Cause, State, Trouble } from './types'
+import type { Attempt, Cause, State, Tool, Trouble } from './types'
 
 export const commandName = ({ loop, chain, script }: { loop: boolean; chain: boolean; script: string }) =>
   loop ? 'Commands that wait in a loop' : chain ? `Chains with ${script}` : script
@@ -63,6 +63,19 @@ export const plural = (n: number, one: string, many = one + 's') =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`
 export const compact = (n: number) =>
   new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
+export const money = (n: number) =>
+  n >= 100 ? '$' + Math.round(n).toLocaleString('en') : n >= 0.01 || !n ? '$' + n.toFixed(2) : 'under $0.01'
+/** What people call a conversation or helper. */
+export const called = (s: {
+  tool: Tool
+  agent: string
+  goal: string | null
+  ticket_id: string | null
+  started_at: string
+}) =>
+  s.goal ??
+  (s.agent !== s.tool ? s.agent.replaceAll('_', ' ') : (s.ticket_id ?? 'of ' + shortDay(s.started_at)))
+export const sessionPage = (id: string) => '#/s/' + encodeURIComponent(id)
 export const percent = (part: number, whole: number) => (whole ? Math.round((100 * part) / whole) : 0) + '%'
 /** A bare day stays that day; a moment is shown on this PC's calendar, not on the UTC one. */
 export const shortDay = (iso: string) =>

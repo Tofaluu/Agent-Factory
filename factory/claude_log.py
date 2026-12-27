@@ -3,8 +3,8 @@
 import json
 import re
 
-from . import activity
-from .state import TITLE, add, branched, limit, local_day, noted, on_branch, tasked, touch
+from . import activity, prices
+from .state import TITLE, add, billed, branched, limit, local_day, noted, on_branch, tasked, touch
 
 QUIET = 1200  # seconds without a word, after which a turn is taken to be over
 WANTED = (b'"usage"', b'"quotaLimits"', b'"type":"user"', b'"aiTitle"')
@@ -79,13 +79,20 @@ def counted(day, message, state):
         use.get("cache_read_input_tokens", 0),
         use.get("output_tokens", 0),
     ]
+    kept = use.get("cache_creation_input_tokens", 0)
+    hours = min(kept, (use.get("cache_creation") or {}).get("ephemeral_1h_input_tokens", 0))
+    kind = prices.kind(message.get("model"), now[0] + now[1], fast=use.get("speed") == "fast")
+    bill = [now[0] - kept, kept - hours, hours, now[1], now[2]]
     if state.get("message") == message.get("id"):
         more = [new - old for new, old in zip(now, state["message_use"], strict=True)]
         add(state, state["message_day"], *more)
+        kind, before = state["message_bill"][0], state["message_bill"][1:]
+        billed(state, state["message_day"], kind, [n - old for n, old in zip(bill, before, strict=True)])
     else:
         state["message_day"] = day
         add(state, day, *now)
-    state["message"], state["message_use"] = message.get("id"), now
+        billed(state, day, kind, bill)
+    state["message"], state["message_use"], state["message_bill"] = message.get("id"), now, [kind, *bill]
 
 
 def called(part, state, at):

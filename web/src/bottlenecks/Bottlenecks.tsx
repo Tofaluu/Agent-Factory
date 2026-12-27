@@ -7,7 +7,7 @@ import { Tokens } from './Tokens'
 
 const tabs = [
     ['/time', 'Time'],
-    ['/tokens', 'Tokens'],
+    ['/tokens', 'Cost'],
     ['/reviews', 'Reviews'],
   ] as const,
   ranges = [

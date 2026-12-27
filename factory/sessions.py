@@ -5,7 +5,7 @@ import datetime as dt
 import re
 from pathlib import Path
 
-from . import config, logs
+from . import config, logs, prices
 from .logs import by_script, key_of, launcher_of, moment, parent_of, unused
 from .projects import at_top, called, inside_tree, ours, root_of, ticket_in, tidy
 from .state import BRANCH
@@ -271,6 +271,31 @@ def as_waiting(rows):
         del rows.get("runs")[key]
 
 
+def put_models(rows, key, day, bills):
+    models = {}
+    for bill in bills:
+        for kind, (new, *kept, reused, output) in bill.items():
+            sums = models.setdefault(prices.model_of(kind), [0] * 5)
+            dollars, tokens = prices.worth({kind: (new, *kept, reused, output)})
+            used = [new + sum(kept), reused, output]
+            for i, n in enumerate([*used, dollars, sum(used) - tokens]):
+                sums[i] += n
+    for model, (new, reused, output, dollars, unpriced) in models.items():
+        if new or reused or output:
+            rows.put(
+                "model_days",
+                (key, day, model),
+                session_id=key,
+                day=day,
+                model=model,
+                new_input=new,
+                reused_input=reused,
+                output=output,
+                dollars=round(dollars, 6),
+                unpriced=unpriced,
+            )
+
+
 def put_tokens(rows, key, state, place_of, shared):
     """A conversation about several tickets is divided by the folder it last worked in."""
     for day, whole in state["days"].items():
@@ -279,8 +304,17 @@ def put_tokens(rows, key, state, place_of, shared):
             if place := place_of(name, morning):
                 parts[place] = [a + b for a, b in zip(parts.get(place, (0, 0, 0)), some, strict=True)]
         parts[""] = [n - sum(part[i] for part in parts.values()) for i, n in enumerate(whole)]
+        bills = {}
+        put_models(rows, key, day, state.get("bills", {}).get(day, {}).values())
+        for name, bill in state.get("bills", {}).get(day, {}).items():
+            place = (place_of(name, morning) if shared and name else None) or ""
+            dollars, tokens = prices.worth(bill)
+            sums = bills.setdefault(place, [0, 0])
+            sums[0] += dollars
+            sums[1] += tokens
         for place, (new_input, reused, output) in parts.items():
             if new_input or reused or output:
+                dollars, priced = bills.get(place, (0, 0))
                 rows.put(
                     "session_days",
                     (key, day, place),
@@ -290,6 +324,8 @@ def put_tokens(rows, key, state, place_of, shared):
                     new_input=max(0, new_input),
                     reused_input=max(0, reused),
                     output=max(0, output),
+                    dollars=round(dollars, 6),
+                    unpriced=max(0, new_input + reused + output - priced),
                 )
 
 

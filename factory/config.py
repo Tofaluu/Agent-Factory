@@ -49,6 +49,7 @@ def arranged():
         "notes": "STATE.md",
         "worktrees": "../{project}-wt",  # a folder for each ticket under way
         "launchers": [],  # scripts of your own that start agents
+        "prices": {},  # dollars for a million tokens of other models, see prices.json for the order
         "github": False,  # true, or "owner/name": also read its pull requests and issues, see github.py
     }
     file = DATA / "settings.json"

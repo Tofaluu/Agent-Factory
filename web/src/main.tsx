@@ -5,10 +5,13 @@ import { BottlenecksPage } from './bottlenecks/Bottlenecks'
 import { CommandPage } from './bottlenecks/CommandPage'
 import { ComparePage } from './Compare'
 import { put, useData, useRoute, useVisit } from './data'
+import { FindPage } from './FindPage'
 import { LivePage } from './live/Live'
 import { Waiting } from './parts'
 import { ReasonsPage } from './Reasons'
 import { Notify } from './Side'
+import { Safe } from './Safe'
+import { SessionPage } from './SessionPage'
 import { StoryPage } from './Story'
 import { CODE, ONLINE } from './online'
 import { Theme } from './Theme'
@@ -33,8 +36,12 @@ function App() {
     [, tick] = useState(0)
   const ticket = route.match(/^\/t\/([A-Z]+-\d+)$/)?.[1],
     command = route.match(/^\/command\/(.+)$/)?.[1],
+    session = route.match(/^\/s\/(.+)$/)?.[1],
+    asking = route.match(/^\/find(?:\/(.*))?$/),
     name =
       ticket ??
+      (session && 'Conversation') ??
+      (asking && 'Search') ??
       (command && decodeURIComponent(command)) ??
       (route === '/reasons'
         ? 'Reasons'
@@ -47,10 +54,21 @@ function App() {
       (alerts ? `(${alerts}) ` : '') + (name && name !== 'Live' ? name + ' - ' : '') + 'Agent factory'
   }, [name, alerts])
   useEffect(() => {
+    const slash = (event: KeyboardEvent) => {
+      const at = event.target as HTMLElement
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || /^(INPUT|SELECT|TEXTAREA)$/.test(at.tagName))
+        return
+      event.preventDefault()
+      location.hash = '#/find'
+    }
+    addEventListener('keydown', slash)
+    return () => removeEventListener('keydown', slash)
+  }, [])
+  useEffect(() => {
     if (before.current !== route) {
       before.current = route
       scrollTo(0, 0)
-      main.current?.focus({ preventScroll: true })
+      if (!route.startsWith('/find')) main.current?.focus({ preventScroll: true })
     }
   }, [route])
   useEffect(() => {
@@ -102,6 +120,12 @@ function App() {
           {data?.demo && <b>Made-up data. </b>}
           {error ? 'Not connected' : ''}
         </p>
+        <a className="search" href="#/find" aria-current={asking ? 'page' : undefined} title="Search ( / )">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M11 11l3.5 3.5M12 7A5 5 0 1 1 2 7a5 5 0 0 1 10 0Z" />
+          </svg>
+          <span>Search</span>
+        </a>
         <Theme />
       </header>
       <main ref={main} tabIndex={-1}>
@@ -119,35 +143,41 @@ function App() {
             be out of date.
           </p>
         )}
-        {data && !data.imported_at ? (
-          <>
-            <h1>Reading the records for the first time</h1>
-            <p className="big">This can take a minute. The page fills in by itself.</p>
-          </>
-        ) : ticket ? (
-          <StoryPage key={ticket} id={ticket} />
-        ) : command ? (
-          <CommandPage key={command} name={decodeURIComponent(command)} />
-        ) : bottlenecks.includes(route) ? (
-          <BottlenecksPage tab={bare && route === '/reviews' ? '/time' : route} bare={bare} />
-        ) : route === '/compare' ? (
-          <ComparePage />
-        ) : route === '/reasons' ? (
-          <ReasonsPage />
-        ) : route !== '/' && route !== '/all' ? (
-          <>
-            <h1>There is no such page</h1>
-            <p>
-              <a href="#/">Go to Live</a>
-            </p>
-          </>
-        ) : !data ? (
-          <Waiting error={error} />
-        ) : route === '/all' ? (
-          <AllPage tickets={data.tickets} />
-        ) : (
-          <LivePage data={data} again={again} />
-        )}
+        <Safe key={route}>
+          {data && !data.imported_at ? (
+            <>
+              <h1>Reading the records for the first time</h1>
+              <p className="big">This can take a minute. The page fills in by itself.</p>
+            </>
+          ) : ticket ? (
+            <StoryPage key={ticket} id={ticket} />
+          ) : command ? (
+            <CommandPage key={command} name={decodeURIComponent(command)} />
+          ) : session ? (
+            <SessionPage key={session} id={decodeURIComponent(session)} />
+          ) : asking ? (
+            <FindPage asked={decodeURIComponent(asking[1] ?? '')} tickets={data?.tickets ?? []} />
+          ) : bottlenecks.includes(route) ? (
+            <BottlenecksPage tab={bare && route === '/reviews' ? '/time' : route} bare={bare} />
+          ) : route === '/compare' ? (
+            <ComparePage />
+          ) : route === '/reasons' ? (
+            <ReasonsPage />
+          ) : route !== '/' && route !== '/all' ? (
+            <>
+              <h1>There is no such page</h1>
+              <p>
+                <a href="#/">Go to Live</a>
+              </p>
+            </>
+          ) : !data ? (
+            <Waiting error={error} />
+          ) : route === '/all' ? (
+            <AllPage tickets={data.tickets} />
+          ) : (
+            <LivePage data={data} again={again} />
+          )}
+        </Safe>
       </main>
       <footer>
         {data && data.notify !== null && <Notify on={data.notify} changed={again} />}

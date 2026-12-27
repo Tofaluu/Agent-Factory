@@ -40,10 +40,13 @@ class Session(TypedDict, total=False):
     # Tokens: new input, reused input, output
     days: dict[str, list[int]]
     parts: dict[str, dict[str, list[int]]]  # by day, then by the ticket or folder it was working in
+    bills: dict[str, dict[str, dict[str, list[int]]]]  # by day, place and price, see prices.py
     total: list[int]  # Codex: the running total so far
+    kept: int  # Codex: of that, input written to its cache
     message: str  # Claude: the answer that the last tokens belong to, its day and its total so far
     message_day: str
     message_use: list[int]
+    message_bill: list
     spent: list[list[int]]  # minute, new tokens
     limits: list[list]  # window in minutes, reset, percent, first and last seen
 
@@ -91,6 +94,14 @@ FILE = re.compile(
 
 def local_day(stamp):
     return dt.datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone().date().isoformat()
+
+
+def billed(state, day, kind, five):
+    """The same tokens by what they cost: new input, input kept for minutes, for hours, read again, and output."""
+    places = state.setdefault("bills", {}).setdefault(day, {})
+    sums = places.setdefault(place_now(state), {}).setdefault(kind, [0] * 5)
+    for i, n in enumerate(five):
+        sums[i] += n
 
 
 def add(state, day, new, reused, output):

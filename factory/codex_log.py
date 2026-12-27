@@ -3,8 +3,8 @@
 import json
 import re
 
-from . import activity
-from .state import TITLE, add, branched, limit, local_day, noted, on_branch, touch
+from . import activity, prices
+from .state import TITLE, add, billed, branched, limit, local_day, noted, on_branch, touch
 
 STAMP = re.compile(rb'"timestamp":"([^"]+)"')
 CODE = re.compile(r'"?exit_code"?\W{1,3}(-?\d+)')
@@ -41,8 +41,8 @@ def read(line, state):
     elif b'"reasoning"' in head or b'"message"' in head or b'"agent_message"' in head:
         activity.item(state, at)
         said(line, state)
-    elif not state.get("model") and b'"turn_context"' in head:
-        state["model"] = json.loads(line)["payload"].get("model")
+    elif b'"turn_context"' in head:  # the model can change from turn to turn
+        state["model"] = json.loads(line)["payload"].get("model") or state.get("model")
     state["before"] = at
 
 
@@ -85,7 +85,13 @@ def counted(entry, state, copied):
     if sum(total) < sum(old):
         old = [0, 0, 0]
     if not copied:
-        add(state, local_day(stamp), *[max(0, now - before) for now, before in zip(total, old, strict=True)])
+        more = [max(0, now - before) for now, before in zip(total, old, strict=True)]
+        add(state, local_day(stamp), *more)
+        size = (told["info"].get("last_token_usage") or {}).get("input_tokens", 0)
+        kept = min(more[0], max(0, use.get("cache_write_input_tokens", 0) - state.get("kept", 0)))
+        bill = [more[0] - kept, kept, 0, more[1], more[2]]
+        billed(state, local_day(stamp), prices.kind(state.get("model"), size), bill)
+    state["kept"] = use.get("cache_write_input_tokens", 0)
     state["last"], state["total"] = stamp, total
 
 

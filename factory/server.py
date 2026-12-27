@@ -250,7 +250,7 @@ def patterns():
 def costs(days: int = Query(30, ge=1, le=3650)):
     return {
         part: ask("costs_" + part, days=days, today=dt.date.today())
-        for part in ("days", "work", "tickets", "folders", "sessions")
+        for part in ("days", "work", "tickets", "folders", "sessions", "models")
     }
 
 
@@ -271,6 +271,23 @@ def command(name: str = Query(max_length=200), days: int = Query(7, ge=1, le=365
     if not found:
         raise HTTPException(404, "That did not run in this time")
     return found
+
+
+@app.get("/api/session")
+def session(id: str = Query(max_length=200)):
+    """One conversation or helper: what it was for, and what its time and tokens went to."""
+    if not (found := ask("session", id=id)):
+        raise HTTPException(404, "There is no such conversation")
+    parts = ("time", "files", "runs", "tickets", "helpers")
+    return found[0] | {part: ask("session_" + part, id=id) for part in parts}
+
+
+@app.get("/api/names")
+def names():
+    """Everything that can be searched for. Tickets are in /api/now already."""
+    span = {"days": 3650, "today": dt.date.today()}
+    found = {part: ask("find_" + part) for part in ("sessions", "files", "problems")}
+    return found | {"commands": commands.by_script(ask("commands", **span))}
 
 
 @app.get("/api/conclusions")

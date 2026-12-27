@@ -65,7 +65,8 @@ test('Bottlenecks begins with conclusions, and a ticket opens from there', async
 for (const [route, heading] of [
   ['/all', /./],
   ['/time', /of agent time/],
-  ['/tokens', /new tokens read/],
+  ['/tokens', /at API prices/],
+  ['/find/seat', /Search/],
   ['/reviews', /pass their first review/],
   ['/compare', /./],
   ['/reasons', /./],
@@ -99,4 +100,32 @@ test('a command opens to its tickets and agents', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'For what' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'By whom' })).toBeVisible()
   expect(await fits(page)).toBe(true)
+})
+
+test('cost can be shown in tokens, and a conversation opens from there', async ({ page }) => {
+  await page.goto('./#/tokens')
+  await page.getByRole('button', { name: 'Tokens' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/new tokens read/)
+  await page.getByRole('button', { name: 'Dollars' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^\$[\d,.]+ at API prices/)
+  const biggest = page.locator('.bars a[href^="#/s/"]').first(),
+    name = await biggest.textContent()
+  await biggest.click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name!)
+  await expect(page.getByText(/^Began/)).toBeVisible()
+  expect(await fits(page)).toBe(true)
+})
+
+test('the search answers while typing, and "/" opens it', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await page.keyboard.press('/')
+  await page.getByRole('searchbox').fill('seat')
+  await expect(page.getByRole('heading', { name: /^Tickets/ })).toBeVisible()
+  await page.locator('.found a[href^="#/t/"]').first().click()
+  await expect(page.getByRole('heading', { name: 'What happened' })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('searchbox')).toHaveValue('seat')
+  await page.getByRole('searchbox').fill('zzzz')
+  await expect(page.getByText('Nothing has these words')).toBeVisible()
 })

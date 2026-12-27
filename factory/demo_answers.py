@@ -28,6 +28,11 @@ def collect(home, path):
         for days in SPANS
         for run in ask(f"/api/time?days={days}")["runs"]
     ]
+    names = ask("/api/names")
+    paths += ["/api/names"]
+    paths += [f"/api/command?name={quote(c['name'], safe='')}&days=3650" for c in names["commands"]]
+    paths += [f"/api/session?id={quote(s['id'], safe='')}" for s in names["sessions"]]
+    paths = list(dict.fromkeys(paths))
     today = dt.date.today()
     since = (today - dt.date.fromisoformat(ask("/api/changes")[0]["day"])).days
     length = min(14, since + 1)

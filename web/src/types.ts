@@ -229,6 +229,8 @@ export interface Tokens {
   new_input: number
   reused_input: number
   output: number
+  dollars: number // at the makers' API prices
+  unpriced: number // tokens of models without a known price
 }
 export type Tool = 'codex' | 'claude'
 export interface Story {
@@ -276,10 +278,17 @@ export interface Compared {
   causes: { cause: Cause | 'none'; before: number; after: number }[]
 }
 export interface Costs {
+  models: (Tokens & { tool: Tool; model: string })[]
   days: (Tokens & { day: string; tool: Tool })[]
   work: (Tokens & { tool: Tool; work: string; sessions: number })[]
   folders: (Tokens & { folder: string; name: string | null; folders: number; sessions: number })[]
-  tickets: (Tokens & { id: string; title: string; review_input: number; reviews: number })[]
+  tickets: (Tokens & {
+    id: string
+    title: string
+    review_input: number
+    review_dollars: number
+    reviews: number
+  })[]
   sessions: (Tokens & {
     id: string
     tool: Tool
@@ -291,4 +300,47 @@ export interface Costs {
     started_at: string
     last_day: string
   })[]
+}
+/** One conversation or helper. */
+export interface Session extends Tokens {
+  id: string
+  tool: Tool
+  agent: string
+  goal: string | null
+  work: string
+  model: string | null
+  folder: string | null
+  started_at: string
+  last_active: string
+  ticket_id: string | null
+  title: string | null
+  parent: string | null
+  parent_name: string | null
+  time: { kind: Kind; seconds: number }[]
+  files: { name: string; times: number }[]
+  runs: { name: string; times: number; seconds: number; failed: number }[]
+  tickets: (Tokens & { id: string | null; title: string | null; folder: string | null })[]
+  helpers: (Tokens & {
+    id: string
+    tool: Tool
+    agent: string
+    goal: string | null
+    ticket_id: string | null
+    started_at: string
+  })[]
+}
+/** Everything that the search looks through. */
+export interface Names {
+  sessions: {
+    id: string
+    tool: Tool
+    agent: string
+    goal: string | null
+    ticket_id: string | null
+    folder: string | null
+    started_at: string
+  }[]
+  files: { name: string; times: number; last: string; tickets: string[] }[]
+  problems: { id: string; summary: string; topic: string | null; ticket_id: string; day: string | null }[]
+  commands: Command[]
 }

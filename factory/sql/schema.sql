@@ -107,11 +107,25 @@ CREATE TABLE IF NOT EXISTS session_days (
   new_input  bigint NOT NULL CHECK (new_input >= 0),
   reused_input bigint NOT NULL CHECK (reused_input >= 0),
   output     bigint NOT NULL CHECK (output >= 0),
+  dollars    double precision NOT NULL,       -- at the makers' API prices
+  unpriced   bigint NOT NULL,                 -- tokens of models without a known price
   place      text NOT NULL DEFAULT '',      -- the part of a shared conversation that went to one ticket, or to a folder without one; empty for the rest
   PRIMARY KEY (session_id, day, place));
 
+-- The same by model, which can change within a conversation.
+CREATE TABLE IF NOT EXISTS model_days (
+  session_id text NOT NULL REFERENCES sessions DEFERRABLE INITIALLY DEFERRED,
+  day        date NOT NULL,
+  model      text NOT NULL,
+  new_input  bigint NOT NULL,
+  reused_input bigint NOT NULL,
+  output     bigint NOT NULL,
+  dollars    double precision NOT NULL,
+  unpriced   bigint NOT NULL,
+  PRIMARY KEY (session_id, day, model));
+
 -- Tokens with the ticket they went to: the session's own, or for a shared conversation the one whose folder it last worked in.
-CREATE OR REPLACE VIEW used AS SELECT s.id AS session_id, s.tool, s.work, t.id AS ticket_id, CASE WHEN t.id IS NULL THEN coalesce(s.folder, nullif(d.place, '')) END AS folder, d.day, d.new_input, d.reused_input, d.output
+CREATE OR REPLACE VIEW used AS SELECT s.id AS session_id, s.tool, s.work, t.id AS ticket_id, CASE WHEN t.id IS NULL THEN coalesce(s.folder, nullif(d.place, '')) END AS folder, d.day, d.new_input, d.reused_input, d.output, d.dollars, d.unpriced
   FROM session_days d JOIN sessions s ON s.id = d.session_id LEFT JOIN tickets t ON t.id = coalesce(s.ticket_id, nullif(d.place, ''));
 
 -- How much of a usage limit was used, one row for each step. Codex writes it down all the time; Claude only when the limit is reached.

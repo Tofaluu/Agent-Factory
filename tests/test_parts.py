@@ -21,6 +21,7 @@ from factory import (
     fetched,
     github,
     importer,
+    prices,
     pulls,
     sessions,
     state,
@@ -703,6 +704,49 @@ class Fetching(unittest.TestCase):
             self.assertRaisesRegex(RuntimeError, "Install PostgreSQL"),
         ):
             fetched.programs()
+
+
+class Prices(unittest.TestCase):
+    def test_a_request_is_priced_by_its_model_and_its_size(self):
+        for model, size, fast, want in (
+            ("claude-opus-5-6", 900_000, False, [4, 5, 8, 0.2, 20]),
+            ("claude-opus-5-6[1m]", 10, True, [8, 10, 16, 0.4, 40]),
+            ("claude-haiku-4-5-20251001", 10, False, [1, 1.25, 2, 0.1, 5]),
+            ("claude-haiku-5-5", 100_000, False, [0.1, 0.125, 0.2, 0.01, 0.5]),
+            ("claude-haiku-5-5", 100_001, False, [0.5, 0.625, 1, 0.05, 2.5]),
+            ("gpt-6.2-sol", 272_001, False, [4, 5, 8, 0.2, 15]),
+            ("somebody-elses", 10, False, None),
+            ("claude-haiku-5-5", 10, True, None),  # nobody says what that costs
+            (None, 10, False, None),
+        ):
+            self.assertEqual(prices.price(prices.kind(model, size, fast)), want, (model, size, fast))
+
+    def test_claude_is_billed_once_for_an_answer_in_several_pieces(self):
+        state = {"days": {}}
+
+        def use(output):
+            kept = {"ephemeral_1h_input_tokens": 100_000, "ephemeral_5m_input_tokens": 200_000}
+            sums = {"input_tokens": 50_000, "cache_creation_input_tokens": 300_000}
+            more = {"cache_read_input_tokens": 1_000_000, "output_tokens": output, "cache_creation": kept}
+            return {"id": "m", "model": "claude-opus-5-6", "usage": sums | more}
+
+        for output in (10, 100_000):
+            claude_log.counted("2026-05-01", use(output), state)
+        dollars, tokens = prices.worth(state["bills"]["2026-05-01"][""])
+        self.assertAlmostEqual(dollars, 0.05 * 4 + 0.2 * 5 + 0.1 * 8 + 1 * 0.2 + 0.1 * 20)
+        self.assertEqual(tokens, sum(state["days"]["2026-05-01"]))
+
+    def test_codex_is_billed_by_the_model_of_the_turn(self):
+        state = {"days": {}, "total": [0, 0, 0]}
+        for model, total, size in (("gpt-6-luna", 1_000_000, 200_000), ("gpt-6.2-sol", 2_000_000, 300_000)):
+            state["model"] = model
+            info = {
+                "total_token_usage": {"input_tokens": total, "cached_input_tokens": 0, "output_tokens": 0},
+                "last_token_usage": {"input_tokens": size},
+            }
+            entry = {"timestamp": "2026-05-01T12:00:00Z", "payload": {"info": info}}
+            codex_log.counted(entry, state, False)
+        self.assertAlmostEqual(prices.worth(state["bills"]["2026-05-01"][""])[0], 0.1 + 4)
 
 
 if __name__ == "__main__":

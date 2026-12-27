@@ -126,7 +126,7 @@ export function Bars({
 }: {
   rows: { key: string; label: ReactNode; size: number; text: string; tone?: string }[]
 }) {
-  const most = Math.max(1, ...rows.map((r) => r.size))
+  const most = Math.max(0, ...rows.map((r) => r.size)) || 1
   return (
     <ul className="bars">
       {rows.map((r) => (
@@ -153,7 +153,7 @@ export function Stacks({
     parts: { name: string; tone: string; size: number; text: string }[]
   }[]
 }) {
-  const most = Math.max(1, ...rows.map((r) => r.parts.reduce((n, p) => n + p.size, 0)))
+  const most = Math.max(0, ...rows.map((r) => r.parts.reduce((n, p) => n + p.size, 0))) || 1
   return (
     <ul className="stacks">
       {rows.map((r) => (
@@ -232,7 +232,7 @@ export function Columns({
 }) {
   const [at, setAt] = useState<number | null>(null)
   const total = (c: Column) => c.parts.reduce((n, p) => n + p.size, 0),
-    top = tidy(Math.max(1, ...columns.map(total)))
+    top = tidy(Math.max(0, ...columns.map(total)) || 1)
   const names = columns[0]?.parts ?? [],
     every = Math.ceil(columns.length / 8),
     shown = at === null ? undefined : columns[at]
@@ -305,7 +305,7 @@ export function Columns({
                 <tr key={c.key}>
                   <td>{c.label}</td>
                   {c.parts.map((p) => (
-                    <td key={p.name}>{p.size.toLocaleString()}</td>
+                    <td key={p.name}>{p.size.toLocaleString(undefined, { maximumFractionDigits: 2 })}</td>
                   ))}
                 </tr>
               ))}

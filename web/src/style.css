@@ -556,7 +556,32 @@ td:first-child {
   padding-left: 0;
 }
 
+header .search {
+  gap: 8px;
+  font-size: 14px;
+}
+input.find {
+  width: 100%;
+  max-width: 680px;
+  font-size: 18px;
+}
+.found ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.found li {
+  margin: 0 0 8px;
+  max-width: 100ch;
+}
+
 @media (max-width: 760px) {
+  header .search {
+    margin-left: auto;
+  }
+  header .search span {
+    display: none;
+  }
   .rows a,
   .rows.plain a {
     grid-template-columns: max(64px, var(--id, 0px)) minmax(0, 1fr);
@@ -564,9 +589,6 @@ td:first-child {
   .rows a > :nth-child(n + 3) {
     grid-column: 2;
     text-align: left;
-  }
-  header .theme {
-    margin-left: auto;
   }
   nav {
     order: 1;
@@ -1042,6 +1064,7 @@ progress {
   opacity: 0.3;
 }
 .pick button svg,
+.search svg,
 .theme svg {
   display: block;
   width: 18px;
