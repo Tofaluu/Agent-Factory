@@ -12,8 +12,8 @@ class Floor:
     def __init__(self): self.logs, self.paths, self.read_at, self.listed_at, self.lock = {}, [], 0, 0, threading.Lock()
 
     def load(self, db):
-        """Starts from what the importer has read, so that no log is read twice."""
-        self.logs = {r["path"]: (r["position"], r["state"]) for r in db.execute("SELECT path, position, state FROM log_positions")}
+        """Starts from what the importer has read, so that no log is read twice. After an update of this app, what the old one read does not count."""
+        self.logs = {r["path"]: (r["position"], r["state"]) for r in db.execute("SELECT path, position, state FROM log_positions") if r["state"].get("reader") == sessions.READER}
 
     def refresh(self, db):
         with self.lock:
@@ -55,7 +55,7 @@ class Floor:
             name = p["tool"].title() if first else named(p); key = p["id"] if first else (top["id"], name, p["ticket"], p["about"])
             while key in lanes and p["acts"] and lanes[key]["acts"] and p["acts"][0][0] < lanes[key]["acts"][-1][1] and lanes[key]["acts"][0][0] < p["acts"][-1][1]: key = (key, "beside")          # both at once: two lanes
             l = lanes.setdefault(key, {"id": p["id"], "name": name, "tool": p["tool"], "lead": first, "group": top["id"], "ticket": p["ticket"], "folder": p["folder"], "about": p["about"], "jobs": 0, "acts": [], "runs": [], "spent": [], "now": None, "since": None})
-            l["jobs"] += 1; l["acts"] += p["acts"]; l["acts"].sort(); l["runs"] += [[r[0], r[1] and min(r[1], end - r[0]), r[2]] for r in p["state"].get("runs", ()) if start <= r[0] < end and r[2] != activity.TOGETHER]; l["spent"] += [t for t in p["state"].get("spent", ()) if start - 59 <= t[0] < end]
+            l["jobs"] += 1; l["acts"] += p["acts"]; l["acts"].sort(); l["runs"] += [[r[0], r[1] and min(r[1], end - r[0]), r[2]] for r in p["state"].get("runs", ()) if start <= r[0] < end and r[2] not in ("", activity.TOGETHER)]; l["spent"] += [t for t in p["state"].get("spent", ()) if start - 59 <= t[0] < end]
             if p["going"]: l["now"], l["since"] = p["going"][-1][2:], p["going"][-1][0]
             elif first and end >= now and not l["now"]: l["now"], l["since"] = ["helpers" if p["id"] in busy else "yours", ""], p["state"].get("upto")
         groups = {l["group"] for l in lanes.values()}

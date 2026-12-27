@@ -103,7 +103,7 @@ def returned(state, at, key):
         runs = state.setdefault("runs", [])
         if first and (old := timed(state, first, name)): old[1] = max(old[1], min(at - first, 7200))
         elif len(names) < 2: runs.append([start, at - start, name])
-        else: runs += [[start, None, n] for n in names if n] + [[start, at - start, TOGETHER]]
+        else: runs += [[start, None, n] for n in names] + [[start, at - start, TOGETHER]]
     if at - start >= SHORT or kind == "write": put(state, state["upto"], start, "think"); put(state, start, at, kind, name)
     return start, name
 
@@ -120,6 +120,19 @@ def asks_for(state, at, given):
     """The command it asks about. After a long silence the same number is more likely to be something else."""
     known = [state["left"][n] for m in ASKED.findall(given[:4000]) if (n := next(filter(None, m))) in state.get("left", {})]
     return next((k[:2] for k in known if at - k[2] <= 900), None)
+
+
+def split(whole, names, alone):
+    """An estimate of how a command's time went to its scripts: by how long each usually takes alone, and never more than it ever took
+    alone. alone: the seconds of each script's own runs. What is left over goes to those that are not known, or to code without a name."""
+    middle = lambda found: sorted(found)[len(found) // 2]; usual = middle([n for found in alone.values() for n in found] or [1]); known = {n: alone[n] for n in names if len(alone.get(n, ())) > 2}
+    weight = {n: max(1, middle(known[n]) if n in known else usual) for n in names}; out = {}; left = whole
+    while weight:
+        share = left / sum(weight.values()); full = [n for n in weight if n in known and weight[n] * share > max(known[n])]
+        if not full: out |= {n: round(w * share) for n, w in weight.items()}; left = 0; break
+        for n in full: out[n] = max(known[n]); left -= out[n]; del weight[n]
+    if left > 0: out[""] = out.get("", 0) + round(left)
+    return out
 
 
 def ran_behind(state, at, start, name):

@@ -122,7 +122,7 @@ export function LivePage({ data, again: reload }: { data: Now; again: () => void
             {more && <Details lane={l} at={moment} />}
           </div> })}
           {rest.length > 0 && <div className="lane off"><button type="button" className="lane-name" aria-expanded={false} onClick={() => setAll([...all, g])}><span>{rest.length} smaller helpers</span></button>
-            <Track lane={together(rest)} start={f.start} end={f.end} at={moment} onPick={(text, x, y) => setTip({ text, x, y })} /><span className="lane-now" /><span className="lane-tokens">{compact(rest.reduce((n, l) => n + spent(l, moment), 0))}</span></div>}
+            <Track lane={together(rest)} start={f.start} end={f.end} at={moment} onPick={(text, x, y) => setTip({ text, x, y })} /><span className="lane-now" /><span className="lane-tokens">{(n => n ? compact(n) : '')(rest.reduce((n, l) => n + spent(l, moment), 0))}</span></div>}
           {!rest.length && helpers.length > FEW + 2 && <button type="button" className="plain more" onClick={() => setAll(all.filter(x => x !== g))}>Show fewer</button>}</div> })}
       <div className="ticks" aria-hidden="true"><div>{ticks(f.start, f.end).filter(t => Math.abs((100 * (t - f.start)) / (f.end - f.start) - place) > 7).map(t => <span key={t} style={{ left: (100 * (t - f.start)) / (f.end - f.start) + '%' }}>{clock(t)}</span>)}</div><em>New tokens</em></div>
       <div className="needle" aria-hidden="true"><i style={{ left: place + '%' }}><b style={{ transform: `translateX(-${place}%)` }}>{live ? 'Now' : clock(moment)}</b></i></div>

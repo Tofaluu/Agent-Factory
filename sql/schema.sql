@@ -91,7 +91,8 @@ CREATE TABLE IF NOT EXISTS runs (
   session_id text NOT NULL REFERENCES sessions DEFERRABLE INITIALLY DEFERRED,
   started_at timestamptz NOT NULL,
   day        date NOT NULL,
-  seconds    integer CHECK (seconds >= 0),   -- empty when it was one of several in a command
+  seconds    integer NOT NULL CHECK (seconds >= 0),
+  estimated  boolean NOT NULL,            -- it was one of several in a command, whose time was split
   name       text NOT NULL,
   PRIMARY KEY (session_id, started_at, name));
 

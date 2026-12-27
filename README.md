@@ -57,7 +57,7 @@ Decisions worth knowing:
   by the folder it last used, which is an estimate. Folders without a ticket are listed by name, or by their heading in `STATE.md` (`US-04 · Night` names US04-lamps), and the rest is shown as "not connected".
 - **Nothing private is stored.** From session logs it keeps numbers, times, folders, model and agent names, the names of the files written and the scripts run, and the few words a helper was started with ("Review the lamps"), never what was said or the commands themselves.
 - **Thinking is what is left over.** The logs say when a command starts and ends. The rest of a turn, up to the next step, counts as thinking, and so do commands shorter than five seconds. The time before a file is written, or before a very long command, counts as writing.
-- **A long command is followed.** Codex lets it run and asks for it again later. It counts until Codex last heard of it. Each script in a command is counted, but with several in one, only the time of all together is known; a + beside a time says so.
+- **A long command is followed.** Codex lets it run and asks for it again later. It counts until Codex last heard of it. Each script in a command is counted, but with several in one, only the time of all together is known. Bottlenecks splits it by how long each usually takes alone and marks that with ~. Live leaves it out and marks that with +.
 - **Suggested reasons are marked.** A model can read the findings once and suggest a reason for each (`suggested_causes.json` in the data folder, optional
   and not in this repository). Yours always win.
 - **One answer is enough.** When you give a finding a reason, others with the same name get it too, as long as all reasons for that name agree.

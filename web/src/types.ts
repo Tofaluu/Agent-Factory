@@ -44,7 +44,7 @@ export interface Patterns {
 }
 export interface Times {
   days: { day: string; kind: Kind; seconds: number }[]
-  runs: { name: string; times: number; seconds: number; shared: number }[]
+  runs: { name: string; times: number; seconds: number; about: boolean | null }[]
   tickets: { id: string; title: string; seconds: number; kinds: Partial<Record<Kind, number>> }[]
 }
 export interface Change { id: number; day: string; text: string }
