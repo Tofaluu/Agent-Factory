@@ -36,7 +36,7 @@ function Time({ days }: { days: number }) {
     <Stacks rows={sum.map(({ k, n }) => ({ key: k, label: <><i className={'dot k-' + k} />{kindWords[k]}</>, text: `${span(n)}, ${percent(n, all)}`, parts: [{ name: kindWords[k], tone: 'k-' + k, size: n, text: span(n) }] }))} />
     {days > 1 && <><h2>By day</h2><Columns columns={byDay([...new Set(data.days.map(d => d.day))], day => used.map(k => ({ name: kindWords[k], tone: 'k-' + k, size: (at.get(day + k) ?? 0) / 3600 })))} format={n => (n ? (n % 1 ? span(n * 3600) : n + ' h') : '0')} title="Time by day" /></>}
     <div className="two">
-      <section><h2>What ran the longest</h2>{data.runs.length ? <Bars rows={data.runs.slice(0, 10).map(r => ({ key: r.name, label: r.name, size: r.seconds, tone: 'k-run', text: `${span(r.seconds)}, ${r.times}×` }))} /> : <p>Nothing over a minute.</p>}</section>
+      <section><h2>What took the most time</h2>{data.runs.length ? <><Bars rows={data.runs.slice(0, 10).map(r => ({ key: r.name, label: r.name, size: r.seconds, tone: 'k-run', text: `${span(r.seconds)}${r.shared ? '+' : ''}, ${r.times}×` }))} />{data.runs.slice(0, 10).some(r => r.shared) && <p className="quiet">+ also ran in one command with others</p>}</> : <p>Nothing over a minute.</p>}</section>
       <section><h2>Tickets that took the longest</h2>{data.tickets.length ? <Stacks rows={data.tickets.map(t => ({ key: t.id, label: <><a href={'#/t/' + t.id}>{t.id}</a> {t.title}</>, text: span(t.seconds), parts: kinds.map(k => ({ name: kindWords[k], tone: 'k-' + k, size: t.kinds[k] ?? 0, text: span(t.kinds[k] ?? 0) })) }))} /> : <p>No work on a ticket.</p>}</section>
     </div>
   </>

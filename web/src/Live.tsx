@@ -7,7 +7,7 @@ import { clock, compact, kindWords, plural, span } from './words'
 
 const kinds: Kind[] = ['think', 'write', 'run', 'wait', 'you'], ranges = [1, 2, 4, 12, 24], FEW = 6, SPEED = 60                 // replay: a minute each second for an hour, faster for more
 const doing = (now: [string, string] | null) => !now ? '' : now[0] === 'helpers' ? 'Waiting for helpers' : now[0] === 'yours' || now[0] === 'you' ? 'Waiting for you' : kindWords[now[0] as Kind] + (now[1] ? ' ' + now[1] : '')
-const working = (l: Lane, at: number, live: boolean) => live ? l.now && l.now[0] !== 'yours' && l.now[0] !== 'helpers' && l.now[0] !== 'you' : l.acts.some(a => a[0] <= at && a[1] > at)
+const working = (l: Lane, at: number, live: boolean) => live ? l.now && l.now[0] !== 'yours' && l.now[0] !== 'helpers' && l.now[0] !== 'you' : l.acts.some(a => a[0] <= at && a[1] > at && a[2] !== 'you')
 
 /** What a lane was doing at a moment of the past. */
 function then(l: Lane, at: number): [string, string] | null {
@@ -44,16 +44,16 @@ function Details({ lane, at }: { lane: Lane; at: number }) {
   return <div className="lane-more" id={'more-' + lane.id}>
     <div><h3>Time</h3>{time.map(([k, n]) => <p key={k}><i className={'dot k-' + k} />{kindWords[k]}<b>{span(n)}</b></p>)}{!time.length && <p className="quiet">Did nothing itself</p>}</div>
     <div><h3>Last steps</h3>{last.map(a => <p key={a[0]}><span className="quiet">{clock(a[0])}</span> {kindWords[a[2]]} {a[3]}</p>)}{!last.length && <p className="quiet">No named files or scripts</p>}</div>
-    <div><h3>Ran most</h3>{runs.slice(0, 5).map(r => <p key={r.name}>{r.name}<b>{r.times}×</b></p>)}{!runs.length && <p className="quiet">Nothing with a name</p>}</div>
+    <div><h3>Ran most</h3>{runs.slice(0, 5).map(r => <p key={r.name}>{r.name}<b>{r.times}×</b></p>)}{!runs.length && <p className="quiet">Nothing twice</p>}</div>
     {(lane.ticket || lane.about || lane.jobs > 1) && <p className="wide">{lane.jobs > 1 && `${plural(lane.jobs, 'agent')} one after another. `}{lane.ticket && <a href={'#/t/' + lane.ticket}>Open {lane.ticket}</a>}{!lane.ticket && lane.about}</p>}
   </div>
 }
 
 const share = (lanes: Lane[], at: number) => kinds.map(k => [k, lanes.reduce((n, l) => n + l.acts.reduce((m, a) => m + (a[2] === k ? Math.max(0, Math.min(a[1], at) - a[0]) : 0), 0), 0)] as const).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1])
 function again(lanes: Lane[], at: number) {
-  const seen = new Map<string, { name: string; times: number; seconds: number }>()
-  for (const l of lanes) for (const [t, s, name] of l.runs) if (t < at) { const r = seen.get(name) ?? { name, times: 0, seconds: 0 }; r.times++; r.seconds += Math.min(s, at - t); seen.set(name, r) }
-  return [...seen.values()].filter(r => r.times > 1).sort((a, b) => b.seconds - a.seconds)
+  const seen = new Map<string, { name: string; times: number; seconds: number; shared: boolean }>()
+  for (const l of lanes) for (const [t, s, name] of l.runs) if (t < at) { const r = seen.get(name) ?? { name, times: 0, seconds: 0, shared: false }; r.times++; if (s === null) r.shared = true; else r.seconds += Math.min(s, at - t); seen.set(name, r) }
+  return [...seen.values()].filter(r => r.times > 1).sort((a, b) => b.times - a.times || b.seconds - a.seconds)
 }
 /** Round moments to mark, at most seven. */
 function ticks(start: number, end: number) {
@@ -73,7 +73,7 @@ export function LivePage({ data, again: reload }: { data: Now; again: () => void
   const { data: floor, error } = useData<Floor>(`/api/live?hours=${hours}${until ? '&end=' + until : ''}`, until ? 60000 : 2000)
   const [at, setAt] = useState<number | null>(null), [playing, setPlaying] = useState(false), [open, setOpen] = useState<string | null>(null), [all, setAll] = useState<string[]>([])
   const [tip, setTip] = useState({ text: '', x: 0, y: 0 }), held = useRef<Floor | null>(null)
-  if (at === null) held.current = floor                                                                       // while looking back, the picture stands still
+  if (at === null && floor) held.current = floor                                                                       // while looking back, the picture stands still
   const f = held.current ?? floor, live = at === null && !until, moment = at ?? f?.end ?? 0
   useEffect(() => {
     if (!playing || !f) return
@@ -113,7 +113,7 @@ export function LivePage({ data, again: reload }: { data: Now; again: () => void
         return <div key={g} className="crew">{[...mine.filter(l => l.lead), ...shown].map(l => {
           const now = live ? l.now : then(l, moment), begun = l.lead || (l.acts[0]?.[0] ?? 0) < moment, more = open === l.id
           return <div key={l.id} className={'lane' + (l.lead ? ' lead' : '') + (now && now[0] !== 'yours' ? '' : ' off')}>
-            <button type="button" className="lane-name" aria-expanded={more} aria-controls={'more-' + l.id} onClick={() => setOpen(more ? null : l.id)}><span>{l.name}</span>{l.ticket && !l.name.includes(l.ticket) && <small>{l.ticket}</small>}{!l.ticket && l.about && <small className="about" title={l.about}>{l.about}</small>}</button>
+            <button type="button" className="lane-name" aria-expanded={more} aria-controls={'more-' + l.id} onClick={() => setOpen(more ? null : l.id)}><span title={l.name}>{l.name}</span>{l.ticket && !l.name.includes(l.ticket) && <small>{l.ticket}</small>}{!l.ticket && l.about && <small className="about" title={l.about}>{l.about}</small>}</button>
             <Track lane={l} start={f.start} end={f.end} at={moment} onPick={(text, x, y) => setTip({ text, x, y })} />
             <span className="lane-now">{now ? <><i className={'dot k-' + (now[0] === 'helpers' ? 'wait' : now[0] === 'yours' ? 'none' : now[0])} /><span>{doing(now)}</span></> : <span>{begun && !l.lead ? 'Done' : ''}</span>}</span>
             <span className="lane-tokens">{begun && spent(l, moment) ? compact(spent(l, moment)) : ''}</span>
@@ -122,7 +122,7 @@ export function LivePage({ data, again: reload }: { data: Now; again: () => void
           {rest.length > 0 && <div className="lane off"><button type="button" className="lane-name" aria-expanded={false} onClick={() => setAll([...all, g])}><span>{rest.length} smaller helpers</span></button>
             <Track lane={together(rest)} start={f.start} end={f.end} at={moment} onPick={(text, x, y) => setTip({ text, x, y })} /><span className="lane-now" /><span className="lane-tokens">{compact(rest.reduce((n, l) => n + spent(l, moment), 0))}</span></div>}
           {!rest.length && helpers.length > FEW + 2 && <button type="button" className="plain more" onClick={() => setAll(all.filter(x => x !== g))}>Show fewer</button>}</div> })}
-      <div className="ticks" aria-hidden="true"><div>{ticks(f.start, f.end).filter(t => Math.abs((100 * (t - f.start)) / (f.end - f.start) - place) > 7).map(t => <span key={t} style={{ left: (100 * (t - f.start)) / (f.end - f.start) + '%' }}>{clock(t)}</span>)}</div></div>
+      <div className="ticks" aria-hidden="true"><div>{ticks(f.start, f.end).filter(t => Math.abs((100 * (t - f.start)) / (f.end - f.start) - place) > 7).map(t => <span key={t} style={{ left: (100 * (t - f.start)) / (f.end - f.start) + '%' }}>{clock(t)}</span>)}</div><em>New tokens</em></div>
       <div className="needle" aria-hidden="true"><i style={{ left: place + '%' }}><b style={{ transform: `translateX(-${place}%)` }}>{live ? 'Now' : clock(moment)}</b></i></div>
     </div>}
 
@@ -133,7 +133,7 @@ export function LivePage({ data, again: reload }: { data: Now; again: () => void
     {lanes.length > 0 && <div className="three">
       <Chart title="Where time goes" empty="Nothing yet" rows={time.map(([k, n]) => ({ key: k, name: kindWords[k], size: n, text: span(n), tone: 'k-' + k }))} />
       <Chart title="Most tokens" empty="Nothing yet" rows={tokens.slice(0, 5).map(({ l, n }) => ({ key: l.id, name: l.name + (l.ticket ? l.name.includes(l.ticket) ? '' : ' ' + l.ticket : l.about ? ', ' + l.about : ''), size: n, text: compact(n) }))} />
-      <Chart title="Done again and again" empty="Nothing ran twice" rows={runs.slice(0, 5).map(r => ({ key: r.name, name: r.name, size: r.seconds, text: `${r.times}×, ${span(r.seconds)}`, tone: 'k-run' }))} />
+      <Chart title="Done again and again" empty="Nothing ran twice" rows={runs.slice(0, 5).map(r => ({ key: r.name, name: r.name, size: r.times, text: `${r.times}×${r.seconds ? `, ${span(r.seconds)}${r.shared ? '+' : ''}` : ''}`, tone: 'k-run' }))} />
     </div>}
     {tip.text && <div className="hint" style={{ left: Math.min(tip.x + 12, innerWidth - 260), top: tip.y + 16 }}>{tip.text}</div>}
   </>

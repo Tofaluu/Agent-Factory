@@ -25,7 +25,9 @@ class Floor:
                 known = self.logs.get(str(path))
                 try:
                     if known and path.stat().st_size == known[0]: continue
-                    position, state, _ = sessions.read_log(path, known, tool); self.logs[str(path)] = (position, state)
+                    position, state, _ = sessions.read_log(path, known, tool)
+                    if "subagents" in path.parts and not state.get("title") and (title := sessions.titled(path)): state["title"] = title
+                    self.logs[str(path)] = (position, state)
                 except OSError: continue                                  # locked or gone just now: next time
             self.read_at = time.time()
 
@@ -37,7 +39,7 @@ class Floor:
         launched = [(t, sessions.key_of(p, s)) for p, s in logs for t in s.get("launched", ())]; people = {}
         for path, s in logs:
             key = sessions.key_of(path, s); going = activity.current(s, now) if end >= now else []
-            acts = [a for a in s.get("acts", ()) if a[1] > start and a[0] < end] + going
+            acts = [[max(a[0], start), min(a[1], end), *a[2:]] for a in [*s.get("acts", ()), *going] if a[1] > start and a[0] < end]
             row = known.get(key) or {}; people[key] = {"id": key, "tool": s["tool"], "acts": acts, "going": going, "state": s,
                 "parent": row.get("parent") or sessions.parent_of(path, s) or (sessions.launcher(activity.seconds(s["at"]), launched) if s.get("by_hand") else None),
                 "ticket": row.get("ticket_id") or ticket_in(s.get("cwd", "")), "folder": row.get("folder"), "about": row.get("about"), "agent": row.get("agent") or s.get("agent") or s.get("title") or s["tool"], "work": row.get("work", "unknown")}
@@ -51,19 +53,23 @@ class Floor:
             top = lead(p); first = p is top and not p["parent"] and p["agent"] == p["tool"] and p["work"] in ("coordinate", "unknown")
             if not p["acts"] and not (first and p["id"] in busy): continue
             name = p["tool"].title() if first else named(p); key = p["id"] if first else (top["id"], name, p["ticket"], p["about"])
+            while key in lanes and p["acts"] and lanes[key]["acts"] and p["acts"][0][0] < lanes[key]["acts"][-1][1] and lanes[key]["acts"][0][0] < p["acts"][-1][1]: key = (key, "beside")          # both at once: two lanes
             l = lanes.setdefault(key, {"id": p["id"], "name": name, "tool": p["tool"], "lead": first, "group": top["id"], "ticket": p["ticket"], "folder": p["folder"], "about": p["about"], "jobs": 0, "acts": [], "runs": [], "spent": [], "now": None, "since": None})
-            l["jobs"] += 1; l["acts"] += p["acts"]; l["runs"] += [r for r in p["state"].get("runs", ()) if start <= r[0] < end]; l["spent"] += [t for t in p["state"].get("spent", ()) if start - 59 <= t[0] < end]
+            l["jobs"] += 1; l["acts"] += p["acts"]; l["acts"].sort(); l["runs"] += [[r[0], r[1] and min(r[1], end - r[0]), r[2]] for r in p["state"].get("runs", ()) if start <= r[0] < end and r[2] != activity.TOGETHER]; l["spent"] += [t for t in p["state"].get("spent", ()) if start - 59 <= t[0] < end]
             if p["going"]: l["now"], l["since"] = p["going"][-1][2:], p["going"][-1][0]
             elif first and end >= now and not l["now"]: l["now"], l["since"] = ["helpers" if p["id"] in busy else "yours", ""], p["state"].get("upto")
         groups = {l["group"] for l in lanes.values()}
         for g in groups - {l["group"] for l in lanes.values() if l["lead"]}:       # its lead did nothing itself in this time
             if g in people and people[g]["agent"] == people[g]["tool"]: p = people[g]; lanes[g] = {"id": g, "name": p["tool"].title(), "tool": p["tool"], "lead": True, "group": g, "ticket": None, "folder": None, "about": None, "jobs": 1, "acts": [], "runs": [], "spent": [], "now": None, "since": None}
-        for l in lanes.values(): l["acts"].sort(); l["spent"].sort(); l["runs"].sort()
+        for l in lanes.values(): l["acts"].sort(); l["spent"].sort(); l["runs"].sort(key=lambda r: r[0])
         begins = {}
         for l in lanes.values(): begins[l["group"]] = min(begins.get(l["group"], end), l["acts"][0][0] if l["acts"] else end)
-        order = sorted(lanes.values(), key=lambda l: (begins[l["group"]], l["group"], not l["lead"], l["acts"][0][0] if l["acts"] else end)); count = {}
-        for l in order:                                                    # two conversations with Codex: Codex and Codex 2
-            if l["lead"]: n = count[l["tool"]] = count.get(l["tool"], 0) + 1; l["name"] += " %d" % n if n > 1 else ""
+        order = sorted(lanes.values(), key=lambda l: (begins[l["group"]], l["group"], not l["lead"], l["acts"][0][0] if l["acts"] else end))
+        talks = {}                                                         # two conversations with Codex: Codex and Codex 2, by which began first, whatever part of the day is shown
+        for p in sorted(people.values(), key=lambda p: p["state"]["at"]):
+            if lead(p) is p and not p["parent"] and p["agent"] == p["tool"] and activity.seconds(p["state"]["at"]) < end and p["state"].get("seen", 0) > end - 86400: talks.setdefault(p["tool"], []).append(p["id"])
+        for l in order:
+            if l["lead"] and l["id"] in talks.get(l["tool"], ()) and (n := talks[l["tool"]].index(l["id"])): l["name"] += " %d" % (n + 1)
         return order
 
 

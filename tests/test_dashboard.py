@@ -265,7 +265,16 @@ class Dashboard(unittest.TestCase):
         back = lambda s, key, text="": {"timestamp": ago(s), "type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": key, "output": text}}
         s = self.reading("l.jsonl", [meta("l", ago(900), REPO, "x"), call(800, "1", "python long.py"), back(790, "1", "Script running with cell ID 7"), call(700, "2", '{"cell_id":"7"}', "wait"), back(640, "2", "cell ID 7"), call(630, "3", '{"cell_id":"7"}', "wait"), back(500, "3", "done"), call(490, "4", "Get-Process UnrealEditor"), back(480, "4")])
         self.assertEqual([r[1:] for r in s["runs"]], [[300, "long.py"]]); self.assertEqual([a[3] for a in s["acts"] if a[2] == "run"], ["long.py"] * 3 + [""])
-        for command, name in (("python -u tools/a.py", "a.py"), ("rg blender docs", ""), ("git diff tools/a.py tools/b.py", ""), (".venv/Scripts/python.exe tools/b.py", "b.py"), ("& 'C:/x/blender.exe' -b -P a", "Blender"), ("Get-Process UnrealEditor", ""), ("& 'C:/x/UnrealEditor-Cmd.exe' 'C:/g/G.uproject' -run=x", "Unreal"), ("git status; git push", "git push"), ("python - <<'E'\nx\nE\ngit push", "")): self.assertEqual(activity.script(command), name, command)
+        for command, name in (("python -u tools/a.py", "a.py"), ("rg blender docs", ""), ("git diff tools/a.py tools/b.py", ""), (".venv/Scripts/python.exe tools/b.py", "b.py"), ("& 'C:/x/blender.exe' -b -P a", "Blender"), ("Get-Process UnrealEditor", ""), ("& 'C:/x/UnrealEditor-Cmd.exe' 'C:/g/G.uproject' -run=x", "Unreal"), ("git status; git push", "git push"), ("python - <<'E'\npython in_a_text.py\nE\ngit push", "git push"), ("python a.py; python b.py && python c.py; python a.py", "a.py + 2 more")): self.assertEqual(activity.label(activity.scripts(command)), name, command)
+
+    def test_several_scripts_in_one_command(self):
+        """Each one counts. How long each took is not known, only how long all did."""
+        ago = lambda s: (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z"); call = lambda s, key, given: {"timestamp": ago(s), "type": "response_item", "payload": {"type": "custom_tool_call", "call_id": key, "name": "exec", "input": given}}
+        back = lambda s, key: {"timestamp": ago(s), "type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": key}}
+        s = self.reading("s.jsonl", [meta("s", ago(900), REPO, "x"), call(800, "1", "python a.py; python b.py"), back(700, "1"), call(690, "2", "python a.py"), back(680, "2"), call(670, "3", "python - <<'E'\nx\nE\ngit push"), back(610, "3")])
+        self.assertEqual([r[1:] for r in s["runs"]], [[None, "a.py"], [None, "b.py"], [100, activity.TOGETHER], [10, "a.py"], [None, "git push"], [60, activity.TOGETHER]])
+        self.assertEqual([activity.launches(c) for c in ("python tools/dispatch.py C-1", "rg dispatch.py docs", "claude -p hi", "codex exec x")], [True, False, False, True])
+        self.assertEqual([activity.base(x) for x in ("a/b.py", "${load('x')}a.md", '"+p+"x.cpp', "C:")], ["b.py", "", "", ""])
 
     def test_a_copied_history_counts_for_nobody_twice(self):
         ago = lambda s: (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z"); call = lambda s, key: {"timestamp": ago(s), "type": "response_item", "payload": {"type": "custom_tool_call", "call_id": key, "name": "exec", "input": "python copied.py"}}
@@ -282,6 +291,34 @@ class Dashboard(unittest.TestCase):
         s = self.reading("b.jsonl", rows, "claude"); self.assertEqual([a[2:] for a in activity.current(s, t)], [["run", "long.py"]])
         s = self.reading("b.jsonl", rows + [heard(400, "<task-notification>\n<task-id>b1</task-id>")], "claude"); self.assertEqual([[t - r[0], r[1], r[2]] for r in s["runs"]], [[890, 490, "long.py"]])
         self.assertEqual([t - s["acts"][-1][0], t - s["acts"][-1][1], *s["acts"][-1][2:4]], [880, 400, "run", "long.py"]); self.assertEqual(s["bg"], {}); self.assertNotIn("SECRET", str(s))
+
+    def test_the_background_ends_while_the_agent_works(self):
+        ago = lambda s: (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z"); t = int(NOW.timestamp()); heard = lambda s, content, **more: {"type": "user", "timestamp": ago(s), "cwd": str(REPO), "message": {"content": content}} | more
+        def answer(s, mid, part, stop=None): r = said(ago(s), mid, 1, 1, REPO); r["message"] |= {"content": [part], "stop_reason": stop}; return r
+        start = lambda command, result: [heard(900, "Go"), answer(890, "1", {"type": "tool_use", "id": "c1", "name": "Bash", "input": {"command": command}}), heard(889, [{"type": "tool_result", "tool_use_id": "c1"}], toolUseResult=result)]
+        notice = lambda s, text, operation="enqueue": {"type": "queue-operation", "operation": operation, "timestamp": ago(s), "content": "<task-notification>\n<task-id>b1</task-id>\n" + text}; done = answer(500, "2", {"type": "text", "text": "x"}, "end_turn")
+        s = self.reading("q.jsonl", start("python long.py", {"backgroundTaskId": "b1"}) + [notice(600, "<status>completed</status>"), notice(590, "<status>completed</status>", "remove"), done], "claude")
+        self.assertEqual(([[t - r[0], r[1], r[2]] for r in s["runs"]], s["bg"], activity.current(s, t)), ([[890, 290, "long.py"]], {}, []))
+        watch = start("", {"taskId": "b1", "timeoutMs": 1200000, "persistent": False}) + [done]; s = self.reading("q.jsonl", watch, "claude"); self.assertEqual([a[2:] for a in activity.current(s, t)], [["run", "monitor"]]); self.assertEqual(activity.current(s, t + 900), [])
+        s = self.reading("q.jsonl", watch + [notice(400, "<event>one</event>")], "claude"); self.assertIn("b1", s["bg"]); s = self.reading("q.jsonl", watch + [notice(400, "<event>[Monitor expired]</event>")], "claude"); self.assertEqual(s["bg"], {})
+
+    def test_two_helpers_at_once_have_two_lanes(self):
+        ago = lambda s: (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z"); event = lambda s, kind: {"timestamp": ago(s), "type": "event_msg", "payload": {"type": kind}}; logs = []
+        for sid, begin, end in (("s-p1", 7000, 300), ("s-p2", 900, 200), ("s-p3", 100, 50)): head = meta(sid, ago(begin), REPO, "same_name"); head["payload"]["source"]["subagent"]["thread_spawn"]["parent_thread_id"] = "s-a"; logs.append(write(ROOT / ("codex/2026/%s.jsonl" % sid), lines(head, event(begin, "task_started"), event(end, "task_complete"))))
+        try:
+            for f in logs: os.utime(f)
+            importer.run(); live.floor.__init__(); got = self.app.get("/api/live", params={"hours": 1}).json(); mine = [l for l in got["lanes"] if l["name"] == "Same name"]
+            self.assertEqual(sorted(l["jobs"] for l in mine), [1, 2]); self.assertTrue(all(got["start"] <= a[0] < a[1] <= got["end"] for l in mine for a in l["acts"]))          # nothing from before the hour
+            self.assertAlmostEqual(sum(a[1] - a[0] for l in mine for a in l["acts"]), 3600 - 300 + 700 + 50, delta=5)
+        finally:
+            for f in logs: f.unlink()
+            with psycopg.connect(config.database()) as db: db.execute("DELETE FROM log_positions WHERE path = ANY(%s)", ([str(f) for f in logs],))
+            live.floor.__init__(); importer.run()
+
+    def test_who_started_a_review(self):
+        a, b = "claude:x", "codex-1"; real = sessions.builder
+        try: sessions.builder = lambda rows, s: a; rows = type("R", (), {"get": lambda self, n: {"k": {}}})(); self.assertEqual(sessions.started_by(rows, "k", 100, [(90, b)]), a); sessions.builder = lambda rows, s: None; self.assertEqual(sessions.started_by(rows, "k", 100, [(90, b)]), b)
+        finally: sessions.builder = real
 
     def test_who_is_doing_what(self):
         ago = lambda s: (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z"); event = lambda s, kind: {"timestamp": ago(s), "type": "event_msg", "payload": {"type": kind}}

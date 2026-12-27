@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   started_at timestamptz NOT NULL,
   last_active timestamptz NOT NULL,        -- the last time it used tokens
   finished   boolean NOT NULL,             -- its log says that the turn is over
-  behind      timestamptz,                -- since when a command has been running in its background
+  behind      timestamptz,                -- until when something is expected to run in its background
   matched_by text NOT NULL,
   folder     text);                      -- where it worked, when that folder belongs to no ticket
 CREATE INDEX IF NOT EXISTS sessions_by_ticket ON sessions (ticket_id);
@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS runs (
   session_id text NOT NULL REFERENCES sessions DEFERRABLE INITIALLY DEFERRED,
   started_at timestamptz NOT NULL,
   day        date NOT NULL,
-  seconds    integer NOT NULL CHECK (seconds >= 0),
+  seconds    integer CHECK (seconds >= 0),   -- empty when it was one of several in a command
   name       text NOT NULL,
   PRIMARY KEY (session_id, started_at, name));
 

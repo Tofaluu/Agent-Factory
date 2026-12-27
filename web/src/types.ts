@@ -11,7 +11,7 @@ export interface Agent { tool: Tool; agent: string; work: string; model: string 
 export interface Turn { id: string; tool: Tool; model: string | null; started_at: string; last_active: string; state: 'working' | 'yours' | 'silent' }
 export type Kind = 'think' | 'write' | 'run' | 'wait' | 'you'
 /** Moments are seconds since 1970. An act: start, end, kind, file or script. A run: start, seconds, name. Spent: minute, tokens. */
-export interface Lane { id: string; name: string; tool: Tool; lead: boolean; group: string; ticket: string | null; folder: string | null; about: string | null; jobs: number; acts: [number, number, Kind, string, string?][]; runs: [number, number, string][]; spent: [number, number][]; now: [string, string] | null; since: number | null }
+export interface Lane { id: string; name: string; tool: Tool; lead: boolean; group: string; ticket: string | null; folder: string | null; about: string | null; jobs: number; acts: [number, number, Kind, string, string?][]; runs: [number, number | null, string][]; spent: [number, number][]; now: [string, string] | null; since: number | null }
 export interface Floor { start: number; end: number; now: boolean; lanes: Lane[] }
 export interface Limit { tool: Tool; minutes: number; used: number; resets_at: string; seen: string; runs_out: string | null }
 export interface Alert { key: string; kind: 'owner' | 'limit' | 'loop' | 'unmerged' | 'slow' | 'check' | 'conversation' | 'quiet'; about: string | null; title: string | null; level: number; detail: string | null; amount: number | null; at: string | null }
@@ -42,7 +42,7 @@ export interface Patterns {
 }
 export interface Times {
   days: { day: string; kind: Kind; seconds: number }[]
-  runs: { name: string; times: number; seconds: number; usual: number; tickets: number }[]
+  runs: { name: string; times: number; seconds: number; shared: number }[]
   tickets: { id: string; title: string; seconds: number; kinds: Partial<Record<Kind, number>> }[]
 }
 export interface Change { id: number; day: string; text: string }
