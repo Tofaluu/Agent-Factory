@@ -3,6 +3,7 @@
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -14,9 +15,17 @@ import cluster
 import psycopg
 import zstandard
 
-from factory import github
-
 NOW = dt.datetime.now(dt.UTC).replace(microsecond=0)
+
+
+# Read, not imported: test_dashboard.py must be the first to load the app, with settings of its own.
+FORM = int(re.search(r"(?m)^FORM = (\d+)", (cluster.HOME / "factory/github.py").read_text("utf-8"))[1])
+
+
+def repository(folder):
+    """With a file in it: something may tidy empty folders out of the temporary ones while the tests run."""
+    (folder / ".git").mkdir(parents=True)
+    (folder / ".git/HEAD").write_text("ref: refs/heads/main\n")
 
 
 def stamp(minutes):
@@ -119,7 +128,7 @@ class AnyProject(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         root = cls.root = Path(cls.tmp.name)
         for name in ("shop", "My blog.v2"):
-            (root / name / ".git").mkdir(parents=True)
+            repository(root / name)
         (root / "shop/web").mkdir()
         (root / "shop-fix").mkdir()
         (root / "shop-fix/.git").write_text("gitdir: %s\n" % (root / "shop/.git/worktrees/shop-fix"))
@@ -200,7 +209,7 @@ class AnyProject(unittest.TestCase):
     def folder(self, *repos):
         root = Path(tempfile.mkdtemp(dir=self.root))
         for name in repos:
-            (root / name / ".git").mkdir(parents=True)
+            repository(root / name)
         return root
 
     def test_projects_with_like_names_stay_apart(self):
@@ -381,7 +390,7 @@ class AnyProject(unittest.TestCase):
         (root / "data").mkdir()
         (root / "data/settings.json").write_text('{"github": "a/shop"}')
         (root / "data/github.json").write_text(
-            json.dumps({"repo": "a/shop", "form": github.FORM, "pulls": {"7": one}, "issues": {}})
+            json.dumps({"repo": "a/shop", "form": FORM, "pulls": {"7": one}, "issues": {}})
         )
         for name, branch, tokens in (("s1", "lamps", 100), ("s2", "main", 30)):
             rows = codex(name, root / "shop", tokens, script=name == "s1")

@@ -142,8 +142,11 @@ def rounds(p, pushed):
                 (standing.add if state == "CHANGES_REQUESTED" else standing.discard)(s["by"])
         last = {s["by"]: s["said"] for s in group if s["said"] != "no clear verdict"}
         outcome = next((o for o in ("changes needed", "approved") if o in last.values()), "no clear verdict")
-        if outcome == "approved" and standing and p["state"] != "merged":
-            outcome = "no clear verdict"  # others are content, but the one who asked for changes is not
+        unclear = any(s["by"] not in last for s in group) and not any(
+            s.get("state") == "APPROVED" for s in group
+        )
+        if outcome == "approved" and p["state"] != "merged" and (standing or unclear):
+            outcome = "no clear verdict"  # one is content, but another is not, or leaves it to a person
         yield {
             "at": group[-1]["at"],
             "by": ", ".join(dict.fromkeys(s["by"] for s in group)),

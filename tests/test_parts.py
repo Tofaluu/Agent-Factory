@@ -594,6 +594,28 @@ class FromGitHub(unittest.TestCase):
             got = pulls.result(one | {"state": now, "asked": asked}, "eve", [pulls.when(x) for x in later])
             self.assertEqual(got["said"], want)
 
+    def test_one_bot_without_findings_does_not_speak_for_the_other(self):
+        def said(by, words_, state="COMMENTED"):
+            return {
+                "at": "2026-05-01T09:00:00Z",
+                "by": by,
+                "state": state,
+                "said": words_,
+                "text": "",
+                "asked": [],
+            }
+
+        safe, unsure = said("a", "approved"), said("b", "no clear verdict")
+        for reviews, want in (
+            ([safe], "approved"),
+            ([safe, unsure], "no clear verdict"),
+            ([safe, unsure, said("ann", None, "APPROVED")], "approved"),
+        ):
+            one = pull(1, state="open", author="eve", commits=[commit("a", 8)], reviews=reviews)
+            rows, _, _ = self.fill([one])
+            found = [a["outcome"] for a in rows.get("attempts").values() if a["role"] == "review"]
+            self.assertEqual(found, [want])
+
     def test_who_asked_for_changes_must_take_it_back(self):
         def said(by, state, hour):
             at = "2026-05-01T%02d:00:00Z" % hour
