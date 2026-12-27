@@ -16,7 +16,8 @@ alerts AS (
   UNION ALL
   SELECT 'loop', u.id, u.title, count(*), max(topics.topic), max(topics.reviews), max(v.ended_at)
     FROM unfinished u JOIN verdicts v ON v.ticket_id = u.id AND v.outcome = 'changes needed' JOIN last_verdict l ON l.ticket_id = u.id AND l.outcome = 'changes needed'
-    LEFT JOIN topics ON topics.ticket_id = u.id JOIN seen ON seen.ticket_id = u.id AND seen.at > now() - interval '3 days' GROUP BY u.id, u.title HAVING count(*) >= 3
+    LEFT JOIN topics ON topics.ticket_id = u.id JOIN seen ON seen.ticket_id = u.id AND seen.at > now() - interval '3 days' GROUP BY u.id, u.title
+      HAVING count(*) >= 3 OR count(*) = 2 AND max(topics.reviews) >= 2  -- the same problem again: those tickets went on longest
   UNION ALL
   SELECT 'unmerged', u.id, u.title, 1, NULL, NULL, l.ended_at FROM unfinished u JOIN last_verdict l ON l.ticket_id = u.id AND l.outcome = 'approved' JOIN seen ON seen.ticket_id = u.id
     WHERE l.ended_at < now() - interval '2 hours' AND seen.at > now() - interval '3 days'

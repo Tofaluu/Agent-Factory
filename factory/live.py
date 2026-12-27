@@ -16,7 +16,7 @@ KNOWN = """SELECT s.id, s.tool, s.ticket_id, s.parent, s.agent, s.goal, s.work, 
 FROM sessions s LEFT JOIN folder_names n USING (folder) LEFT JOIN tickets t ON t.id = s.ticket_id
   LEFT JOIN attempts a ON a.id = s.attempt_id
 WHERE s.last_active >= to_timestamp(%s) - interval '1 day'"""
-USUAL = """SELECT names[1] AS name, percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds) AS seconds
+USUAL = """SELECT names[1] AS name, percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds) AS seconds, max(seconds) AS longest
 FROM runs WHERE cardinality(names) = 1 GROUP BY 1 HAVING count(*) >= 3"""
 
 
@@ -46,7 +46,7 @@ class Floor:
                 if not self.logs or self.behind:
                     self.load(db)
                 self.paths = list(logs.every_log())
-                self.usual = {r["name"]: r["seconds"] for r in db.execute(USUAL)}
+                self.usual = {r["name"]: (r["seconds"], r["longest"]) for r in db.execute(USUAL)}
                 self.listed_at = now
             for tool, path in self.paths:
                 try:

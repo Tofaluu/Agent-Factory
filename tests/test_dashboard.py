@@ -585,7 +585,8 @@ class Dashboard(unittest.TestCase):
                 "/api/hidden", json={"key": key, "level": level}, headers={"x-dashboard": "1"}
             )
 
-        self.assertNotIn("loop:C-001", alerts())  # sent back twice: not yet a loop
+        second = alerts()["loop:C-001"]  # sent back only twice, but for the same problem
+        self.assertEqual((second["level"], second["detail"], second["amount"]), (2, "late reply", 2))
         job = REPO / "Saved/agent_jobs/C-001-codex-20260103T000000Z"
         third = write(job / "result.txt", "changes needed\n- [finding:late-reply] Late again.\n", 50)
         write(job / "prompt.txt", "go", 55)

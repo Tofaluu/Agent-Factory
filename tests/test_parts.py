@@ -97,7 +97,9 @@ class Trouble(unittest.TestCase):
         return [[1000 + 60 * n, 10, [name], bad] for n, bad in enumerate(failed)]
 
     def of(self, runs=(), doing=(2000, 2000, "think", ""), now=2000, **state):
-        return trouble.of({"runs": runs, "turn": 1, "seen": now} | state, list(doing), {"a.py": 60}, now)
+        return trouble.of(
+            {"runs": runs, "turn": 1, "seen": now} | state, list(doing), {"a.py": (60, 400)}, now
+        )
 
     def test_the_same_command_fails_again_and_again(self):
         self.assertEqual(
@@ -116,6 +118,8 @@ class Trouble(unittest.TestCase):
         self.assertEqual(self.of(doing=doing), {"kind": "slow", "name": "a.py", "times": 17})
         self.assertIsNone(self.of(doing=doing, turn=None), "a server in the background may")
         self.assertIsNone(self.of(doing=(1700, 2000, "run", "a.py")), "five minutes are nothing")
+        varies = trouble.of({"turn": 1, "seen": 2000}, list(doing), {"a.py": (60, 900)}, 2000)
+        self.assertIsNone(varies, "it took nearly as long before")
         self.assertIsNone(self.of(doing=(1000, 2000, "run", "new.py")), "nobody knows what is usual")
 
     def test_no_sign_of_life(self):

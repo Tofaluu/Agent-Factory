@@ -84,7 +84,9 @@ function Stuck({ lanes }: { lanes: Lane[] }) {
     .filter((lane) => lane.trouble)
     .map(({ id, name, trouble }) => (
       <p key={id} className="stuck">
-        {name} may be stuck: {troubleWords(trouble!, true)}
+        {name}
+        {trouble!.kind === 'slow' ? ': ' : ' may be stuck: '}
+        {troubleWords(trouble!, true)}
       </p>
     ))
 }

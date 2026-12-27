@@ -3,11 +3,12 @@
 IN_A_ROW = 3  # failures of the same command, without a success in between
 LATELY = 3600  # seconds; older failures are history
 LONG = 600  # seconds; nothing shorter is worth a mark
-TIMES = 3  # so many times longer than usual
+TIMES = 3  # so many times longer than usual,
+BEYOND = 1.5  # and than the longest run so far: some scripts vary a lot
 
 
 def of(state, doing, usual, now):
-    """What is wrong with an agent at work, or None. doing: its present act. usual: seconds for each script."""
+    """What is wrong with an agent at work, or None. doing: its present act. usual: seconds for each script, and its longest run."""
     start, _, kind, name = doing[:4]
     if failing := in_circles(state.get("runs", ()), now):
         return failing
@@ -15,8 +16,10 @@ def of(state, doing, usual, now):
     in_front = state.get(
         "turn"
     )  # what it left in the background, such as a server, may take as long as it likes
-    if kind == "run" and in_front and took >= LONG and usual.get(name) and took >= TIMES * usual[name]:
-        return {"kind": "slow", "name": name, "times": round(took / max(1, usual[name]))}
+    if kind == "run" and in_front and name in usual:
+        middle, longest = usual[name]
+        if took >= max(LONG, TIMES * middle, BEYOND * longest):
+            return {"kind": "slow", "name": name, "times": round(took / max(1, middle))}
     if kind == "think" and now - state.get("seen", now) >= LONG:
         return {"kind": "quiet", "name": "", "times": (now - state["seen"]) // 60}
     return None
