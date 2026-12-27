@@ -126,6 +126,9 @@ since AS (SELECT n.*, greatest(n.seen - interval '1 day', n.resets_at - n.minute
 SELECT tool, minutes, used, resets_at, seen,
   CASE WHEN tool = 'codex' AND used < 100 AND used > then_used AND seen - began > interval '6 hours' THEN seen + (100 - used) / (used - then_used) * (seen - began) END AS runs_out FROM since;
 
+-- What the work in a folder without a ticket is called, from the headings of STATE.md. Only folders with a sure match are here.
+CREATE TABLE IF NOT EXISTS folder_names (folder text PRIMARY KEY, name text NOT NULL);
+
 CREATE TABLE IF NOT EXISTS notes (name text PRIMARY KEY, text text NOT NULL, at timestamptz);
 
 -- How far each session log has been read, so a refresh reads only what is new.

@@ -1,6 +1,6 @@
 # F-008 Work without a ticket gets its name
 
-- **Status:** open
+- **Status:** review
 - **Kind:** hard  **Assigned:** claude  **Reviewer:** opus
 - **Way:** reviewed
 
@@ -23,4 +23,18 @@ Live says "Square build and night" instead of "US04 3 helpers".
 
 ## Handoff
 
-Not started.
+The importer reads the headings of `STATE.md` once a minute (`words.headings`) and stores a name for each folder with a sure match (`folder_names`). The newest heading, the one nearest the top, wins. Dates and words at the end that only say how far the work is, such as "ready for owner review", are left out. Live shows the name beside the helper, and in its details, also on a phone. Bottlenecks shows one row for all folders of the same named work.
+
+Checked by hand against `STATE.md` on 2026-12-26, all 60 US folders of the last week (a code alone counts as a folder too):
+
+| Folders | Result |
+|---|---|
+| US01, US05 to US14 (32 folders) | right. US05 has two headings and shows the newer one |
+| US02, US03, US04 (9) | no name. Their only heading, "US-02 through US-04", is matched, but says only that the work stopped for a review |
+| USBay (5), USDetail (7), USSchool (7) | no name, right: no heading has their code |
+
+US14 began during the check and got its name at the next reading.
+
+**Open.** The example at the top, "Square build and night", is in no heading of `STATE.md`, so US04 stays US04 until its heading says what the work is.
+
+34 tests pass. Looked at in light, dark and 390 wide.

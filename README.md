@@ -53,7 +53,7 @@ Decisions worth knowing:
 - **Logs are read once.** The session logs are about 1 GB. The importer remembers how far it got in each, so a refresh takes about a second.
 - **It says when it does not know.** A session belongs to a ticket if it ran in that ticket's folder, if its agent's name carries the number of the one
   ticket being worked on at that time, or if nearly all its commands used that ticket's folder. A long conversation about several tickets is divided
-  by the folder it last used, which is an estimate. Folders without a ticket are listed by name, and the rest is shown as "not connected".
+  by the folder it last used, which is an estimate. Folders without a ticket are listed by name, or by their heading in `STATE.md` (`US-04 · Night` names US04-lamps), and the rest is shown as "not connected".
 - **Nothing private is stored.** From session logs it keeps numbers, times, folders, model and agent names, the names of the files written and the scripts run, and the few words a helper was started with ("Review the lamps"), never what was said or the commands themselves.
 - **Thinking is what is left over.** The logs say when a command starts and ends. The rest of a turn, up to the next step, counts as thinking, and so do commands shorter than five seconds. The time before a file is written, or before a very long command, counts as writing.
 - **A long command is followed.** Codex lets it run and asks for it again later. It counts until Codex last heard of it.

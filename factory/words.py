@@ -58,6 +58,31 @@ def field(text, name):
     return (re.search(r"\*\*%s:\*\*[ \t]*([^*\n]+)" % name, text) or [0, ""])[1].strip()
 
 
+CODE = r"[A-Z]+-?\d{1,3}"; JOIN = r"(?:, *(?:and +)?| +(?:and|through|to) +| *[–-] *)"
+HEADING = re.compile(r"(?m)^#{2,} +(%s(?:%s%s)*)(?: *[·:]| +—) +(.+)$" % (CODE, JOIN, CODE))
+STAND = re.compile(r"(?:^stop|[\s.·,(]*(?:\b(?:(?:ready )?for owner review|verified|pending|(?:before )?Q\d+|\d{4}-\d\d-\d\d)\b[\s.)]*)+)$", re.I)          # how far it is, not what it is
+
+
+def headings(text):
+    """What each piece of work without a ticket is called: "US-02 through US-04 · Night" names US02, US03 and US04. The newest stands first and wins.
+    A heading that says only how far the work is names nothing."""
+    names = {}
+    for m in HEADING.finditer(text):
+        name = plain(m[2])
+        while name != (name := STAND.sub("", name)): pass
+        codes = []; kind = last = None
+        for join, other, n in re.findall("(%s)?([A-Z]+)-?(\\d+)" % JOIN, m[1]):
+            if other == kind and join.strip() in ("through", "to", "–", "-"): codes += ["%s%0*d" % (kind, len(last), k) for k in range(int(last) + 1, int(n))]
+            codes.append(other + n); kind, last = other, n
+        for code in codes if name else (): names.setdefault(code, name)
+    return names
+
+
+def called(folder, names):
+    """The name of a folder's work: US04-lamps is US04's, US045 and US04b are not."""
+    m = re.match(r"([A-Z]+)-?(\d+)(?=-|$)", folder); return m and names.get(m[1] + m[2])
+
+
 def suites(text):
     """(suite, passed, seconds, reason) of each line of an automatic check."""
     return [(suite, good == "PASS", float(sec) if sec else None, why or None)

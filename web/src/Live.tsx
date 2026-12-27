@@ -45,7 +45,7 @@ function Details({ lane, at }: { lane: Lane; at: number }) {
     <div><h3>Time</h3>{time.map(([k, n]) => <p key={k}><i className={'dot k-' + k} />{kindWords[k]}<b>{span(n)}</b></p>)}{!time.length && <p className="quiet">Did nothing itself</p>}</div>
     <div><h3>Last steps</h3>{last.map(a => <p key={a[0]}><span className="quiet">{clock(a[0])}</span> {kindWords[a[2]]} {a[3]}</p>)}{!last.length && <p className="quiet">No named files or scripts</p>}</div>
     <div><h3>Ran most</h3>{runs.slice(0, 5).map(r => <p key={r.name}>{r.name}<b>{r.times}×</b></p>)}{!runs.length && <p className="quiet">Nothing with a name</p>}</div>
-    {(lane.ticket || lane.jobs > 1) && <p className="wide">{lane.jobs > 1 && `${plural(lane.jobs, 'agent')} one after another. `}{lane.ticket && <a href={'#/t/' + lane.ticket}>Open {lane.ticket}</a>}</p>}
+    {(lane.ticket || lane.about || lane.jobs > 1) && <p className="wide">{lane.jobs > 1 && `${plural(lane.jobs, 'agent')} one after another. `}{lane.ticket && <a href={'#/t/' + lane.ticket}>Open {lane.ticket}</a>}{!lane.ticket && lane.about}</p>}
   </div>
 }
 
@@ -113,7 +113,7 @@ export function LivePage({ data, again: reload }: { data: Now; again: () => void
         return <div key={g} className="crew">{[...mine.filter(l => l.lead), ...shown].map(l => {
           const now = live ? l.now : then(l, moment), begun = l.lead || (l.acts[0]?.[0] ?? 0) < moment, more = open === l.id
           return <div key={l.id} className={'lane' + (l.lead ? ' lead' : '') + (now && now[0] !== 'yours' ? '' : ' off')}>
-            <button type="button" className="lane-name" aria-expanded={more} aria-controls={'more-' + l.id} onClick={() => setOpen(more ? null : l.id)}><span>{l.name}</span>{l.ticket && !l.name.includes(l.ticket) && <small>{l.ticket}</small>}</button>
+            <button type="button" className="lane-name" aria-expanded={more} aria-controls={'more-' + l.id} onClick={() => setOpen(more ? null : l.id)}><span>{l.name}</span>{l.ticket && !l.name.includes(l.ticket) && <small>{l.ticket}</small>}{!l.ticket && l.about && <small className="about" title={l.about}>{l.about}</small>}</button>
             <Track lane={l} start={f.start} end={f.end} at={moment} onPick={(text, x, y) => setTip({ text, x, y })} />
             <span className="lane-now">{now ? <><i className={'dot k-' + (now[0] === 'helpers' ? 'wait' : now[0] === 'yours' ? 'none' : now[0])} /><span>{doing(now)}</span></> : <span>{begun && !l.lead ? 'Done' : ''}</span>}</span>
             <span className="lane-tokens">{begun && spent(l, moment) ? compact(spent(l, moment)) : ''}</span>
@@ -132,7 +132,7 @@ export function LivePage({ data, again: reload }: { data: Now; again: () => void
 
     {lanes.length > 0 && <div className="three">
       <Chart title="Where time goes" empty="Nothing yet" rows={time.map(([k, n]) => ({ key: k, name: kindWords[k], size: n, text: span(n), tone: 'k-' + k }))} />
-      <Chart title="Most tokens" empty="Nothing yet" rows={tokens.slice(0, 5).map(({ l, n }) => ({ key: l.id, name: l.name + (l.ticket && !l.name.includes(l.ticket) ? ' ' + l.ticket : ''), size: n, text: compact(n) }))} />
+      <Chart title="Most tokens" empty="Nothing yet" rows={tokens.slice(0, 5).map(({ l, n }) => ({ key: l.id, name: l.name + (l.ticket ? l.name.includes(l.ticket) ? '' : ' ' + l.ticket : l.about ? ', ' + l.about : ''), size: n, text: compact(n) }))} />
       <Chart title="Done again and again" empty="Nothing ran twice" rows={runs.slice(0, 5).map(r => ({ key: r.name, name: r.name, size: r.seconds, text: `${r.times}×, ${span(r.seconds)}`, tone: 'k-run' }))} />
     </div>}
     {tip.text && <div className="hint" style={{ left: Math.min(tip.x + 12, innerWidth - 260), top: tip.y + 16 }}>{tip.text}</div>}
