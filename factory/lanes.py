@@ -66,6 +66,10 @@ class Lane:
     spent: list = field(default_factory=list)
     now: list | None = None
     since: int | None = None
+    who: str | None = None  # the session that is at work, or waits for its helpers
+    turn: int | None = None  # when it began with this
+    task: str | None = None  # what a helper was asked to do
+    talk: dict | None = None  # see talk.py
 
     def meets(self, worker):
         """Were both at work at once? Then they need two lanes."""
@@ -164,8 +168,11 @@ def fill(people, usual, start, end, now):
         if worker.going:
             lane.now, lane.since = worker.going[-1][2:], worker.going[-1][0]
             lane.trouble = trouble.of(worker.state, worker.going[-1], usual, now)
+            lane.who, lane.turn = worker.id, worker.state.get("turn") or worker.going[0][0]
+            lane.task = None if lead else worker.goal or worker.state.get("task")
         elif lead and end >= now and not lane.now:
             lane.now, lane.since = ["helpers" if worker.id in busy else "yours", ""], worker.state.get("upto")
+            lane.who = worker.id if worker.id in busy else None
     return lanes
 
 

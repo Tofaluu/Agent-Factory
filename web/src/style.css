@@ -872,29 +872,91 @@ progress {
 }
 .right-now {
   list-style: none;
-  margin: 12px 0 0;
+  margin: 4px 0 28px;
   padding: 0;
-}
-.right-now li {
   display: grid;
-  grid-template-columns: minmax(0, 230px) minmax(0, 1fr);
-  gap: 0 16px;
-  padding: 3px 0;
+  gap: 24px;
 }
-.right-now b {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.right-now > li:not(.quiet) {
+  border-top: 2px solid var(--ink);
+  padding-top: 10px;
+}
+.right-now h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+}
+.right-now h2 small {
+  color: var(--soft);
+  font-size: 15px;
+  font-weight: 400;
+  margin-left: 8px;
 }
 .right-now strong {
   display: block;
   color: var(--bad);
   font-weight: 600;
 }
+.right-now dl {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 8px 0 0;
+  max-width: 900px;
+}
+.right-now dt {
+  color: var(--soft);
+}
+.right-now dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.right-now dd small {
+  display: block;
+  color: var(--soft);
+  font-size: 15px;
+}
+.right-now .said {
+  font-size: 18px;
+  line-height: 1.45;
+}
+.right-now ol {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  font-size: 15px;
+}
+.right-now ol li {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 0 16px;
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+.right-now time {
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.right-now ol b,
+.right-now ol em {
+  font-style: normal;
+  font-weight: 600;
+  margin-left: 8px;
+}
+.right-now ol b {
+  color: var(--bad);
+}
 @media (max-width: 700px) {
-  .right-now li {
+  .right-now h2 small {
+    display: block;
+    margin: 0;
+  }
+  .right-now dl {
     grid-template-columns: minmax(0, 1fr);
-    padding: 5px 0;
+    gap: 0;
+  }
+  .right-now dd {
+    margin-bottom: 8px;
   }
 }
 .biggest {
@@ -966,21 +1028,9 @@ progress {
 }
 .away {
   margin: 12px 0 0;
-  border-radius: 6px;
-  background: var(--zone);
-  padding: 6px 16px 10px;
-  font-size: 15px;
 }
-.away > p {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 16px;
-  margin: 0;
-  max-width: none;
-}
-.away > p button {
-  margin-left: auto;
+.away button {
+  min-height: 0;
 }
 .away ul {
   list-style: none;
@@ -1004,7 +1054,7 @@ progress {
   font-weight: 600;
 }
 .alerts {
-  margin: 12px 0 0;
+  margin: 8px 0 0;
   border-radius: 6px;
   background: var(--zone);
   padding: 0 16px;

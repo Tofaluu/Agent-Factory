@@ -83,6 +83,23 @@ export interface Lane {
   spent: [number, number][]
   now: [string, string] | null
   since: number | null
+  turn: number | null // when it began with this
+  task: string | null // what a helper was asked to do
+  talk: Talk | null // only of agents at work
+}
+/** What an agent was asked, what it last said, and what it did since. */
+export interface Talk {
+  asked: { at: number; text: string; to: string | null } | null // to: the question that a short answer belongs to
+  said: { at: number; text: string } | null
+  steps: Step[]
+}
+export interface Step {
+  at: number
+  kind: 'read' | 'write' | 'run' | 'code' | 'own' | 'said' | 'helper' | 'web'
+  text: string
+  times: number
+  failed: boolean | null
+  open: boolean // not over yet
 }
 /** failing: so many times in a row. slow: so many times longer than usual. quiet: for so many minutes. */
 export interface Trouble {

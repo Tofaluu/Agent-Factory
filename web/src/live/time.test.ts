@@ -23,6 +23,9 @@ const lane = (more: Partial<Lane>): Lane => ({
   spent: [],
   now: null,
   since: null,
+  turn: null,
+  task: null,
+  talk: null,
   ...more,
 })
 

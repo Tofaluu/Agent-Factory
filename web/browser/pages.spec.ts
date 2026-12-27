@@ -15,11 +15,18 @@ const fits = (page: Page) =>
 test('Live says who works, on what, and who is stuck', async ({ page }) => {
   await page.goto('./')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('4 agents working')
-  const now = page.locator('.right-now li')
+  const now = page.locator('.right-now > li')
   await expect(now).toHaveCount(4)
-  await expect(now.first()).toContainText('Fix the seat map, which shows taken seats as free')
+  await expect(now.first()).toContainText('fix the seat map, which shows taken seats as free')
   await expect(now.first()).toContainText('May be stuck: test_seat_map.py failed')
-  await expect(page.getByText('Holidays and the new seat map')).toBeVisible()
+  const codex = now.filter({ has: page.getByRole('heading', { name: /^Codex/ }) })
+  await expect(codex).toContainText('You asked“Finish the holiday timetable and the new seat map today.')
+  await expect(codex).toContainText("NowSearch, photos and fares are done. I'm putting them together")
+  const claude = now.filter({ has: page.getByRole('heading', { name: /^Claude/ }) })
+  await expect(claude).toContainText(
+    '“yes please”answering “Shall I show the prices on the booking page too?”',
+  )
+  await expect(claude.locator('ol li').first()).toContainText('Run every check on the new booking prices')
   await expect(page.getByText('Biggest bottleneck this week:')).toBeVisible()
 })
 

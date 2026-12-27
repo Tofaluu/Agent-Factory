@@ -24,14 +24,24 @@ export function AwayNote({ away, tickets, changed }: { away: Away; tickets: Tick
     title = (id: string) => tickets.find((t) => t.id === id)?.title
   const seen = () => put('/api/visit', { seen: true }).then(changed, (e: Error) => setError(e.message))
   return (
-    <section className="away" aria-label="Since your last visit">
-      <p>
-        <b>{since(away.since)}</b>
-        {away.tokens > 0 && <span className="quiet">{compact(away.tokens)} new tokens</span>}
-        <button type="button" className="plain" onClick={seen}>
-          Seen
-        </button>
-      </p>
+    <details className="away">
+      <summary>
+        <span>
+          {since(away.since)}
+          <span className="quiet">
+            {': '}
+            {[
+              ...lines
+                .filter(([key]) => away[key].length)
+                .map(([key, name]) => `${away[key].length} ${name.toLowerCase()}`),
+              ...(away.tokens > 0 ? [compact(away.tokens) + ' new tokens'] : []),
+            ].join(', ')}
+          </span>
+        </span>
+      </summary>
+      <button type="button" className="plain" onClick={seen}>
+        Seen
+      </button>
       <ul>
         {lines.map(([key, name]) => {
           const ids = away[key],
@@ -70,6 +80,6 @@ export function AwayNote({ away, tickets, changed }: { away: Away; tickets: Tick
           {error}
         </p>
       )}
-    </section>
+    </details>
   )
 }

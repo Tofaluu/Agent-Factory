@@ -115,8 +115,13 @@ class Codex(Log):
     def says(self, at, text):
         self.item(at, "message", role="assistant", phase="commentary", content=[{"text": text}])
 
-    def work(self, begin, end, tokens, running=None, ends=True, says=""):
+    def asks(self, at, text):
+        self.item(at, "message", role="user", content=[{"text": text}])
+
+    def work(self, begin, end, tokens, running=None, ends=True, says="", asked=""):
         self.event(begin, "task_started")
+        if asked:
+            self.asks(begin + timedelta(seconds=1), asked)
         if says:
             self.says(begin + timedelta(seconds=5), says)
         self.steps(begin, end)
@@ -197,8 +202,10 @@ class Claude(Log):
 
         self.before.append(plan)
 
-    def work(self, begin, end, running=None):
-        self.heard(begin, "Go on.")
+    def work(self, begin, end, running=None, asked="Go on.", says=""):
+        self.heard(begin, asked)
+        if says:
+            self.said(begin + timedelta(seconds=8), {"type": "text", "text": says})
         for number, tell in enumerate(self.before, 1):
             tell(begin + timedelta(seconds=number * 2))
         self.before = []

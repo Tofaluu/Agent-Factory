@@ -5,7 +5,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import lanes, logs
+from . import lanes, logs, talk
 from .projects import ours
 
 FRESH = 1.5  # seconds between two looks at the logs
@@ -25,6 +25,7 @@ class Floor:
         self.logs, self.paths, self.usual = {}, [], {}
         self.read_at = self.listed_at = 0
         self.behind = False  # there are logs that only the importer reads
+        self.talks = {}  # only of agents at work
         self.lock = threading.Lock()
 
     def load(self, db):
@@ -78,7 +79,26 @@ class Floor:
                 if "at" in state and ours(state.get("cwd", ""), state.get("root")) and not logs.unused(state)
             ]
         known = {row["id"]: row for row in db.execute(KNOWN, (start,))}
-        return lanes.build(shown, known, self.usual, start, end, now)
+        rows = lanes.build(shown, known, self.usual, start, end, now)
+        if end >= now:
+            self.listen(rows, {logs.key_of(path, state): (path, state) for path, state in shown})
+        return rows
+
+    def listen(self, rows, of):
+        """Adds what the agents at work were asked and what they say. Without it the page is still right."""
+        with self.lock:
+            heard = {}
+            for row in rows:
+                if row["who"] not in of:
+                    continue
+                path, state = of[row["who"]]
+                heard[path] = one = self.talks.get(path) or talk.Talk()
+                try:
+                    talk.read_on(one, path, state["tool"], state)
+                    row["talk"] = talk.shown(one)
+                except OSError:
+                    continue  # locked just now, or compressed
+            self.talks = heard
 
 
 floor = Floor()

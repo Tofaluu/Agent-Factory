@@ -97,6 +97,12 @@ function clip(floor: Floor, taken: number, moved: number, start: number, end: nu
     now: now ? lane.now : null,
     trouble: now ? lane.trouble : null,
     since: lane.since && lane.since + moved,
+    turn: lane.turn && lane.turn + moved,
+    talk: lane.talk && {
+      asked: lane.talk.asked && { ...lane.talk.asked, at: lane.talk.asked.at + moved },
+      said: lane.talk.said && { ...lane.talk.said, at: lane.talk.said.at + moved },
+      steps: lane.talk.steps.map((step) => ({ ...step, at: step.at + moved })),
+    },
   }))
   const busy = new Set(lanes.filter((lane) => lane.acts.length).map((lane) => lane.group))
   return {

@@ -32,7 +32,6 @@ export function LivePage({ data, again }: { data: Now; again: () => void }) {
       <div className="top">
         <div>
           <Headline lanes={lanes} at={at} live={live} />
-          {live && <RightNow lanes={lanes} />}
           {live && <Yours lanes={lanes} />}
           {data.searched && (
             <p className="quiet">
@@ -43,6 +42,7 @@ export function LivePage({ data, again }: { data: Now; again: () => void }) {
         </div>
         {!until && <Usage limits={data.limits} />}
       </div>
+      {live && <RightNow lanes={lanes} at={at} />}
       {!until && (
         <>
           {data.away && <AwayNote away={data.away} tickets={data.tickets} changed={again} />}

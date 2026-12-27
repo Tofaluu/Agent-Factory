@@ -206,7 +206,12 @@ class Harbour:
             ago(seconds=5),
             420_000,
             running="check.py",
-            says="I'll put the finished parts together and check them.",
+            says="I'll split this into parts and give each one to a helper.",
+            asked="Finish the holiday timetable and the new seat map today. Ask me before you change prices.",
+        )
+        lead.says(
+            ago(19),
+            "Search, photos and fares are done. I'm putting them together while two helpers finish the rest.",
         )
         write(HOME / "codex/crew.jsonl", lead.text(), NOW)
         names = {"id": "crew", "thread_name": "Holidays and the new seat map"}
@@ -245,8 +250,23 @@ class Harbour:
         log.titled("Season tickets and price rules")
         log.planned(["Read the price rules", "Season ticket table", "Prices on the booking page", "Tests"], 2)
         spans = ((117, 95), (88, 60), (52, 33), (12, 0))
-        for begin, end in spans:
-            log.work(ago(begin), ago(end), running=None if end else "check.py")
+        for begin, end in spans[:-1]:
+            log.work(ago(begin), ago(end))
+        log.said(
+            ago(33, seconds=-2),
+            {
+                "type": "text",
+                "text": "The table is ready.\n\nShall I show the prices on the booking page too?",
+            },
+            "end_turn",
+        )
+        log.work(
+            ago(12),
+            ago(0),
+            running="check.py",
+            asked="yes please",
+            says="I'm adding the season prices to the booking page, then I'll run every check.",
+        )
         write(folder / "chat.jsonl", log.text(), NOW)
         jobs = (
             ("Review the fare rules", ((94, 86), (59, 53), (22, 13))),
