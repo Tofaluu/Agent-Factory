@@ -1,4 +1,5 @@
-"""Reads the records CampusHD2D's agents leave behind into PostgreSQL. It never writes to CampusHD2D. Running it again changes nothing.
+"""Reads the records that the agents leave behind into PostgreSQL. It never writes to the project. Running it again changes nothing.
+Tickets, job folders, git and STATE.md are optional: without them only the session logs are read.
 
     python -m factory.importer"""
 import datetime as dt, hashlib, json, re, subprocess, time
@@ -19,6 +20,8 @@ def read(p): return p.read_text(encoding="utf-8", errors="replace") if p.exists(
 
 def every_ticket():
     found = {}
+    if not config.REPO: return found
+    if not config.REPO.exists(): raise RuntimeError("there is no folder %s" % config.REPO)
     for p in sorted((config.REPO / "docs/tickets").glob("*.md")):
         if m := re.match(r"([A-Z]+-\d+)-", p.name): found.setdefault(m[1], p)
     return found
@@ -117,6 +120,7 @@ def written_key(tid, who, day, body): return "%s/written/%s" % (tid, hashlib.sha
 
 def git(rows, tickets):
     """Commits whose subject starts with a ticket's id. Returns every ticket's commit times."""
+    if not tickets or not (config.REPO / ".git").exists(): return {}
     out = subprocess.run(["git", "--no-optional-locks", "-C", str(config.REPO), "log", "--all", "--format=%h%x09%ct%x09%s"],
                          capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
     worked = {}
@@ -156,14 +160,15 @@ def suggestions(rows, yours):
 
 def collect(positions, yours):
     rows, tickets = Rows(), every_ticket()
-    if not tickets: raise RuntimeError("no tickets found in %s" % config.REPO)              # better the last good import than an empty page
     folders = {}
-    for job in sorted((config.REPO / "Saved/agent_jobs").iterdir()):
+    for job in sorted((config.REPO / "Saved/agent_jobs").glob("*")) if tickets else ():
         if (m := JOB.match(job.name)) and job.is_dir(): folders.setdefault(m[1], []).append(job)
     texts = {tid: ticket(rows, tid, path) for tid, path in tickets.items()}; worked = git(rows, tickets)
     for tid, text in texts.items(): jobs(rows, tid, folders.get(tid, [])); recorded_verdicts(rows, tid); written_reviews(rows, tid, text)
-    orchestrator_note(rows); suggestions(rows, yours)
-    moved = sessions.collect(rows, positions, tickets, worked); folder_names(rows, tickets)
+    if config.REPO: orchestrator_note(rows)
+    suggestions(rows, yours)
+    moved = sessions.collect(rows, positions, tickets, worked)
+    if tickets: folder_names(rows, tickets)
     return rows, moved
 
 
@@ -178,6 +183,8 @@ def run(url=None):
             except OSError:                                                                 # an agent moved or locked a file just then
                 if not again: raise
                 time.sleep(1)
+        if not rows.get("tickets") and db.execute("SELECT 1 FROM tickets LIMIT 1").fetchone() and db.execute("SELECT 1 FROM log_positions WHERE state->>'reader' = %s LIMIT 1", (sessions.READER,)).fetchone():
+            raise RuntimeError("no tickets found in %s, and there were some" % config.REPO)          # better the last good import than an empty page
         count = rows.write(db, TABLES)
         with db.cursor() as c:
             c.executemany("INSERT INTO log_positions VALUES (%s, %s, %s) ON CONFLICT (path) DO UPDATE SET position = excluded.position, state = excluded.state",

@@ -16,16 +16,16 @@ function byDay(days: string[], parts: (day: string) => Column['parts']): Column[
   return out
 }
 
-export function BottlenecksPage({ tab }: { tab: string }) {
+export function BottlenecksPage({ tab, bare }: { tab: string; bare: boolean }) {
   const [days, setDays] = useState(kept)
   return <>
-    <div className="bar tabs"><nav className="pick" aria-label="Kind of bottleneck">{tabs.map(([to, name]) => <a key={to} href={'#' + to} aria-current={tab === to ? 'page' : undefined}>{name}</a>)}</nav>
+    <div className="bar tabs"><nav className="pick" aria-label="Kind of bottleneck">{tabs.filter(([to]) => !bare || to !== '/reviews').map(([to, name]) => <a key={to} href={'#' + to} aria-current={tab === to ? 'page' : undefined}>{name}</a>)}</nav>
       {tab !== '/reviews' && <div className="pick" role="group" aria-label="How much time to show">{ranges.map(([n, name]) => <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(kept = n)}>{name}</button>)}</div>}</div>
-    {tab === '/tokens' ? <Tokens days={days} /> : tab === '/reviews' ? <Reviews /> : <Time days={days} />}
+    {tab === '/tokens' ? <Tokens days={days} bare={bare} /> : tab === '/reviews' ? <Reviews /> : <Time days={days} bare={bare} />}
   </>
 }
 
-function Time({ days }: { days: number }) {
+function Time({ days, bare }: { days: number; bare: boolean }) {
   const { data, error } = useData<Times>('/api/time?days=' + days)
   if (!data) return <Waiting error={error} />
   const at = new Map(data.days.map(d => [d.day + d.kind, d.seconds])), used = kinds.filter(k => data.days.some(d => d.kind === k)), all = data.days.reduce((n, d) => n + d.seconds, 0)
@@ -38,16 +38,17 @@ function Time({ days }: { days: number }) {
     {days > 1 && <><h2>By day</h2><Columns columns={byDay([...new Set(data.days.map(d => d.day))], day => used.map(k => ({ name: kindWords[k], tone: 'k-' + k, size: (at.get(day + k) ?? 0) / 3600 })))} format={n => (n ? (n % 1 ? span(n * 3600) : n + ' h') : '0')} title="Time by day" /></>}
     <div className="two">
       <section><h2>Commands that took the most time</h2>{data.runs.length ? <Stacks rows={data.runs.map(r => ({ key: r.names.join(), label: <span title={r.names.join(', ')}>{r.names.slice(0, 3).join(', ')}{r.names.length > 3 && ` and ${r.names.length - 3} more`}</span>, text: `${span(r.seconds)}, ${r.times}×`, parts: [{ name: 'Running', tone: 'k-run', size: r.seconds, text: span(r.seconds) }] }))} /> : <p>Nothing over a minute.</p>}</section>
-      <section><h2>Tickets that took the longest</h2>{data.tickets.length ? <Stacks rows={data.tickets.map(t => ({ key: t.id, label: <><a href={'#/t/' + t.id}>{t.id}</a> {t.title}</>, text: span(t.seconds), parts: kinds.map(k => ({ name: kindWords[k], tone: 'k-' + k, size: t.kinds[k] ?? 0, text: span(t.kinds[k] ?? 0) })) }))} /> : <p>No work on a ticket.</p>}</section>
+      {bare ? <section><h2>Projects that took the longest</h2><Stacks rows={data.projects.map(p => ({ key: p.id, label: p.id, text: span(p.seconds), parts: kinds.map(k => ({ name: kindWords[k], tone: 'k-' + k, size: p.kinds[k] ?? 0, text: span(p.kinds[k] ?? 0) })) }))} /></section>
+      : <section><h2>Tickets that took the longest</h2>{data.tickets.length ? <Stacks rows={data.tickets.map(t => ({ key: t.id, label: <><a href={'#/t/' + t.id}>{t.id}</a> {t.title}</>, text: span(t.seconds), parts: kinds.map(k => ({ name: kindWords[k], tone: 'k-' + k, size: t.kinds[k] ?? 0, text: span(t.kinds[k] ?? 0) })) }))} /> : <p>No work on a ticket.</p>}</section>}
     </div>
     <h2>Run again and again</h2>
     {data.often.length ? <Bars rows={data.often.map(r => ({ key: r.name, label: r.name, size: r.times, tone: 'k-run', text: `${r.times}×` }))} /> : <p>Nothing ran twice.</p>}
   </>
 }
 
-const workWords: Record<string, string> = { 'main conversations': 'Main conversations', 'work without a ticket': 'Work without a ticket', 'not connected': 'Not known', reviewing: 'Reviews', building: 'Building', 'helping on a ticket': 'Helpers on a ticket' }
+const workWords: Record<string, string> = { 'main conversations': 'Main conversations', 'work without a ticket': 'Work without a ticket', 'not connected': 'Not known', helpers: 'Helpers', reviewing: 'Reviews', building: 'Building', 'helping on a ticket': 'Helpers on a ticket' }
 
-function Tokens({ days }: { days: number }) {
+function Tokens({ days, bare }: { days: number; bare: boolean }) {
   const { data, error } = useData<Costs>('/api/costs?days=' + days)
   if (!data) return <Waiting error={error} />
   const { work, tickets, folders, sessions } = data, sum = (key: 'new_input' | 'reused_input' | 'output') => work.reduce((n, w) => n + w[key], 0), all = sum('new_input'), read = all + sum('reused_input'), size = (s: { new_input: number; reused_input: number }) => s.new_input + s.reused_input
@@ -59,10 +60,11 @@ function Tokens({ days }: { days: number }) {
     {biggest && size(biggest) > 0.25 * read && <p className="tellme">One {toolWords[biggest.tool]} conversation from {shortDay(biggest.started_at)} read {percent(size(biggest), read)} of everything. A fresh one costs less.</p>}
     {days > 1 && <><h2>By day</h2><Columns columns={byDay([...new Set(data.days.map(d => d.day))], day => tools.map(t => ({ name: toolWords[t], tone: t, size: data.days.find(x => x.day === day && x.tool === t)?.new_input ?? 0 })))} format={compact} title="New tokens by day" /></>}
     <h2 className="with">What they went to <Legend of={tools.map(t => [t, toolWords[t]])} /></h2>
-    <Stacks rows={rows.map(r => ({ key: r.name, label: workWords[r.name] ?? r.name, text: tools.map((t, i) => r.of[i] ? `${toolWords[t]} ${compact(r.of[i]!)}` : '').filter(Boolean).join(', '), parts: tools.map((t, i) => ({ name: toolWords[t], tone: t, size: r.of[i]!, text: compact(r.of[i]!) })) }))} />
-    <h2 className="with">Tickets that used the most <Legend of={[['part-a', 'Building and helping'], ['part-b', 'Reviews']]} /></h2>
+    <Stacks rows={rows.map(r => ({ key: r.name, label: workWords[bare && r.name === 'work without a ticket' ? 'helpers' : r.name] ?? r.name, text: tools.map((t, i) => r.of[i] ? `${toolWords[t]} ${compact(r.of[i]!)}` : '').filter(Boolean).join(', '), parts: tools.map((t, i) => ({ name: toolWords[t], tone: t, size: r.of[i]!, text: compact(r.of[i]!) })) }))} />
+    {bare ? <><h2>Projects that used the most</h2><Bars rows={folders.map(f => ({ key: f.folder, label: f.folder, size: f.new_input, text: compact(f.new_input) }))} /></> : <><h2 className="with">Tickets that used the most <Legend of={[['part-a', 'Building and helping'], ['part-b', 'Reviews']]} /></h2>
     <Stacks rows={tickets.slice(0, 10).map(t => ({ key: t.id, label: <><a href={'#/t/' + t.id}>{t.id}</a> {t.title}</>, text: compact(t.new_input), parts: [{ name: 'Building and helping', tone: 'part-a', size: t.new_input - t.review_input, text: compact(t.new_input - t.review_input) }, { name: 'Reviews', tone: 'part-b', size: t.review_input, text: compact(t.review_input) }] }))} />
-    {folders.length > 0 && <details><summary>Work without a ticket <small>{plural(folders.reduce((n, f) => n + f.folders, 0), 'folder')}</small></summary><Bars rows={folders.map(f => ({ key: f.folder, label: f.name ?? f.folder, size: f.new_input, text: compact(f.new_input) }))} /></details>}
+    </>}
+    {!bare && folders.length > 0 && <details><summary>Work without a ticket <small>{plural(folders.reduce((n, f) => n + f.folders, 0), 'folder')}</small></summary><Bars rows={folders.map(f => ({ key: f.folder, label: f.name ?? f.folder, size: f.new_input, text: compact(f.new_input) }))} /></details>}
     <details><summary>Longest conversations</summary><div className="scroll"><table><thead><tr>{['Conversation', 'Days', 'New', 'Read again', 'Written'].map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
       <tbody>{sessions.map(s => <tr key={s.id}><td>{toolWords[s.tool]}{s.agent !== s.tool && `, ${s.agent}`}{s.ticket_id && <>, <a href={'#/t/' + s.ticket_id}>{s.ticket_id}</a></>}</td><td>{shortDay(s.started_at)} to {shortDay(s.last_day)}</td><td>{compact(s.new_input)}</td><td>{compact(s.reused_input)}</td><td>{compact(s.output)}</td></tr>)}</tbody></table></div></details>
   </>

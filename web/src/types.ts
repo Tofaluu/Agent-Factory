@@ -17,7 +17,7 @@ export interface Limit { tool: Tool; minutes: number; used: number; resets_at: s
 export interface Alert { key: string; kind: 'owner' | 'limit' | 'loop' | 'unmerged' | 'slow' | 'check' | 'conversation' | 'quiet'; about: string | null; title: string | null; level: number; detail: string | null; amount: number | null; at: string | null }
 /** Since the last visit, in seconds since 1970: tickets by what happened to them. */
 export interface Away { since: number; tokens: number; waiting: string[]; merged: string[]; sent_back: string[]; started: string[] }
-export interface Now { tickets: Ticket[]; away: Away | null; agents: Agent[]; turns: Turn[]; untracked: { name: string; sessions: number; last_active: string; agents: string[]; helpers: number }[]; limits: Limit[]; notify: boolean | null; attention: Alert[]; hidden: number; demo: boolean; note: Partial<Record<'Wave' | 'Status' | 'Remaining' | 'Blockers', string>>; note_at: string | null; imported_at: string | null; problem: string }
+export interface Now { tickets: Ticket[]; away: Away | null; agents: Agent[]; turns: Turn[]; untracked: { name: string; sessions: number; last_active: string; agents: string[]; helpers: number }[]; limits: Limit[]; notify: boolean | null; attention: Alert[]; hidden: number; project: string | null; demo: boolean; note: Partial<Record<'Wave' | 'Status' | 'Remaining' | 'Blockers', string>>; note_at: string | null; imported_at: string | null; problem: string }
 
 export interface Finding { id: string; name: string | null; summary: string; topic: string | null; cause: Cause | null; yours: boolean; suggested_from: 'claude' | 'same name' | null }
 export interface Open extends Finding { ticket_id: string; title: string; day: string }
@@ -46,6 +46,7 @@ export interface Times {
   days: { day: string; kind: Kind; seconds: number }[]
   runs: { names: string[]; times: number; seconds: number }[]; often: { name: string; times: number }[]
   tickets: { id: string; title: string; seconds: number; kinds: Partial<Record<Kind, number>> }[]
+  projects: { id: string; seconds: number; kinds: Partial<Record<Kind, number>> }[]
 }
 export interface Change { id: number; day: string; text: string }
 export interface Measure { key: 'at_once' | 'reviews' | 'hours' | 'tokens'; before: number | null; after: number | null; n_before: number; n_after: number; verdict: 'better' | 'worse' | 'unclear' | 'too few' }

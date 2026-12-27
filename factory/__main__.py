@@ -1,8 +1,10 @@
 """python -m factory           starts the dashboard if it is not running, then opens it
 python -m factory stop      stops it, database included
 python -m factory demo      shows a made-up project instead of yours
+python -m factory follow <folder>   follows one project; "follow all" goes back to every project on this PC
 python -m factory serve     what the first one starts in the background"""
 import ctypes, json, logging, socket, subprocess, sys, time, urllib.error, urllib.request, webbrowser
+from pathlib import Path
 from . import config, postgres
 
 TAKEN = 3
@@ -55,10 +57,20 @@ def stop():
     if not answers(): postgres.stop(); print("It was not running."); return 0
     urllib.request.urlopen(urllib.request.Request(HOME + "/api/stop", method="POST", headers={"x-dashboard": "1"}), timeout=5).close()
     until = time.time() + 60
-    while (config.DATA / "pg/postmaster.pid").exists() or answers():
+    while (postgres.cluster() / "postmaster.pid").exists() or answers():
         if time.time() > until: print("It is taking long to stop. See %s" % (config.DATA / "dashboard.log")); return 1
         time.sleep(0.3)
     print("Stopped."); return 0
+
+
+def follow():
+    said = " ".join(a for a in sys.argv[2:] if not a.startswith("-")); file = config.DATA / "project.txt"
+    if not said: print("Following %s" % (config.REPO or "every project on this PC")); return 0
+    if said != "all" and not Path(said).is_dir(): print("There is no folder %s" % said); return 1
+    config.DATA.mkdir(parents=True, exist_ok=True)
+    if said == "all": file.unlink(missing_ok=True)
+    else: file.write_text(str(Path(said).resolve()), encoding="utf-8")
+    print("Following %s from the next start." % ("every project on this PC" if said == "all" else Path(said).resolve())); return 0
 
 
 def demo():
@@ -68,4 +80,4 @@ def demo():
 
 if __name__ == "__main__":
     what = next((a for a in sys.argv[1:] if not a.startswith("-")), "start")
-    sys.exit({"start": start, "stop": stop, "serve": serve, "demo": demo}.get(what, lambda: print(__doc__) or 2)())
+    sys.exit({"start": start, "stop": stop, "serve": serve, "demo": demo, "follow": follow}.get(what, lambda: print(__doc__) or 2)())

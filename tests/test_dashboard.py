@@ -1,15 +1,13 @@
 """Runs the whole path on a small made-up project: files -> importer -> PostgreSQL -> API. python -m unittest discover tests
-Needs the dashboard's PostgreSQL to be running. Uses its own database, never the real one: factory_test, or in another
-worktree one named after its folder, so that two can run at once."""
+It starts a PostgreSQL of its own (cluster.py), never the real one."""
 import datetime as dt, json, os, subprocess, tempfile, unittest
 from pathlib import Path
+import cluster
 
 HOME = Path(__file__).resolve().parent.parent
 TMP = tempfile.TemporaryDirectory(ignore_cleanup_errors=True); ROOT = Path(TMP.name); REPO = ROOT / "Game"
-MAIN = Path(subprocess.run(["git", "-C", str(HOME), "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True).stdout.strip() or HOME / ".git").parent
-password = (MAIN / ".data/password").read_text().strip(); NAME = "factory_test" if MAIN == HOME else "factory_test_" + "".join(c if c.isalnum() else "_" for c in HOME.name.lower())
 os.environ.update(FACTORY_REPO=str(REPO), FACTORY_DATA=str(ROOT / "data"), FACTORY_CODEX_LOGS=str(ROOT / "codex"), FACTORY_CLAUDE_LOGS=str(ROOT / "claude"),
-                  FACTORY_DATABASE_URL="postgresql://factory:%s@127.0.0.1:8322/%s" % (password, NAME))
+                  FACTORY_DATABASE_URL=cluster.fresh("factory_test"))
 import psycopg
 from fastapi.testclient import TestClient
 from factory import activity, compare, config, importer, live, notify, server, sessions, visits, words
@@ -60,9 +58,6 @@ def picture(): return {str(p): (p.stat().st_size, p.stat().st_mtime_ns) for p in
 class Dashboard(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with psycopg.connect(config.database().rsplit("/", 1)[0] + "/postgres", autocommit=True) as db:
-            if not db.execute("SELECT 1 FROM pg_database WHERE datname = %s", (NAME,)).fetchone(): db.execute('CREATE DATABASE "%s"' % NAME)
-        with psycopg.connect(config.database()) as db: db.execute("DROP SCHEMA public CASCADE"); db.execute("CREATE SCHEMA public")
         build(); cls.before = picture(); server.EVERY = 3600; importer.run(); cls.app = TestClient(server.app, base_url="http://127.0.0.1"); cls.app.__enter__()
         cls.now = cls.app.get("/api/now").json(); cls.tickets = {t["id"]: t for t in cls.now["tickets"]}
 

@@ -1,11 +1,11 @@
 """Reads Codex's and Claude's own logs for tokens. Only numbers, times, folders and agent names are kept, never what was said."""
-import datetime as dt, json, re
+import datetime as dt, functools, json, re
 from pathlib import Path
 from . import activity, config
 
 
-FOLDER = re.compile(re.escape(config.TREES.name).encode() + rb"[\\/]+([A-Za-z0-9](?:[\w-]*\w)?)"); FILE = re.compile(rb"docs[\\/]+tickets[\\/]+([A-Z]+-\d+)-")
-READER = 22                                                                       # raise it when a log should be read again from its start
+FOLDER = re.compile(re.escape(config.TREES.name).encode() + rb"[\\/]+([A-Za-z0-9](?:[\w-]*\w)?)") if config.TREES else re.compile(rb"(?!)"); FILE = re.compile(rb"docs[\\/]+tickets[\\/]+([A-Z]+-\d+)-")
+READER = "22 %s" % (config.REPO.name if config.REPO else "*")                       # raise the number when a log should be read again from its start
 
 
 STAMP = re.compile(rb'"timestamp":"([^"]+)"')
@@ -173,8 +173,27 @@ def titled(path):
 
 def every_log():
     for p in config.CODEX_LOGS.glob("**/*.jsonl"): yield "codex", p
-    for top in config.CLAUDE_LOGS.glob("*%s*" % config.REPO.name):
+    for top in config.CLAUDE_LOGS.glob("*%s*" % re.sub(r"[^A-Za-z0-9]", "-", config.REPO.name) if config.REPO else "*"):          # Claude writes every other sign as a dash
         for p in top.glob("**/*.jsonl"): yield "claude", p
+
+
+def ours(cwd):
+    """Does a session in this folder belong to what is followed? The project's own folder, one inside it, or one of its worktrees."""
+    return config.REPO is None or any(part == config.REPO.name or part.startswith(config.REPO.name + "-") for part in cwd.replace("\\", "/").split("/"))
+
+
+@functools.lru_cache(maxsize=None)
+def project_of(cwd):
+    """What to call the project a session worked on: the repository's folder, also from a folder inside it or from a worktree."""
+    cwd = cwd.replace("\\", "/").rstrip("/"); cwd = re.sub(r"/\.claude/worktrees/.*", "", cwd); here = Path(cwd)
+    for folder in (here, *here.parents):
+        if folder.name.endswith("-wt") and (folder.with_name(folder.name[:-3]) / ".git").exists(): return folder.name[:-3]          # a worktree that was removed since
+        try:
+            if (folder / ".git").is_dir(): return folder.name
+            if (folder / ".git").is_file():
+                main = re.search(r"gitdir: .*?([^\\/]+)[\\/]\.git[\\/]worktrees[\\/]", (folder / ".git").read_text(encoding="utf-8", errors="replace")); return main[1] if main else folder.name
+        except OSError: break
+    return cwd.split("/")[-1] or "Unknown folder"
 
 
 def collect(rows, positions, tickets, worked):
@@ -197,13 +216,14 @@ def collect(rows, positions, tickets, worked):
             key = (tool, minutes, resets, used); first, last = [dt.datetime.fromisoformat(x.replace("Z", "+00:00")) for x in (first, last)]; old = rows.get("limits").get(key)
             rows.put("limits", key, tool=tool, minutes=minutes, resets_at=dt.datetime.fromtimestamp(resets, dt.timezone.utc), used=used, at=min(first, old["at"]) if old else first, seen=max(last, old["seen"]) if old else last)
         cwd = s.get("cwd", "").replace("\\", "/").rstrip("/")
-        if "at" not in s or config.REPO.name not in cwd: continue
+        if "at" not in s or not ours(cwd): continue
         at = dt.datetime.fromisoformat(s["at"].replace("Z", "+00:00")); agent = s.get("agent") or ""
         if tool == "claude" and "title" not in s: s["title"] = titled(path)
-        agent = agent or s.get("title", ""); main = not inside_tree(cwd) and (tool == "codex" and not s.get("child") and not s.get("by_hand") or tool == "claude" and "subagents" not in path.parts and cwd.endswith("/" + config.REPO.name))
-        inside = re.search(re.escape(config.TREES.name) + r"/([A-Z]+-\d+)(?:/|$)", cwd)
+        agent = agent or s.get("title", ""); top = tool == "codex" and not s.get("child") and not s.get("by_hand") or tool == "claude" and "subagents" not in path.parts       # somebody talks to it
+        main = top and not inside_tree(cwd) and (tool == "codex" or bool(config.REPO) and cwd.endswith("/" + config.REPO.name)); inside = config.TREES and re.search(re.escape(config.TREES.name) + r"/([A-Z]+-\d+)(?:/|$)", cwd)
         tid = attempt = folder = None; work, how = "unknown", "not connected"
-        if inside and inside[1] in tickets:
+        if not tickets: folder, how, work = project_of(cwd), "ran in the project's folder", "coordinate" if top else work_from(agent)
+        elif inside and inside[1] in tickets:
             tid, how = inside[1], "ran in the ticket's folder"; work = work_from(agent)
             near = min(((abs((begin - at).total_seconds()), key, role) for begin, key, role in starts.get(tid, [])), default=(999,))
             if near[0] < 120: attempt = near[1]; work = "review" if near[2] == "review" else "build"
@@ -214,11 +234,11 @@ def collect(rows, positions, tickets, worked):
             same = numbers.get(m[1].lstrip("0"), set()); close = [t for t in same if any(abs(c - at.timestamp()) < 6 * 3600 for c in worked.get(t, []))]
             if len(close) == 1: tid, how = close[0], "agent's name and time"; work = work_from(agent)
             elif same: how = "could be " + ", ".join(sorted(close or same))
-        elif tool == "codex" and not s.get("child") and not s.get("by_hand"): work, how = "coordinate", "runs the other agents, many tickets"
-        elif tool == "claude" and "subagents" not in path.parts and cwd.endswith("/" + config.REPO.name): work, how = "coordinate", "ran in the main folder, many tickets"
+        elif tool == "codex" and top: work, how = "coordinate", "runs the other agents, many tickets"
+        elif top and cwd.endswith("/" + config.REPO.name): work, how = "coordinate", "ran in the main folder, many tickets"
         key = key_of(path, s); parent = parent_of(path, s); launched += [(t, key) for t in s.get("launched", ())]
         if s.get("by_hand"): by_hand.append((key, at.timestamp()))
-        for start, end, kind, name, place in s.get("acts", ()): rows.put("activity", (key, start), session_id=key, started_at=moment(start), day=moment(start).astimezone().date(), seconds=end - start, kind=kind, name=name, place=place)
+        for start, end, kind, name, place in s.get("acts", ()): rows.put("activity", (key, start), session_id=key, started_at=moment(start), day=moment(start).astimezone().date(), seconds=end - start, kind=kind, name=name, place=place if tickets else "")
         for i, (start, took, names) in enumerate(s.get("runs", ())): rows.put("runs", (key, i), session_id=key, number=i, started_at=moment(start), day=moment(start).astimezone().date(), seconds=took, names=sorted(names))
         rows.put("sessions", key, id=key, parent=parent, tool=tool, ticket_id=tid, attempt_id=attempt, agent=agent or ("codex" if tool == "codex" else "claude"), work=work,
                  model=s.get("model"), started_at=at, last_active=max(at, dt.datetime.fromisoformat(s.get("last", s["at"]).replace("Z", "+00:00"))), finished=bool(s.get("done")), behind=moment(max(b[2] for b in s["bg"].values())) if s.get("bg") else None, matched_by=how, folder=folder)
@@ -255,7 +275,7 @@ def launcher(at, launched):
     return max(((t, key) for t, key in launched if -2 <= at - t <= 120), default=(0, None))[1]
 
 
-def inside_tree(cwd): return "/" + config.TREES.name + "/" in cwd
+def inside_tree(cwd): return bool(config.TREES) and "/" + config.TREES.name + "/" in cwd
 
 
 def work_from(agent):

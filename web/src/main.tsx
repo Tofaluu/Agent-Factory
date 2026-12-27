@@ -22,17 +22,18 @@ function App() {
   useEffect(() => { const timer = setInterval(() => tick(n => n + 1), 30000); return () => clearInterval(timer) }, [])          // keeps "5 minutes ago" true
   const [stopped, setStopped] = useState(false), stop = () => put('/api/stop', undefined, 'POST').then(() => setStopped(true), () => setStopped(true))
   useVisit(data?.imported_at)
+  const bare = !!data?.imported_at && !data.tickets.length                        // only session logs: nothing to list or compare by ticket
   const old = data?.imported_at && Date.now() - Date.parse(data.imported_at) > 5 * 60000
   if (stopped) return <main><h1>The dashboard has stopped</h1><p className="big">You can close this tab. Start it again with the Agent factory shortcut on your desktop.</p></main>
   return <>
     <header><a className="home" href="#/">Agent factory</a>
-      <nav aria-label="Pages">{pages.map(([to, label]) => <a key={to} href={'#' + to} aria-current={route === to || (to === '/time' && (bottlenecks.includes(route) || route === '/reasons')) || (to === '/all' && ticket) ? 'page' : undefined}>{label}</a>)}</nav>
+      <nav aria-label="Pages">{pages.filter(([to]) => !bare || (to !== '/all' && to !== '/compare')).map(([to, label]) => <a key={to} href={'#' + to} aria-current={route === to || (to === '/time' && (bottlenecks.includes(route) || route === '/reasons')) || (to === '/all' && ticket) ? 'page' : undefined}>{label}</a>)}</nav>
       <p>{data?.demo && <b>Made-up data. </b>}{error ? 'Not connected' : ''}</p></header>
     <main ref={main} tabIndex={-1}>
       {error && data && <p className="warn" role="alert">{error} What you see is the last answer.</p>}
       {!error && (data?.problem || old) && <p className="warn" role="alert">The last reading of the records failed, so this may be out of date.</p>}
       {data && !data.imported_at ? <><h1>Reading the records for the first time</h1><p className="big">This can take a minute. The page fills in by itself.</p></>
-        : ticket ? <StoryPage key={ticket} id={ticket} /> : bottlenecks.includes(route) ? <BottlenecksPage tab={route} />
+        : ticket ? <StoryPage key={ticket} id={ticket} /> : bottlenecks.includes(route) ? <BottlenecksPage tab={bare && route === '/reviews' ? '/time' : route} bare={bare} />
         : route === '/compare' ? <ComparePage /> : route === '/reasons' ? <ReasonsPage />
         : route !== '/' && route !== '/all' ? <><h1>There is no such page</h1><p><a href="#/">Go to Live</a></p></>
         : !data ? <Waiting error={error} /> : route === '/all' ? <AllPage tickets={data.tickets} /> : <LivePage data={data} again={again} />}

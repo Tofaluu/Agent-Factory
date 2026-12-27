@@ -1,7 +1,8 @@
 [project]
 name = "agent-factory-dashboard"
 version = "0.1.0"
-description = "Read-only dashboard over the records an agent factory leaves behind"
+description = "See live what your Claude Code and Codex agents do, and what slows them down"
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi",

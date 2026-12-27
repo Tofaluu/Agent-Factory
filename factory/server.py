@@ -92,7 +92,7 @@ def now():
         notes = {n["name"]: n for n in db.execute("SELECT * FROM notes")}; last = db.execute("SELECT max(started_at) AS at FROM imports").fetchone()["at"]; hidden = db.execute("SELECT count(*) AS n FROM hidden_alerts").fetchone()["n"]
     tickets = ask("tickets", id=None)
     return {"tickets": tickets, "away": visits.news(visits.kept(), visits.picture(tickets, new_tokens(), last.timestamp())) if last else None, "agents": ask("agents"), "turns": ask("turns"), "untracked": ask("untracked"), "limits": ask("limits"), "notify": notify.wanted() if notify.possible() else None, "attention": ask("attention", today=dt.date.today()), "note": {k: n["text"] for k, n in notes.items()}, "note_at": notes.get("Status", {}).get("at"),
-            "hidden": hidden, "demo": config.DEMO, "imported_at": last, "problem": server.problem}
+            "hidden": hidden, "project": config.REPO.name if config.REPO else None, "demo": config.DEMO, "imported_at": last, "problem": server.problem}
 
 
 def new_tokens():
@@ -138,7 +138,7 @@ def costs(days: int = Query(30, ge=1, le=3650)): return {part: ask("costs_" + pa
 
 
 @app.get("/api/time")
-def times(days: int = Query(7, ge=1, le=3650)): return {part: ask("time_" + part, days=days, today=dt.date.today()) for part in ("days", "runs", "often", "tickets")}
+def times(days: int = Query(7, ge=1, le=3650)): return {part: ask("time_" + part, days=days, today=dt.date.today()) for part in ("days", "runs", "often", "tickets", "projects")}
 
 
 @app.get("/api/reasons")

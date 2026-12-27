@@ -38,15 +38,19 @@ class Floor:
     def lanes(self, db, start, end, now):
         """One lane for each job between two moments: the agents that people talk to, and below each the helpers it started. Helpers with
         the same name and work share a lane, so that a third review stands beside the first two."""
-        with self.lock: logs = [(Path(p), s) for p, (_, s) in self.logs.items() if "at" in s and config.REPO.name in s.get("cwd", "")]
+        with self.lock: logs = [(Path(p), s) for p, (_, s) in self.logs.items() if "at" in s and sessions.ours(s.get("cwd", ""))]
         known = {r["id"]: r for r in db.execute("SELECT id, tool, ticket_id, parent, agent, work, folder, name AS about FROM sessions LEFT JOIN folder_names USING (folder) WHERE last_active >= to_timestamp(%s) - interval '1 day'", (start,))}
-        launched = [(t, sessions.key_of(p, s)) for p, s in logs for t in s.get("launched", ())]; people = {}
+        launched = [(t, sessions.key_of(p, s)) for p, s in logs for t in s.get("launched", ())]; people, scripts = {}, {}
         for path, s in logs:
             key = sessions.key_of(path, s); going = activity.current(s, now) if end >= now else []
             acts = [[max(a[0], start), min(a[1], end), *a[2:]] for a in [*s.get("acts", ()), *going] if a[1] > start and a[0] < end]
             row = known.get(key) or {}; people[key] = {"id": key, "tool": s["tool"], "acts": acts, "going": going, "state": s,
                 "parent": row.get("parent") or sessions.parent_of(path, s) or (sessions.launcher(activity.seconds(s["at"]), launched) if s.get("by_hand") else None),
                 "ticket": row.get("ticket_id") or ticket_in(s.get("cwd", "")), "folder": row.get("folder"), "about": row.get("about"), "agent": row.get("agent") or s.get("agent") or s.get("title") or s["tool"], "work": row.get("work", "unknown")}
+
+            if config.REPO is None and not people[key]["parent"]: people[key]["about"] = sessions.project_of(s.get("cwd", ""))          # several projects at once: say which
+            if s.get("by_hand") and not people[key]["parent"] and not people[key]["ticket"]:          # nobody talks to these, and who started them is not known: one group for each project
+                people[key]["agent"] = name = s["tool"].title() + " from a script"; first = scripts.setdefault((name, people[key]["about"]), key); people[key]["parent"] = first if first != key else None
 
         def lead(p):
             seen = set()
@@ -64,7 +68,7 @@ class Floor:
             elif first and end >= now and not l["now"]: l["now"], l["since"] = ["helpers" if p["id"] in busy else "yours", ""], p["state"].get("upto")
         groups = {l["group"] for l in lanes.values()}
         for g in groups - {l["group"] for l in lanes.values() if l["lead"]}:       # its lead did nothing itself in this time
-            if g in people and people[g]["agent"] == people[g]["tool"]: p = people[g]; lanes[g] = {"id": g, "name": p["tool"].title(), "tool": p["tool"], "lead": True, "group": g, "ticket": None, "folder": None, "about": None, "jobs": 1, "acts": [], "runs": [], "spent": [], "now": None, "since": None}
+            if g in people and people[g]["agent"] == people[g]["tool"]: p = people[g]; lanes[g] = {"id": g, "name": p["tool"].title(), "tool": p["tool"], "lead": True, "group": g, "ticket": None, "folder": None, "about": p["about"], "jobs": 1, "acts": [], "runs": [], "spent": [], "now": None, "since": None}
         for l in lanes.values(): l["acts"].sort(); l["spent"].sort(); l["runs"].sort(key=lambda r: r[0])
         begins = {}
         for l in lanes.values(): begins[l["group"]] = min(begins.get(l["group"], end), l["acts"][0][0] if l["acts"] else end)
@@ -78,7 +82,7 @@ class Floor:
 
 
 def ticket_in(cwd):
-    m = re.search(re.escape(config.TREES.name) + r"[\\/]([A-Z]+-\d+)(?:[\\/]|$)", cwd); return m and m[1]
+    m = config.TREES and re.search(re.escape(config.TREES.name) + r"[\\/]([A-Z]+-\d+)(?:[\\/]|$)", cwd); return m[1] if m else None
 
 
 def named(p):
