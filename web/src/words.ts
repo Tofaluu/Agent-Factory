@@ -74,7 +74,9 @@ export const called = (s: {
   started_at: string
 }) =>
   s.goal ??
-  (s.agent !== s.tool ? s.agent.replaceAll('_', ' ') : (s.ticket_id ?? 'of ' + shortDay(s.started_at)))
+  (s.agent !== s.tool
+    ? s.agent.replaceAll('_', ' ')
+    : (s.ticket_id ?? `${toolWords[s.tool]} from ${shortDay(s.started_at)}`))
 export const sessionPage = (id: string) => '#/s/' + encodeURIComponent(id)
 export const percent = (part: number, whole: number) => (whole ? Math.round((100 * part) / whole) : 0) + '%'
 /** A bare day stays that day; a moment is shown on this PC's calendar, not on the UTC one. */
