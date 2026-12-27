@@ -208,6 +208,29 @@ class Dashboard(unittest.TestCase):
             with psycopg.connect(config.database()) as db: db.execute("DELETE FROM log_positions WHERE path LIKE '%f_.jsonl' OR path LIKE '%agent-1.jsonl'")
             importer.run()
 
+    def test_headings_name_the_work(self):
+        names = words.headings("# State\n\n### US-05 · New lamps. Q3 pending\n\nUS-06 · Not a heading\n### US-05 · Old lamps\n### US-02 through US-04 · Night 2026-12-26\n### US-07 and US-09 · Paper birds ready for owner review\n### US-08 · Stop for owner review 2026-12-26\n### US-10 notes · Other\n### C-138 server merged\n")
+        self.assertEqual(names, {"US05": "New lamps", "US02": "Night", "US03": "Night", "US04": "Night", "US07": "Paper birds", "US09": "Paper birds"})
+        self.assertEqual([words.called(f, names) for f in ("US04-lamps", "US-04-lamps", "US04", "US05-a-b")], ["Night"] * 3 + ["New lamps"])
+        for folder in ("US045-lamps", "US4-lamps", "US04b-lamps", "US04_lamps", "BUS04-lamps", "us04-lamps", "USBay-lamps", "US08-x", "US10-x", "C138-audit", "old-US04"): self.assertIsNone(words.called(folder, names), folder)
+
+    def test_work_without_a_ticket_has_a_name(self):
+        path = REPO / "STATE.md"; old, at = path.read_bytes(), path.stat().st_mtime_ns; logs = []; use = lambda folder: {"timestamp": stamp(20), "type": "response_item", "payload": {"type": "function_call", "arguments": json.dumps({"command": "../Game-wt/%s/x" % folder})}}
+        def look(state):
+            path.write_text(old.decode() + state, encoding="utf-8"); importer.run(); live.floor.__init__()
+            return ({f["folder"]: (f["name"], f["folders"], f["new_input"]) for f in self.app.get("/api/costs").json()["folders"]}, {l["name"]: l["about"] for l in self.app.get("/api/live").json()["lanes"] if l["name"] in ("Lamps", "Paths", "Near")})
+        try:
+            for n, (agent, folder) in enumerate((("lamps", "US04-lamps"), ("paths", "US04-paths"), ("near", "US045-near"))):
+                logs.append(write(ROOT / ("codex/2026/n%d.jsonl" % n), lines(meta("s-n%d" % n, stamp(30), REPO, agent), {"timestamp": stamp(29), "type": "event_msg", "payload": {"type": "task_started"}}, use(folder), total(stamp(19), 10 + n, 0, 1), {"timestamp": stamp(18), "type": "event_msg", "payload": {"type": "task_complete"}})))
+            near = {"US045-near": (None, 1, 12)}; apart = {"US04-lamps": (None, 1, 10), "US04-paths": (None, 1, 11)} | near
+            self.assertEqual(look("\n### US-02 through US-04 · Night\n"), ({"US04-lamps": ("Night", 2, 21)} | near, {"Lamps": "Night", "Paths": "Night", "Near": None}))
+            self.assertEqual(look("\n### US-04 · Day\n### US-02 through US-04 · Night\n"), ({"US04-lamps": ("Day", 2, 21)} | near, {"Lamps": "Day", "Paths": "Day", "Near": None}))
+            self.assertEqual(look(""), (apart, dict.fromkeys(("Lamps", "Paths", "Near"))))
+        finally:
+            for f in logs: f.unlink()
+            with psycopg.connect(config.database()) as db: db.execute("DELETE FROM log_positions WHERE path = ANY(%s)", ([str(f) for f in logs],))
+            path.write_bytes(old); os.utime(path, ns=(at, at)); live.floor.__init__(); importer.run()
+
     def test_whose_turn_it_is(self):
         log = ROOT / "codex/2026/main.jsonl"; head = meta("s-m", stamp(50), REPO, ""); head["payload"]["source"] = "app"; over = {"timestamp": stamp(1), "type": "event_msg", "payload": {"type": "task_complete"}}
         try:

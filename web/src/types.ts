@@ -11,7 +11,7 @@ export interface Agent { tool: Tool; agent: string; work: string; model: string 
 export interface Turn { id: string; tool: Tool; model: string | null; started_at: string; last_active: string; state: 'working' | 'yours' | 'silent' }
 export type Kind = 'think' | 'write' | 'run' | 'wait' | 'you'
 /** Moments are seconds since 1970. An act: start, end, kind, file or script. A run: start, seconds, name. Spent: minute, tokens. */
-export interface Lane { id: string; name: string; tool: Tool; lead: boolean; group: string; ticket: string | null; folder: string | null; jobs: number; acts: [number, number, Kind, string, string?][]; runs: [number, number, string][]; spent: [number, number][]; now: [string, string] | null; since: number | null }
+export interface Lane { id: string; name: string; tool: Tool; lead: boolean; group: string; ticket: string | null; folder: string | null; about: string | null; jobs: number; acts: [number, number, Kind, string, string?][]; runs: [number, number, string][]; spent: [number, number][]; now: [string, string] | null; since: number | null }
 export interface Floor { start: number; end: number; now: boolean; lanes: Lane[] }
 export interface Limit { tool: Tool; minutes: number; used: number; resets_at: string; seen: string; runs_out: string | null }
 export interface Alert { key: string; kind: 'owner' | 'limit' | 'loop' | 'unmerged' | 'slow' | 'check' | 'conversation' | 'quiet'; about: string | null; title: string | null; level: number; detail: string | null; amount: number | null; at: string | null }
@@ -51,7 +51,7 @@ export interface Compared { measures: Measure[]; finished: [number, number]; tok
 export interface Costs {
   days: (Tokens & { day: string; tool: Tool })[]
   work: (Tokens & { tool: Tool; work: string; sessions: number })[]
-  folders: (Tokens & { folder: string; sessions: number })[]
+  folders: (Tokens & { folder: string; name: string | null; folders: number; sessions: number })[]
   tickets: (Tokens & { id: string; title: string; review_input: number; reviews: number })[]
   sessions: (Tokens & { id: string; tool: Tool; agent: string; work: string; model: string | null; ticket_id: string | null; started_at: string; last_day: string })[]
 }

@@ -8,7 +8,7 @@ from . import config, schema, sessions, words
 from .rows import Rows
 
 UTC = dt.timezone.utc
-TABLES = ("tickets", "attempts", "findings", "check_results", "commits", "sessions", "session_days", "activity", "runs", "limits", "notes")
+TABLES = ("tickets", "attempts", "findings", "check_results", "commits", "sessions", "session_days", "activity", "runs", "limits", "notes", "folder_names")
 JOB = re.compile(r"([A-Z]+-\d+)-(.+?)(?:-\d{8}\w*)?$")                      # C-042-agy-20261213T015337Z, and some named by hand
 
 
@@ -129,6 +129,12 @@ def orchestrator_note(rows):
         if m: rows.put("notes", name, name=name, text=words.plain(m[1]), at=changed(path))
 
 
+def folder_names(rows, tickets):
+    names = words.headings(read(config.REPO / "STATE.md"))
+    for folder in {s["folder"] for s in rows.get("sessions").values()} | {d["place"] for d in rows.get("session_days").values()} - set(tickets):
+        if folder and (name := words.called(folder, names)): rows.put("folder_names", folder, folder=folder, name=name)
+
+
 def suggestions(rows, yours):
     """Reasons that Claude read out of the findings once, and the bullets that turned out to be notes on what was fine. A finding without one
     takes the reason of the others with its name, if they all agree."""
@@ -152,7 +158,8 @@ def collect(positions, yours):
     texts = {tid: ticket(rows, tid, path) for tid, path in tickets.items()}; worked = git(rows, tickets)
     for tid, text in texts.items(): jobs(rows, tid, folders.get(tid, [])); recorded_verdicts(rows, tid); written_reviews(rows, tid, text)
     orchestrator_note(rows); suggestions(rows, yours)
-    return rows, sessions.collect(rows, positions, tickets, worked)
+    moved = sessions.collect(rows, positions, tickets, worked); folder_names(rows, tickets)
+    return rows, moved
 
 
 def run(url=None):

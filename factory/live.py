@@ -31,16 +31,16 @@ class Floor:
 
     def lanes(self, db, start, end, now):
         """One lane for each job between two moments: the agents that people talk to, and below each the helpers it started. Helpers with
-        the same name and ticket share a lane, so that a third review stands beside the first two."""
+        the same name and work share a lane, so that a third review stands beside the first two."""
         with self.lock: logs = [(Path(p), s) for p, (_, s) in self.logs.items() if "at" in s and config.REPO.name in s.get("cwd", "")]
-        known = {r["id"]: r for r in db.execute("SELECT id, tool, ticket_id, parent, agent, work, folder FROM sessions WHERE last_active >= to_timestamp(%s) - interval '1 day'", (start,))}
+        known = {r["id"]: r for r in db.execute("SELECT id, tool, ticket_id, parent, agent, work, folder, name AS about FROM sessions LEFT JOIN folder_names USING (folder) WHERE last_active >= to_timestamp(%s) - interval '1 day'", (start,))}
         launched = [(t, sessions.key_of(p, s)) for p, s in logs for t in s.get("launched", ())]; people = {}
         for path, s in logs:
             key = sessions.key_of(path, s); going = activity.current(s, now) if end >= now else []
             acts = [a for a in s.get("acts", ()) if a[1] > start and a[0] < end] + going
             row = known.get(key) or {}; people[key] = {"id": key, "tool": s["tool"], "acts": acts, "going": going, "state": s,
                 "parent": row.get("parent") or sessions.parent_of(path, s) or (sessions.launcher(activity.seconds(s["at"]), launched) if s.get("by_hand") else None),
-                "ticket": row.get("ticket_id") or ticket_in(s.get("cwd", "")), "folder": row.get("folder"), "agent": row.get("agent") or s.get("agent") or s.get("title") or s["tool"], "work": row.get("work", "unknown")}
+                "ticket": row.get("ticket_id") or ticket_in(s.get("cwd", "")), "folder": row.get("folder"), "about": row.get("about"), "agent": row.get("agent") or s.get("agent") or s.get("title") or s["tool"], "work": row.get("work", "unknown")}
 
         def lead(p):
             seen = set()
@@ -50,14 +50,14 @@ class Floor:
         for p in people.values():
             top = lead(p); first = p is top and not p["parent"] and p["agent"] == p["tool"] and p["work"] in ("coordinate", "unknown")
             if not p["acts"] and not (first and p["id"] in busy): continue
-            name = p["tool"].title() if first else named(p); key = p["id"] if first else (top["id"], name, p["ticket"])
-            l = lanes.setdefault(key, {"id": p["id"], "name": name, "tool": p["tool"], "lead": first, "group": top["id"], "ticket": p["ticket"], "folder": p["folder"], "jobs": 0, "acts": [], "runs": [], "spent": [], "now": None, "since": None})
+            name = p["tool"].title() if first else named(p); key = p["id"] if first else (top["id"], name, p["ticket"], p["about"])
+            l = lanes.setdefault(key, {"id": p["id"], "name": name, "tool": p["tool"], "lead": first, "group": top["id"], "ticket": p["ticket"], "folder": p["folder"], "about": p["about"], "jobs": 0, "acts": [], "runs": [], "spent": [], "now": None, "since": None})
             l["jobs"] += 1; l["acts"] += p["acts"]; l["runs"] += [r for r in p["state"].get("runs", ()) if start <= r[0] < end]; l["spent"] += [t for t in p["state"].get("spent", ()) if start - 59 <= t[0] < end]
             if p["going"]: l["now"], l["since"] = p["going"][-1][2:], p["going"][-1][0]
             elif first and end >= now and not l["now"]: l["now"], l["since"] = ["helpers" if p["id"] in busy else "yours", ""], p["state"].get("upto")
         groups = {l["group"] for l in lanes.values()}
         for g in groups - {l["group"] for l in lanes.values() if l["lead"]}:       # its lead did nothing itself in this time
-            if g in people and people[g]["agent"] == people[g]["tool"]: p = people[g]; lanes[g] = {"id": g, "name": p["tool"].title(), "tool": p["tool"], "lead": True, "group": g, "ticket": None, "folder": None, "jobs": 1, "acts": [], "runs": [], "spent": [], "now": None, "since": None}
+            if g in people and people[g]["agent"] == people[g]["tool"]: p = people[g]; lanes[g] = {"id": g, "name": p["tool"].title(), "tool": p["tool"], "lead": True, "group": g, "ticket": None, "folder": None, "about": None, "jobs": 1, "acts": [], "runs": [], "spent": [], "now": None, "since": None}
         for l in lanes.values(): l["acts"].sort(); l["spent"].sort(); l["runs"].sort()
         begins = {}
         for l in lanes.values(): begins[l["group"]] = min(begins.get(l["group"], end), l["acts"][0][0] if l["acts"] else end)
