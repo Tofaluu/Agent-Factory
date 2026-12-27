@@ -25,7 +25,7 @@ class Server:
         while not self.stop.is_set():
             try: importer.run(self.url); self.problem = ""; wait = EVERY; self.look()
             except Exception as e:                                        # the pages keep the last good import, and say that it is old
-                self.problem = type(e).__name__; wait = 10; log.exception("import failed")
+                self.problem = str(e) if type(e) is RuntimeError else type(e).__name__; wait = 10; log.exception("import failed")
                 if isinstance(e, psycopg.OperationalError):               # the database is gone: bring it back
                     try: postgres.start()
                     except Exception: log.exception("the database did not start")
@@ -89,10 +89,10 @@ def stop():
 def now():
     """Every ticket and where it stands, the coordinator's newest note, and how fresh all this is."""
     with server.pool.connection() as db:
-        notes = {n["name"]: n for n in db.execute("SELECT * FROM notes")}; last = db.execute("SELECT max(started_at) AS at FROM imports").fetchone()["at"]; hidden = db.execute("SELECT count(*) AS n FROM hidden_alerts").fetchone()["n"]
+        notes = {n["name"]: n for n in db.execute("SELECT * FROM notes")}; last = db.execute("SELECT max(started_at) AS at FROM imports").fetchone()["at"]; hidden = db.execute("SELECT count(*) AS n FROM hidden_alerts").fetchone()["n"]; empty = last and not db.execute("SELECT 1 FROM sessions LIMIT 1").fetchone()
     tickets = ask("tickets", id=None)
     return {"tickets": tickets, "away": visits.news(visits.kept(), visits.picture(tickets, new_tokens(), last.timestamp())) if last else None, "agents": ask("agents"), "turns": ask("turns"), "untracked": ask("untracked"), "limits": ask("limits"), "notify": notify.wanted() if notify.possible() else None, "attention": ask("attention", today=dt.date.today()), "note": {k: n["text"] for k, n in notes.items()}, "note_at": notes.get("Status", {}).get("at"),
-            "hidden": hidden, "project": config.REPO.name if config.REPO else None, "demo": config.DEMO, "imported_at": last, "problem": server.problem}
+            "hidden": hidden, "searched": [str(config.CODEX_LOGS), str(config.CLAUDE_LOGS)] if empty else None, "project": config.REPO.name if config.REPO else None, "demo": config.DEMO, "imported_at": last, "problem": server.problem}
 
 
 def new_tokens():

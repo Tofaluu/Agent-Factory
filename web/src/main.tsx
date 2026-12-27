@@ -31,7 +31,7 @@ function App() {
       <p>{data?.demo && <b>Made-up data. </b>}{error ? 'Not connected' : ''}</p></header>
     <main ref={main} tabIndex={-1}>
       {error && data && <p className="warn" role="alert">{error} What you see is the last answer.</p>}
-      {!error && (data?.problem || old) && <p className="warn" role="alert">The last reading of the records failed, so this may be out of date.</p>}
+      {!error && (data?.problem || old) && <p className="warn" role="alert">{data?.problem.includes(' ') ? data.problem : 'The last reading of the records failed'}. This may be out of date.</p>}
       {data && !data.imported_at ? <><h1>Reading the records for the first time</h1><p className="big">This can take a minute. The page fills in by itself.</p></>
         : ticket ? <StoryPage key={ticket} id={ticket} /> : bottlenecks.includes(route) ? <BottlenecksPage tab={bare && route === '/reviews' ? '/time' : route} bare={bare} />
         : route === '/compare' ? <ComparePage /> : route === '/reasons' ? <ReasonsPage />

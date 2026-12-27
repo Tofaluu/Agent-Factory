@@ -8,6 +8,7 @@ dependencies = [
     "fastapi",
     "psycopg[binary,pool]>=3.3.11",
     "uvicorn",
+    "zstandard>=0.26.0",
 ]
 
 [dependency-groups]

@@ -23,7 +23,7 @@ cd web && npm ci && npm run build && cd ..
 uv run python -m factory
 ```
 
-It opens http://127.0.0.1:8321 and shows every project that Claude Code or Codex worked on. The first reading of about 1 GB of logs took 34 seconds on the author's PC.
+It opens http://127.0.0.1:8321 and shows every project that Claude Code or Codex worked on. Codex's compressed older logs are read too. The first reading of about 6 GB of logs took 34 seconds on the author's PC.
 
 | Command | |
 |---|---|
@@ -32,7 +32,7 @@ It opens http://127.0.0.1:8321 and shows every project that Claude Code or Codex
 | `uv run python -m factory stop` | stops it, like the link at the bottom of every page |
 | `powershell -ExecutionPolicy Bypass -File shortcut.ps1` | puts a shortcut on the Windows desktop |
 
-If PostgreSQL is not found, set `FACTORY_POSTGRES` to the folder with `initdb`. `factory/config.py` lists the other settings.
+It looks for PostgreSQL on the PATH and in the usual places. If it is somewhere else, set `FACTORY_POSTGRES` to the folder with `initdb`. `factory/config.py` lists the other settings.
 
 ## Pages
 
@@ -60,8 +60,8 @@ There are good tools that show more agents or more detail. This one is for findi
 | [agentsview](https://github.com/kenn-io/agentsview) | Searching sessions and counting costs, for more than 50 agents |
 | [Claude Code Agent Monitor](https://github.com/hoangsonww/Claude-Code-Agent-Monitor) | Watching, starting and resuming agents, with conversations and costs |
 | [agents-observe](https://github.com/simple10/agents-observe) | Every single event of a session as it happens, through hooks |
-| [claude-session-dashboard](https://github.com/dlupiak/claude-session-dashboard) | One Claude session and its helpers on a timeline |
-| [ai-observer](https://github.com/tobilg/ai-observer) | Telemetry (OpenTelemetry) from several tools, with costs |
+| [claude-session-dashboard](https://github.com/dlupiak/claude-session-dashboard) | One Claude session and its helpers on a timeline, search, numbers for each project |
+| [ai-observer](https://github.com/tobilg/ai-observer) | Telemetry (OpenTelemetry) and session files from several tools, with costs |
 | **This one** | All agents side by side with a replay, the time split into thinking, writing, running and waiting, what is run repeatedly, why reviews send work back, and a before-and-after comparison that says when the difference could be chance |
 
 It has no dollar costs, no search and no conversation text, and it reads only Claude Code and Codex.
@@ -85,8 +85,9 @@ Codex's and Claude's session logs ───────────────�
 
 Decisions worth knowing:
 
-- **Logs are read once.** The session logs are about 1 GB. The importer remembers how far it got in each, so a refresh takes about a second.
-- **A project is a git repository.** Work in a folder inside it or in one of its worktrees counts for the repository. A folder without one is listed by its own name.
+- **Logs are read once.** The session logs are several GB. The importer remembers how far it got in each, so a refresh takes about a second.
+- **A project is a git repository.** Work in a folder inside it or in one of its worktrees counts for the repository. A folder without one is listed by its own name, and two with the same name get the folder above them too.
+- **Scripts are not conversations.** Sessions started with `codex exec` or `claude -p` are helpers. If the log does not tell who started them, they share one group.
 - **It says when it does not know.** A session belongs to a ticket if it ran in that ticket's folder, if its agent's name carries the number of the one
   ticket being worked on at that time, or if nearly all its commands used that ticket's folder. A long conversation about several tickets is divided
   by the folder it last used, which is an estimate. Folders without a ticket are listed by name, or by their heading in `STATE.md` (`US-04 · Night` names US04-lamps), and the rest is shown as "not connected".

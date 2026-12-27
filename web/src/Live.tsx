@@ -91,12 +91,13 @@ export function LivePage({ data, again: reload }: { data: Now; again: () => void
 
   const lanes = f.lanes, groups = [...new Set(lanes.map(l => l.group))], count = lanes.filter(l => working(l, moment, live)).length
   const waits = live ? lanes.filter(l => l.lead && (l.now?.[0] === 'yours' || l.now?.[0] === 'you')) : []
-  const newest = waits.filter(l => !lanes.some(o => o.lead && o.tool === l.tool && o !== l && (o.now?.[0] !== 'yours' || (o.since ?? 0) > (l.since ?? 0)))).map(l => l.name.replace(/ \d+$/, ''))
+  const newest = waits.filter(l => !lanes.some(o => o.lead && o.tool === l.tool && o.about === l.about && o !== l && (o.now?.[0] !== 'yours' || (o.since ?? 0) > (l.since ?? 0)))).map(l => l.name.replace(/ \d+$/, '') + (l.about ? ' in ' + l.about : ''))
   const time = share(lanes, moment), tokens = lanes.map(l => ({ l, n: spent(l, moment) })).filter(x => x.n > 0).sort((a, b) => b.n - a.n), runs = again(lanes, moment, 60)
   const place = (100 * (moment - f.start)) / (f.end - f.start || 1)
   return <>
     <div className="top"><div><h1>{!lanes.length ? 'Nobody worked here' : count ? `${plural(count, 'agent')} working` : live ? 'Nobody is working' : 'Nobody was working'}</h1>
-      {newest.length > 0 && <p className="yours">{newest.join(' and ')} {newest.length > 1 ? 'wait' : 'waits'} for you</p>}</div>
+      {newest.length > 0 && <p className="yours">{newest.length > 3 ? `${newest.length} conversations` : newest.join(' and ')} {newest.length > 1 ? 'wait' : 'waits'} for you</p>}
+      {data.searched && <p className="quiet">No sessions of Claude Code or Codex{data.project && ` in ${data.project}`} yet. Looked in {data.searched.join(' and ')}</p>}</div>
       {!until && <Usage limits={data.limits} />}</div>
     {!until && data.away && <AwayNote away={data.away} tickets={data.tickets} changed={reload} />}
     {!until && <Alerts data={data} changed={reload} />}

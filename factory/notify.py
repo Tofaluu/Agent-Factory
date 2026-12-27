@@ -39,7 +39,7 @@ def picture(alerts, turns): return {"alerts": {a["key"]: a for a in alerts if a[
 def news(old, new):
     """What happened between two pictures: (title, text, page). Nothing at the first one."""
     if old is None: return []
-    out = [("%s finished its turn" % TOOLS[t["tool"]], "It waits for your next message.", "/") for key, t in new["turns"].items() if t["state"] == "yours" and old["turns"].get(key, t)["state"] != "yours"]
+    out = [("%s finished its turn%s" % (TOOLS[t["tool"]], " in " + t["folder"] if t.get("folder") else ""), "It waits for your next message.", "/") for key, t in new["turns"].items() if t["state"] == "yours" and old["turns"].get(key, t)["state"] != "yours"]
     for key, a in new["alerts"].items():
         if key not in old["alerts"] or a["kind"] == "limit" and a["level"] > old["alerts"][key]["level"]:
             about = TOOLS[a["title"]] if a["kind"] == "limit" else a["about"]

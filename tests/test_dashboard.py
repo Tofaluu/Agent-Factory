@@ -165,6 +165,14 @@ class Dashboard(unittest.TestCase):
             self.assertEqual([[f["name"] for f in a["findings"]] for a in found["attempts"]][4:], [["cut-short"], ["cut-short"], []]); self.assertEqual((found["ticket"]["reviews"], found["ticket"]["sent_back"]), (7, 4))
         finally: path.write_bytes(old); os.utime(path, ns=(at, at)); importer.run()
 
+    def test_two_rounds_that_end_with_the_same_words(self):
+        """Both count. A mistyped date costs only that review, and a broken git only the commits."""
+        path = REPO / "docs/tickets/C-003-x.md"; old, at = path.read_bytes(), path.stat().st_mtime_ns; day = (NOW.astimezone() - dt.timedelta(days=1)).date(); head = REPO / ".git/HEAD"; kept = head.read_bytes()
+        try:
+            path.write_bytes(old + ("\n**Review (codex, %s)** approve.\n\n**Review (codex, %s)** approve.\n\n**Review (codex, 2026-13-45)** approve.\n" % (day, day)).encode()); head.write_bytes(b"broken"); importer.run()
+            self.assertEqual([a["outcome"] for a in self.story("C-003")["attempts"]], ["approved", "approved"]); self.assertEqual(self.story("C-001")["commits"], [])
+        finally: head.write_bytes(kept); path.write_bytes(old); os.utime(path, ns=(at, at)); importer.run()
+
     def test_a_written_review_by_someone_else_is_not_the_one_on_file(self):
         path = next((REPO / "docs/tickets").glob("C-001-*.md")); old, at = path.read_bytes(), path.stat().st_mtime_ns; before = self.story("C-001"); count = lambda: self.story("C-001")["ticket"]["reviews"]
         filed = next(a for a in before["attempts"] if a["role"] == "review" and a["outcome"] == "changes needed" and "codex" in a["actor"])

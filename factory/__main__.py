@@ -19,6 +19,7 @@ def answers():
 
 def serve():
     door = socket.socket()
+    if sys.platform != "win32": door.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)          # there a port stays taken for a minute after a stop; on Windows this would let two programs share it
     try: door.bind(("127.0.0.1", config.WEB_PORT))                         # first, so a second copy ends here and touches neither the log nor the database
     except OSError: return TAKEN
     config.DATA.mkdir(parents=True, exist_ok=True)
@@ -35,6 +36,17 @@ def serve():
     return 0
 
 
+def somebody_else():
+    """Another program answers at this port. A copy of this app that is still starting does not answer at all."""
+    try: socket.create_connection(("127.0.0.1", config.WEB_PORT), 2).close(); return not answers()
+    except OSError: return False
+
+
+def reason():
+    try: return next(line for line in reversed((config.DATA / "dashboard.log").read_text(encoding="utf-8", errors="replace").splitlines()) if line.strip()).removeprefix("RuntimeError: ")
+    except (OSError, StopIteration): return "It left no log."
+
+
 def tell(text):
     if sys.stdout is None and sys.platform == "win32": ctypes.windll.user32.MessageBoxW(0, text, "Agent factory", 0x10)
     else: print(text)
@@ -46,8 +58,9 @@ def start():
                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
         until = time.time() + 90
         while not answers():
+            if background.poll() == TAKEN and somebody_else(): tell("Another program uses port %d. Set FACTORY_PORT to a free one." % config.WEB_PORT); return 1
             if background.poll() not in (None, TAKEN) or time.time() > until:         # taken: another copy is starting, wait for that one
-                tell("The dashboard could not start. The reason is at the end of\n%s" % (config.DATA / "dashboard.log")); return 1
+                tell("The dashboard could not start. %s\nMore in %s" % (reason(), config.DATA / "dashboard.log")); return 1
             time.sleep(0.3)
     if "--quiet" not in sys.argv: webbrowser.open(HOME)
     return 0

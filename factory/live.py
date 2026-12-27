@@ -24,14 +24,15 @@ class Floor:
                 if not self.logs or self.behind: self.load(db)
                 self.paths = list(sessions.every_log()); self.listed_at = now
             for tool, path in self.paths:
-                known = self.logs.get(str(path))
+                known = self.logs.get(sessions.plain(path))
+                if path.suffix == ".zst": self.behind |= not known; continue          # old ones are the importer's work
                 try:
                     at = path.stat()
                     if known and at.st_size == known[0]: continue
                     if not known and now - at.st_mtime > 86400: self.behind = True; continue
                     position, state, _ = sessions.read_log(path, known, tool)
                     if "subagents" in path.parts and not state.get("title") and (title := sessions.titled(path)): state["title"] = title
-                    self.logs[str(path)] = (position, state)
+                    self.logs[sessions.plain(path)] = (position, state)
                 except OSError: continue                                  # locked or gone just now: next time
             self.read_at = time.time()
 
@@ -40,16 +41,16 @@ class Floor:
         the same name and work share a lane, so that a third review stands beside the first two."""
         with self.lock: logs = [(Path(p), s) for p, (_, s) in self.logs.items() if "at" in s and sessions.ours(s.get("cwd", ""))]
         known = {r["id"]: r for r in db.execute("SELECT id, tool, ticket_id, parent, agent, work, folder, name AS about FROM sessions LEFT JOIN folder_names USING (folder) WHERE last_active >= to_timestamp(%s) - interval '1 day'", (start,))}
-        launched = [(t, sessions.key_of(p, s)) for p, s in logs for t in s.get("launched", ())]; people, scripts = {}, {}
+        launched = [(t, sessions.key_of(p, s)) for p, s in logs for t in s.get("launched", ())]; people, scripts = {}, {}; names = sessions.called({sessions.root_of(s.get("cwd", "")) for _, s in logs}) if config.REPO is None else {}
         for path, s in logs:
             key = sessions.key_of(path, s); going = activity.current(s, now) if end >= now else []
             acts = [[max(a[0], start), min(a[1], end), *a[2:]] for a in [*s.get("acts", ()), *going] if a[1] > start and a[0] < end]
             row = known.get(key) or {}; people[key] = {"id": key, "tool": s["tool"], "acts": acts, "going": going, "state": s,
-                "parent": row.get("parent") or sessions.parent_of(path, s) or (sessions.launcher(activity.seconds(s["at"]), launched) if s.get("by_hand") else None),
+                "parent": row.get("parent") or sessions.parent_of(path, s) or (sessions.launcher(activity.seconds(s["at"]), launched) if sessions.by_script(path, s) else None),
                 "ticket": row.get("ticket_id") or ticket_in(s.get("cwd", "")), "folder": row.get("folder"), "about": row.get("about"), "agent": row.get("agent") or s.get("agent") or s.get("title") or s["tool"], "work": row.get("work", "unknown")}
 
-            if config.REPO is None and not people[key]["parent"]: people[key]["about"] = sessions.project_of(s.get("cwd", ""))          # several projects at once: say which
-            if s.get("by_hand") and not people[key]["parent"] and not people[key]["ticket"]:          # nobody talks to these, and who started them is not known: one group for each project
+            if config.REPO is None and not people[key]["parent"]: people[key]["about"] = names[sessions.root_of(s.get("cwd", ""))]          # several projects at once: say which
+            if sessions.by_script(path, s) and not people[key]["parent"] and not people[key]["ticket"]:          # nobody talks to these, and who started them is not known: one group for each project
                 people[key]["agent"] = name = s["tool"].title() + " from a script"; first = scripts.setdefault((name, people[key]["about"]), key); people[key]["parent"] = first if first != key else None
 
         def lead(p):
@@ -57,7 +58,7 @@ class Floor:
             while p["parent"] in people and p["id"] not in seen: seen.add(p["id"]); p = people[p["parent"]]
             return p
         lanes = {}; busy = {lead(p)["id"] for p in people.values() if p["going"] and p["parent"]}
-        for p in people.values():
+        for p in sorted(people.values(), key=lambda p: p["acts"][0][0] if p["acts"] else end):
             top = lead(p); first = p is top and not p["parent"] and p["agent"] == p["tool"] and p["work"] in ("coordinate", "unknown")
             if not p["acts"] and not (first and p["id"] in busy): continue
             name = p["tool"].title() if first else named(p); key = p["id"] if first else (top["id"], name, p["ticket"], p["about"])
@@ -75,9 +76,9 @@ class Floor:
         order = sorted(lanes.values(), key=lambda l: (begins[l["group"]], l["group"], not l["lead"], l["acts"][0][0] if l["acts"] else end))
         talks = {}                                                         # two conversations with Codex: Codex and Codex 2, by which began first, whatever part of the day is shown
         for p in sorted(people.values(), key=lambda p: p["state"]["at"]):
-            if lead(p) is p and not p["parent"] and p["agent"] == p["tool"] and activity.seconds(p["state"]["at"]) < end and p["state"].get("seen", 0) > end - 86400: talks.setdefault(p["tool"], []).append(p["id"])
+            if lead(p) is p and not p["parent"] and p["agent"] == p["tool"] and activity.seconds(p["state"]["at"]) < end and p["state"].get("seen", 0) > end - 86400: talks.setdefault((p["tool"], p["about"]), []).append(p["id"])
         for l in order:
-            if l["lead"] and sum(o["lead"] and o["tool"] == l["tool"] for o in order) > 1 and l["id"] in talks.get(l["tool"], ()) and (n := talks[l["tool"]].index(l["id"])): l["name"] += " %d" % (n + 1)
+            if l["lead"] and sum(o["lead"] and (o["tool"], o["about"]) == (l["tool"], l["about"]) for o in order) > 1 and l["id"] in talks.get((l["tool"], l["about"]), ()) and (n := talks[l["tool"], l["about"]].index(l["id"])): l["name"] += " %d" % (n + 1)
         return order
 
 

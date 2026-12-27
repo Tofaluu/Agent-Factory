@@ -1,5 +1,6 @@
 """A private PostgreSQL for the dashboard: only this PC can reach it, and it runs only while the dashboard does."""
-import os, secrets, subprocess, tempfile
+import functools, os, re, secrets, shutil, subprocess, tempfile
+from pathlib import Path
 import psycopg
 from . import config
 
@@ -7,10 +8,24 @@ HIDDEN = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0), "stdin": 
 SETTINGS = "\nlisten_addresses = '127.0.0.1'\nunix_socket_directories = ''\nshared_buffers = 64MB\nmax_connections = 20\ntimezone = 'UTC'\n"
 
 
+@functools.cache
+def programs():
+    """Where PostgreSQL's programs are: named by the reader, or the first that is new enough of those in ~/Tools, on the PATH and in the usual places."""
+    named, found = os.environ.get("FACTORY_POSTGRES"), shutil.which("initdb"); made = cluster() / "PG_VERSION"; made = int(made.read_text()) if made.exists() else None
+    usual = [p for top, below in ((os.environ.get("ProgramFiles", "/none"), "PostgreSQL/*/bin"), ("/usr/lib/postgresql", "*/bin"), ("/opt/homebrew/opt", "postgresql@*/bin"), ("/usr/local/opt", "postgresql@*/bin")) for p in Path(top).glob(below)]
+    places = [Path(named)] if named else [Path.home() / "Tools/postgresql/bin", *([Path(found).parent] if found else []), *sorted(usual, key=lambda p: -int((re.search(r"\d+", p.parent.name) or [0])[0]))]; old = []
+    for place in places:
+        if not list(place.glob("initdb*")): continue
+        version = int(re.search(r"\) (\d+)", subprocess.run([str(place / "initdb"), "--version"], capture_output=True, text=True, **HIDDEN).stdout)[1])
+        if version == made or not made and version >= 17: return place
+        old.append("%d in %s" % (version, place))
+    raise RuntimeError("PostgreSQL %s was not found%s. Install it, or set FACTORY_POSTGRES to the folder with initdb." % (made or "17 or newer", ", only " + ", ".join(old) if old else ""))
+
+
 def tool(name, *args, check=True):
     # Output goes to a file: the database would keep a pipe open and this would wait for ever.
     with tempfile.TemporaryFile() as out:
-        done = subprocess.run([str(config.POSTGRES / name), *map(str, args)], stdout=out, stderr=out, **HIDDEN); out.seek(0); said = out.read().decode(errors="replace")
+        done = subprocess.run([str(programs() / name), *map(str, args)], stdout=out, stderr=out, **HIDDEN); out.seek(0); said = out.read().decode(errors="replace")
     if check and done.returncode: raise RuntimeError("%s: %s" % (name, said.strip()[-600:]))
     return done.returncode
 
@@ -28,7 +43,6 @@ def create():
 def start():
     """Returns True if this call started it."""
     if os.environ.get("FACTORY_DATABASE_URL"): return False
-    if not list(config.POSTGRES.glob("initdb*")): raise RuntimeError("PostgreSQL was not found in %s. Install version 17 or newer, or set FACTORY_POSTGRES to the folder with initdb." % config.POSTGRES)
     if not (cluster() / "PG_VERSION").exists(): create()
     if tool("pg_ctl", "status", "-D", cluster(), check=False) == 0: started = False
     else: tool("pg_ctl", "start", "-w", "-t", 60, "-D", cluster(), "-l", config.CLUSTER / "postgres.log", "-o", "-p %d" % config.DB_PORT); started = True
@@ -40,4 +54,4 @@ def start():
 
 
 def stop():
-    if not os.environ.get("FACTORY_DATABASE_URL"): tool("pg_ctl", "stop", "-D", cluster(), "-m", "fast", "-w", check=False)
+    if not os.environ.get("FACTORY_DATABASE_URL") and (cluster() / "postmaster.pid").exists(): tool("pg_ctl", "stop", "-D", cluster(), "-m", "fast", "-w", check=False)

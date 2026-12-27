@@ -8,7 +8,7 @@ export interface Ticket {
   running_id: string | null; running_role: string | null; running_actor: string | null; running_since: string | null
 }
 export interface Agent { tool: Tool; agent: string; work: string; model: string | null; ticket_id: string | null; folder: string | null; started_at: string; last_active: string }
-export interface Turn { id: string; tool: Tool; model: string | null; started_at: string; last_active: string; state: 'working' | 'yours' | 'silent' }
+export interface Turn { id: string; tool: Tool; folder: string | null; model: string | null; started_at: string; last_active: string; state: 'working' | 'yours' | 'silent' }
 export type Kind = 'think' | 'write' | 'run' | 'wait' | 'you'
 /** Moments are seconds since 1970. An act: start, end, kind, file or script. A run: start, seconds, name. Spent: minute, tokens. */
 export interface Lane { id: string; name: string; tool: Tool; lead: boolean; group: string; ticket: string | null; folder: string | null; about: string | null; jobs: number; acts: [number, number, Kind, string, string?][]; runs: [number, number, string[]][]; spent: [number, number][]; now: [string, string] | null; since: number | null }
@@ -17,7 +17,7 @@ export interface Limit { tool: Tool; minutes: number; used: number; resets_at: s
 export interface Alert { key: string; kind: 'owner' | 'limit' | 'loop' | 'unmerged' | 'slow' | 'check' | 'conversation' | 'quiet'; about: string | null; title: string | null; level: number; detail: string | null; amount: number | null; at: string | null }
 /** Since the last visit, in seconds since 1970: tickets by what happened to them. */
 export interface Away { since: number; tokens: number; waiting: string[]; merged: string[]; sent_back: string[]; started: string[] }
-export interface Now { tickets: Ticket[]; away: Away | null; agents: Agent[]; turns: Turn[]; untracked: { name: string; sessions: number; last_active: string; agents: string[]; helpers: number }[]; limits: Limit[]; notify: boolean | null; attention: Alert[]; hidden: number; project: string | null; demo: boolean; note: Partial<Record<'Wave' | 'Status' | 'Remaining' | 'Blockers', string>>; note_at: string | null; imported_at: string | null; problem: string }
+export interface Now { tickets: Ticket[]; away: Away | null; agents: Agent[]; turns: Turn[]; untracked: { name: string; sessions: number; last_active: string; agents: string[]; helpers: number }[]; limits: Limit[]; notify: boolean | null; attention: Alert[]; hidden: number; project: string | null; searched: string[] | null; demo: boolean; note: Partial<Record<'Wave' | 'Status' | 'Remaining' | 'Blockers', string>>; note_at: string | null; imported_at: string | null; problem: string }
 
 export interface Finding { id: string; name: string | null; summary: string; topic: string | null; cause: Cause | null; yours: boolean; suggested_from: 'claude' | 'same name' | null }
 export interface Open extends Finding { ticket_id: string; title: string; day: string }

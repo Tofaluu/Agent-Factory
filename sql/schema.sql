@@ -135,7 +135,7 @@ CREATE TABLE IF NOT EXISTS notes (name text PRIMARY KEY, text text NOT NULL, at 
 -- How far each session log has been read, so a refresh reads only what is new.
 CREATE TABLE IF NOT EXISTS log_positions (path text PRIMARY KEY, position bigint NOT NULL, state jsonb NOT NULL);
 
-CREATE TABLE IF NOT EXISTS imports (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, started_at timestamptz NOT NULL, seconds real NOT NULL, changed integer NOT NULL);
+CREATE TABLE IF NOT EXISTS imports (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, started_at timestamptz NOT NULL, seconds real NOT NULL, changed integer NOT NULL, project text NOT NULL);
 
 -- The reader's own judgement of why a review sent work back. Never touched by an import, and stronger than a suggestion.
 CREATE TABLE IF NOT EXISTS cause_labels (

@@ -4,11 +4,12 @@ import json, time
 from . import config
 
 FILE = config.DATA / "last-visit.json"
+PROJECT = str(config.REPO or "")
 AWAY = 2 * 3600                                                           # seconds without the reader, after which a visit is a new one
 
 
 def kept():
-    try: return json.loads(FILE.read_text(encoding="utf-8"))
+    try: old = json.loads(FILE.read_text(encoding="utf-8")); return old if old.get("project", PROJECT) == PROJECT else None          # of another project it says nothing
     except (OSError, ValueError): return None
 
 
@@ -27,7 +28,7 @@ def unread(old):
 def visit(old, seen, done=False, now=None):
     """What to keep when the reader is here. before and after: around the time they were away. after waits for the first import
     since they came back, so that it has all of that time and little of this visit. done: they have read the note."""
-    now = now or int(time.time()); new = {"seen": seen | {"at": now}, "before": None, "after": None, "back": now}
+    now = now or int(time.time()); new = {"seen": seen | {"at": now}, "before": None, "after": None, "back": now, "project": PROJECT}
     if done or not old: return new
     if rested(old, now): return new | {"before": unread(old)}
     return new | {"before": old["before"], "after": old["after"] or (seen if old["before"] and seen["imported"] >= old["back"] else None), "back": old["back"]}

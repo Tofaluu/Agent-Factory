@@ -2,7 +2,7 @@
 Tickets, job folders, git and STATE.md are optional: without them only the session logs are read.
 
     python -m factory.importer"""
-import datetime as dt, hashlib, json, re, subprocess, time
+import datetime as dt, hashlib, json, logging, re, subprocess, time
 from pathlib import Path
 import psycopg
 from . import config, schema, sessions, words
@@ -21,7 +21,7 @@ def read(p): return p.read_text(encoding="utf-8", errors="replace") if p.exists(
 def every_ticket():
     found = {}
     if not config.REPO: return found
-    if not config.REPO.exists(): raise RuntimeError("there is no folder %s" % config.REPO)
+    if not config.REPO.exists(): raise RuntimeError("There is no folder %s" % config.REPO)
     for p in sorted((config.REPO / "docs/tickets").glob("*.md")):
         if m := re.match(r"([A-Z]+-\d+)-", p.name): found.setdefault(m[1], p)
     return found
@@ -96,11 +96,13 @@ def written_reviews(rows, tid, text):
     Otherwise only the date is, so each is placed at the end of that day, before the merge if there was one."""
     recorded = {key: a for key, a in rows.get("attempts").items() if key.startswith("verdict/%s/" % tid)}
     on_file = [a | {"by": None if "/" in key else words.maker(a["actor"])} for key, a in rows.get("attempts").items() if a["ticket_id"] == tid and a["role"] == "review" and a["outcome"] and key not in recorded]
-    source = rows.get("tickets")[tid]["source"]; missing = []
+    source = rows.get("tickets")[tid]["source"]; missing, used = [], {}
     for who, day, body in words.written_reviews(text):
-        said, day = words.verdict(body), dt.date.fromisoformat(day)
+        try: said, day = words.verdict(body), dt.date.fromisoformat(day)
+        except ValueError: continue                                                        # no such day
+        key = written_key(tid, who, day, body); used[key] = used.get(key, 0) + 1; key += "-%d" % used[key] if used[key] > 1 else ""          # two rounds can end with the same words
         if same := min((k for k, a in recorded.items() if a["outcome"] == said and abs((a["day"] - day).days) < 2), key=lambda k: (abs((recorded[k]["day"] - day).days), recorded[k]["ended_at"]), default=None):
-            a = recorded.pop(same); del rows.get("attempts")[same]; attempt(rows, written_key(tid, who, day, body), tid, "review", body, said, a["started_at"], a["ended_at"], a["actor"] or who, source=source)
+            a = recorded.pop(same); del rows.get("attempts")[same]; attempt(rows, key, tid, "review", body, said, a["started_at"], a["ended_at"], a["actor"] or who, source=source)
             for m in missing: m[4].append(a["ended_at"])          # it stands below them in the ticket, so it came after them
             continue
         maker = words.maker(who); fits = [f for f in on_file if f["outcome"] == said and abs((f["day"] - day).days) < 2 and (None in (f["by"], maker) or f["by"] == maker)]
@@ -108,11 +110,11 @@ def written_reviews(rows, tid, text):
         if same:
             on_file.remove(same)
             if maker and maker != words.maker(same["actor"]): rows.get("attempts")[same["id"]]["actor"] = who          # a loop keeps only the name of its last reviewer; the ticket says who it was
-        elif said: missing.append((who, day, body, said, []))
+        elif said: missing.append((who, day, body, said, [], key))
     merges = [c["at"].astimezone() for c in rows.get("commits").values() if c["ticket_id"] == tid and c["is_merge"]]
-    for i, (who, day, body, said, later) in enumerate(missing):
+    for i, (who, day, body, said, later, key) in enumerate(missing):
         at = min([dt.datetime.combine(day, dt.time(23)).astimezone(), changed(Path(source))] + [m for m in merges + later if m.astimezone().date() == day]) - dt.timedelta(seconds=len(missing) - i)
-        attempt(rows, written_key(tid, who, day, body), tid, "review", body, said, at, at, who, source=source, day_only=True)
+        attempt(rows, key, tid, "review", body, said, at, at, who, source=source, day_only=True)
 
 
 def written_key(tid, who, day, body): return "%s/written/%s" % (tid, hashlib.sha256((who + str(day) + words.plain(body)[:200]).encode()).hexdigest()[:10])          # stays the same when other reviews are added
@@ -121,8 +123,9 @@ def written_key(tid, who, day, body): return "%s/written/%s" % (tid, hashlib.sha
 def git(rows, tickets):
     """Commits whose subject starts with a ticket's id. Returns every ticket's commit times."""
     if not tickets or not (config.REPO / ".git").exists(): return {}
-    out = subprocess.run(["git", "--no-optional-locks", "-C", str(config.REPO), "log", "--all", "--format=%h%x09%ct%x09%s"],
+    try: out = subprocess.run(["git", "--no-optional-locks", "-C", str(config.REPO), "log", "--all", "--format=%h%x09%ct%x09%s"],
                          capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except (OSError, subprocess.CalledProcessError): logging.getLogger("factory").warning("git told nothing about %s", config.REPO); return {}
     worked = {}
     for line in out.splitlines():
         sha, at, subject = line.split("\t", 2)
@@ -172,6 +175,9 @@ def collect(positions, yours):
     return rows, moved
 
 
+PATIENCE, missed = 5, {"times": 0}                                          # so often in a row tickets may be gone before that is believed
+
+
 def run(url=None):
     """Everything is read first, then written in one transaction, so a page never shows half an import."""
     began = time.time(); started = dt.datetime.now(UTC)
@@ -183,14 +189,16 @@ def run(url=None):
             except OSError:                                                                 # an agent moved or locked a file just then
                 if not again: raise
                 time.sleep(1)
-        if not rows.get("tickets") and db.execute("SELECT 1 FROM tickets LIMIT 1").fetchone() and db.execute("SELECT 1 FROM log_positions WHERE state->>'reader' = %s LIMIT 1", (sessions.READER,)).fetchone():
-            raise RuntimeError("no tickets found in %s, and there were some" % config.REPO)          # better the last good import than an empty page
+        project = str(config.REPO or ""); before = db.execute("SELECT project FROM imports ORDER BY id DESC LIMIT 1").fetchone()
+        if not rows.get("tickets") and before == (project,) and missed["times"] < PATIENCE and db.execute("SELECT 1 FROM tickets LIMIT 1").fetchone():
+            missed["times"] += 1; raise RuntimeError("The tickets in %s are gone" % config.REPO)          # for a moment better the last good import than an empty page
+        missed["times"] = 0
         count = rows.write(db, TABLES)
         with db.cursor() as c:
             c.executemany("INSERT INTO log_positions VALUES (%s, %s, %s) ON CONFLICT (path) DO UPDATE SET position = excluded.position, state = excluded.state",
                           [(p, n, json.dumps(s)) for p, (n, s) in moved.items()])
         db.execute("DELETE FROM imports WHERE started_at < now() - interval '7 days'")
-        db.execute("INSERT INTO imports (started_at, seconds, changed) VALUES (%s, %s, %s)", (started, time.time() - began, count))
+        db.execute("INSERT INTO imports (started_at, seconds, changed, project) VALUES (%s, %s, %s, %s)", (started, time.time() - began, count, project))
     return count, time.time() - began
 
 

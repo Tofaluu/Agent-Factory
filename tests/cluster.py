@@ -1,19 +1,28 @@
-"""A PostgreSQL of the tests' own, in .data/test on a free port, so that they need nothing running and can never reach your records."""
-import atexit, os, socket, subprocess, sys
+"""A PostgreSQL of the tests' own, in .data/test-<port> on a free port, so that they need nothing running, can never reach your records and
+two runs at once do not meet."""
+import atexit, os, shutil, socket, subprocess, sys, time
 from pathlib import Path
 
 HOME = Path(__file__).resolve().parent.parent
 started = {}
 
 
+def do(what, home, port=0):
+    env = {k: v for k, v in os.environ.items() if k != "FACTORY_DATABASE_URL"} | {"FACTORY_CLUSTER": str(home), "FACTORY_DB_PORT": str(port)}
+    subprocess.run([sys.executable, "-c", "from factory import postgres; " + what], cwd=HOME, env=env, check=True)
+
+
+def remove(home): do("postgres.stop()", home); shutil.rmtree(home, ignore_errors=True)
+
+
 def url():
     """Starts it the first time. It stops when the tests end."""
     if not started:
+        for old in (HOME / ".data").glob("test-*"):
+            if time.time() - old.stat().st_mtime > 3600: remove(old)          # left behind by a run that was killed
         with socket.socket() as s: s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
-        env = {k: v for k, v in os.environ.items() if k != "FACTORY_DATABASE_URL"} | {"FACTORY_CLUSTER": str(HOME / ".data/test"), "FACTORY_DB_PORT": str(port)}
-        def do(what): subprocess.run([sys.executable, "-c", "from factory import postgres; " + what], cwd=HOME, env=env, check=True)
-        do("postgres.stop(); postgres.start()"); atexit.register(do, "postgres.stop()")               # stop first: a test run that was killed leaves one behind
-        started["url"] = "postgresql://factory:%s@127.0.0.1:%d/" % ((HOME / ".data/test/password").read_text().strip(), port)
+        home = HOME / ".data" / ("test-%d" % port); atexit.register(remove, home); do("postgres.start()", home, port)
+        started["url"] = "postgresql://factory:%s@127.0.0.1:%d/" % ((home / "password").read_text().strip(), port)
     return started["url"]
 
 
