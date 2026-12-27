@@ -2,7 +2,7 @@ import { useData } from '../data'
 import { List } from '../Conclusions'
 import { Bars, Stacks, Waiting } from '../parts'
 import type { Cause, Patterns } from '../types'
-import { causeWords, isFile, percent, plural, shortDay } from '../words'
+import { causeWords, isFile, percent, plural, shortDay, shortTopic } from '../words'
 
 /** What usually helps against each reason. */
 const advice: Record<Cause, string> = {
@@ -15,6 +15,8 @@ const advice: Record<Cause, string> = {
   scope: 'Say in the ticket which files may change.',
   paperwork: 'Let a script write the records.',
 }
+
+const MANY = 100 // more than anybody would label by hand
 
 export function Reviews() {
   const { data, error } = useData<Patterns>('/api/patterns')
@@ -46,7 +48,7 @@ export function Reviews() {
         of={[
           widest && {
             key: 'topic',
-            what: `“${widest.topic}” kept coming back on ${plural(widest.on.length, 'ticket')}`,
+            what: `“${shortTopic(widest.topic)}” kept coming back on ${plural(widest.on.length, 'ticket')}`,
             next: isFile(widest.topic)
               ? 'Tell agents what goes wrong in this file.'
               : widest.on.length > 1
@@ -76,15 +78,19 @@ export function Reviews() {
           {!open && !reasons.length && (
             <p>{atOnce < tickets ? 'The reviews do not say it in a form that can be read.' : 'None.'}</p>
           )}
-          {open > 0 && (
-            <p>
-              {!reasons.length && 'Not known yet. '}
-              <a href="#/reasons">
-                {reasons.length
-                  ? `Choose a reason for ${open} more`
-                  : `Choose reasons for ${plural(open, 'problem')}`}
-              </a>
-            </p>
+          {open > MANY ? (
+            <p className="quiet">{open} more give no reason.</p>
+          ) : (
+            open > 0 && (
+              <p>
+                {!reasons.length && 'Not known yet. '}
+                <a href="#/reasons">
+                  {reasons.length
+                    ? `Choose a reason for ${open} more`
+                    : `Choose reasons for ${plural(open, 'problem')}`}
+                </a>
+              </p>
+            )
           )}
         </section>
         <section>
@@ -104,7 +110,7 @@ export function Reviews() {
             <ul className="plainlist">
               {topics.slice(0, 8).map((t) => (
                 <li key={t.topic}>
-                  <b>{t.topic}</b>
+                  <b title={t.topic}>{shortTopic(t.topic)}</b>
                   <span className="quiet">
                     {t.on.length > 1 ? ' on ' : ' '}
                     {t.on.map((r, i) => (
@@ -140,7 +146,7 @@ export function Reviews() {
         <section>
           <h2>Passed at once, by week</h2>
           <Bars
-            rows={weeks.map((w) => ({
+            rows={weeks.slice(-12).map((w) => ({
               key: w.week,
               label: shortDay(w.week),
               size: w.at_once / w.tickets,
@@ -151,7 +157,7 @@ export function Reviews() {
         <section>
           <h2>Passed at once, by builder</h2>
           <Bars
-            rows={builders.map((b) => ({
+            rows={builders.slice(0, 10).map((b) => ({
               key: b.builder,
               label: b.builder,
               size: b.at_once / b.tickets,

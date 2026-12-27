@@ -73,7 +73,7 @@ def pull(rows, attempt, tid, p):
     status = {"merged": "done, merged", "closed": "shelved, closed without a merge", "draft": "draft"}
     put_ticket(rows, tid, p, status.get(p["state"], "review"), made_by, p["mine"])
     for c in p["commits"]:
-        put_commit(rows, tid, c["sha"], c["at"], c["subject"], False)
+        put_commit(rows, tid, c["sha"], c["written"], c["subject"], False)
         checks(rows, attempt, tid, p, c)
     if p["merge"]:
         put_commit(rows, tid, *p["merge"], "Merge", True)
@@ -99,8 +99,8 @@ def pull(rows, attempt, tid, p):
         key = f"{tid}/{number}/review"
         attempt(rows, key, tid, "review", "", turn["said"], None, turn["at"], turn["by"], number, p["url"])
         if turn["said"] == "changes needed":
-            for position, (path, text) in enumerate(turn["asked"]):
-                put_finding(rows, key, position, path, text)
+            for position, asked in enumerate(turn["asked"]):
+                put_finding(rows, key, position, *asked)
         before = turn["at"]
 
 
@@ -108,7 +108,7 @@ def put_commit(rows, tid, sha, at, subject, is_merge):
     rows.put("commits", (tid, sha), sha=sha, ticket_id=tid, at=when(at), subject=subject, is_merge=is_merge)
 
 
-def put_finding(rows, key, position, path, text):
+def put_finding(rows, key, position, path, text, cause):
     """The file it is about serves as its topic, so that a file that keeps coming back is noticed."""
     rows.put(
         "findings",
@@ -118,24 +118,26 @@ def put_finding(rows, key, position, path, text):
         position=position,
         name=None,
         summary=text,
-        suggested_cause=None,
-        suggested_topic=path and path.split("/")[-1],
+        suggested_cause=cause,
+        suggested_topic=path,
         suggested_from=None,
     )
 
 
 def rounds(p, pushed):
-    """Reviews with the same result and no commit between them are one round, however many people and bots spoke."""
+    """All reviews between two pushes are one round, however many people and bots spoke: the last word of each counts,
+    and one who asks for changes is enough. What is said after the end of the pull request changes nothing."""
     changed = [when(c["written"]) for c in p["commits"]] + [
         when(f["at"]) for f in p["forced"] if f["changed"]
     ]
     said = [s for r in p["reviews"] if (s := result(r, p["author"], changed))]
-    said += [
-        {"at": when(c["at"]), "by": c["by"], "said": c["said"], "asked": c["asked"]} for c in p["comments"]
-    ]
-    said.sort(key=lambda s: s["at"])
-    for (_, outcome), group in groupby(said, key=lambda s: (sum(at <= s["at"] for at in pushed), s["said"])):
+    said += [{**c, "at": when(c["at"])} for c in p["comments"]]
+    end = p["closed"] and when(p["closed"])
+    said = sorted((s for s in said if not end or s["at"] <= end), key=lambda s: s["at"])
+    for _, group in groupby(said, key=lambda s: sum(at <= s["at"] for at in pushed)):
         group = list(group)
+        last = {s["by"]: s["said"] for s in group if s["said"] != "no clear verdict"}
+        outcome = next((o for o in ("changes needed", "approved") if o in last.values()), "no clear verdict")
         yield {
             "at": group[-1]["at"],
             "by": ", ".join(dict.fromkeys(s["by"] for s in group)),
@@ -158,7 +160,7 @@ def result(review, author, changed):
         said = review["said"]
     if not said:
         return None
-    asked = review["asked"] or ([[None, review["text"]]] if review["text"] else [])
+    asked = review["asked"] or ([[None, review["text"], None]] if review["text"] else [])
     return {"at": at, "by": review["by"], "said": said, "asked": asked if said == "changes needed" else []}
 
 

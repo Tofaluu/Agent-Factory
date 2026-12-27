@@ -36,7 +36,7 @@ def in_circles(runs, now, trying=""):
     """The same script failed again and again. Only commands with one script count: of others the log does not tell
     which one failed."""
     streaks = {}
-    for start, took, names, failed in runs:
+    for start, took, names, failed, *_ in runs:
         if len(names) == 1 and failed is not None and now - start - took < LATELY:
             streaks[names[0]] = (streaks.get(names[0], (0, 0))[0] + 1 if failed else 0, start + took)
     still = {name: n for name, (n, last) in streaks.items() if name == trying or now - last < RECENT}

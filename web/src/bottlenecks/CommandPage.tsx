@@ -1,7 +1,7 @@
 import { useData } from '../data'
 import { Stacks, Waiting } from '../parts'
 import type { CommandDetail, Share } from '../types'
-import { plural, span, toolWords } from '../words'
+import { commandName, plural, span, toolWords } from '../words'
 import { chosenDays } from './days'
 
 /** What is behind the time of one script: for which tickets, by which agents, and how much of it was needed. */
@@ -17,7 +17,7 @@ export function CommandPage({ name }: { name: string }) {
         {days > 365 ? 'all time' : days === 1 ? 'today' : `last ${days} days`}
       </p>
       <h1>
-        {data.name} took {span(data.seconds)}
+        {commandName(data)} took {span(data.seconds)}
       </h1>
       <p className="big">
         {plural(times, 'run')}, usually {span(data.usual)}, at most {span(data.longest)}.
@@ -34,9 +34,20 @@ export function CommandPage({ name }: { name: string }) {
             {span(again_seconds)}.
           </li>
         )}
-        {data.mixed && <li>Some of these commands ran other scripts too, and their time is in it.</li>}
+        {data.behind > 0 && (
+          <li>
+            <b>{data.behind} ran in the background</b>, so the agent could go on.
+          </li>
+        )}
+        {data.chain && (
+          <li>
+            These commands ran several scripts at once
+            {data.alone ? `. Alone, ${data.script} usually takes ${span(data.alone)}` : ''}.
+          </li>
+        )}
       </ul>
       <div className="two">
+        <Shares title="What ran together" of={data.together} />
         <Shares title="For what" of={data.tickets} />
         <Shares title="By whom" of={data.agents} />
       </div>
@@ -53,7 +64,7 @@ function Shares({ title, of }: { title: string; of: Share[] }) {
         rows={of.map((s, i) => ({
           key: (s.name ?? s.rest) + String(i),
           label: !s.name ? (
-            <span className="quiet">{s.rest === 'small' ? 'All others' : 'No ticket'}</span>
+            <span className="quiet">{s.rest === 'small' ? 'All others' : 'Not known'}</span>
           ) : s.ticket ? (
             <>
               <a href={'#/t/' + s.ticket}>{s.ticket}</a> {s.title}

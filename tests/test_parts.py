@@ -27,6 +27,7 @@ from factory import (
     trouble,
     words,
 )
+from factory.activity import LOOP
 from factory.rows import Rows
 from factory.state import noted, step
 
@@ -274,47 +275,53 @@ class Conclusions(unittest.TestCase):
         self.assertEqual((found[1]["id"], found[2]["name"], found[2]["seconds"]), ("A-2", "bad.py", 1500))
         self.assertEqual(conclusions.draw([], []), [])
 
-    def test_a_script_is_found_in_all_its_commands_and_no_hour_counts_twice(self):
-        def row(names, seconds, failed=0):
+    def test_a_chain_counts_for_a_script_only_when_that_explains_the_time(self):
+        def row(names, times, usual, failed=0):
             return dict.fromkeys(commands.SUMS, 0) | dict(
-                names=names, times=1, seconds=seconds, known=1, failed=failed
+                names=names, times=times, usual=usual, seconds=times * usual, known=times, failed=failed
             )
 
         rows = [
-            row(["check.py"], 100),
-            row(["check.py", "git push"], 300, 1),
-            row(["a.py", "check.py"], 200),
-            row(["wait.sh"], 350),
-            row(["git push"], 10),
-            row([], 999),
+            row(["check.py"], 4, 100),
+            row(["check.py", "git push"], 1, 120, 1),  # as long as the check alone
+            row(["check.py", "slow.py"], 2, 900),  # nobody knows how long slow.py takes
+            row(["a.py", "slow.py"], 1, 300),
+            row(["check.py", LOOP], 1, 700),
+            row(["git push"], 3, 5),
+            row([], 1, 999),
         ]
         found = commands.by_script(rows)
         self.assertEqual(
-            [(c["name"], c["times"], c["seconds"], c["failed"], c["mixed"]) for c in found],
+            [(c["name"], c["times"], c["seconds"], c["failed"], c["alone"]) for c in found],
             [
-                ("check.py", 3, 600, 1, True),
-                ("wait.sh", 1, 350, 0, False),
-                ("git push", 1, 10, 0, False),
+                ("slow.py and more", 3, 2100, 0, None),
+                (LOOP, 1, 700, 0, None),
+                ("check.py", 5, 520, 1, 100),
+                ("git push", 3, 15, 0, 5),
             ],
         )
+        self.assertEqual(sum(c["seconds"] for c in found), sum(r["seconds"] for r in rows if r["names"]))
         ran = [
-            dict(names=n, seconds=s, failed=f, ticket=t, title=t, folder=o, tool="codex", agent=a)
+            dict(
+                names=n, seconds=s, failed=f, behind=False, ticket=t, title=t, folder=o, tool="codex", agent=a
+            )
             for n, s, f, t, o, a in (
                 (["check.py"], 100, None, "A-1", None, "builder"),
-                (["a.py", "check.py"], 200, True, None, "shop", "builder"),
+                (["check.py"], 200, True, None, "shop", "builder"),
                 (["check.py", "git push"], 300, False, "A-1", None, "codex"),
-                (["wait.sh"], 350, None, "A-1", None, "codex"),
+                (["check.py", "slow.py"], 350, None, "A-1", None, "codex"),
             )
         ]
-        one = commands.of_script(found, ran, "check.py")
-        self.assertEqual((one["usual"], one["longest"], one["times"]), (200, 300, 3))
-        self.assertEqual(sum(t["seconds"] for t in one["tickets"]), one["seconds"])
+        one = commands.of_script(rows, ran, "check.py")
+        self.assertEqual((one["usual"], one["longest"], one["together"]), (200, 300, []))
         told = [(t["name"], t["ticket"], t["times"], t["seconds"], t["failed"]) for t in one["tickets"]]
         self.assertEqual(told, [("A-1", "A-1", 2, 400, 0), ("shop", None, 1, 200, 1)])
         self.assertEqual(
             [(a["name"], a["seconds"]) for a in one["agents"]], [("builder", 300), ("codex", 300)]
         )
-        self.assertIsNone(commands.of_script(found, ran, "nothing.py"))
+        chain = commands.of_script(rows, ran, "slow.py and more")
+        self.assertEqual([(t["name"], t["seconds"]) for t in chain["together"]], [("check.py, slow.py", 350)])
+        self.assertIsNone(commands.of_script(rows, ran, "nothing.py"))
         many = [ran[0] | {"ticket": f"B-{n}", "seconds": 20 - n} for n in range(10)] + [
             ran[0] | {"ticket": None}
         ]
@@ -322,6 +329,18 @@ class Conclusions(unittest.TestCase):
         self.assertEqual(
             [(r["rest"], r["times"], r["seconds"]) for r in rest], [("none", 1, 100), ("small", 2, 23)]
         )
+
+    def test_a_command_that_waits(self):
+        for command, want in (
+            ("until test -f x; do sleep 5; done", ("wait", [])),
+            ("until test -f x; do sleep 5; done; python a.py", ("run", ["a.py", LOOP])),
+            ("while (Get-Process x) { Start-Sleep 5 }", ("wait", [])),
+            ("gh run watch 12", ("wait", [])),
+            ("sleep 2; python a.py", ("run", ["a.py"])),
+            ("python a.py --sleep", ("run", ["a.py"])),
+            ("cat > w.sh <<'E'\nwhile true; do sleep 9; done\nE\npython a.py", ("run", ["a.py"])),
+        ):
+            self.assertEqual(activity.claude_call("Bash", {"command": command}), want, command)
 
     def test_a_command_came_again_when_no_edit_was_between(self):
         runs = [
@@ -432,9 +451,9 @@ class FromGitHub(unittest.TestCase):
                     12,
                     commits=[commit("a1", 9, [slow, good]), commit("a2", 11)],
                     reviews=[
-                        review(10, "COMMENTED", asked=[["src/lamp.py", "The lamp stays on."]]),
-                        review(10, "COMMENTED", "bot2", asked=[["src/lamp.py", "No test."]]),
-                        review(10, "COMMENTED", "ann", asked=[["src/lamp.py", "My own note."]]),
+                        review(10, "COMMENTED", asked=[["src/lamp.py", "The lamp stays on.", None]]),
+                        review(10, "COMMENTED", "bot2", asked=[["src/lamp.py", "No test.", "missing_test"]]),
+                        review(10, "COMMENTED", "ann", asked=[["src/lamp.py", "My own note.", None]]),
                         review(12, "APPROVED", "bob"),
                     ],
                 )
@@ -454,7 +473,7 @@ class FromGitHub(unittest.TestCase):
             ],
         )
         found = [(f["suggested_topic"], f["summary"]) for f in rows.get("findings").values()]
-        self.assertEqual(found, [("lamp.py", "The lamp stays on."), ("lamp.py", "No test.")])
+        self.assertEqual(found, [("src/lamp.py", "The lamp stays on."), ("src/lamp.py", "No test.")])
         checks = {c["suite"]: (c["passed"], c["reason"]) for c in rows.get("check_results").values()}
         self.assertEqual(checks, {"lint": (False, "timed out"), "unit": (True, None)})
         self.assertEqual([c["is_merge"] for c in rows.get("commits").values()], [False, False, True])
@@ -516,6 +535,8 @@ class FromGitHub(unittest.TestCase):
             ("> [!CAUTION]\n> **Changes requested :x:**\n>\n> Reviewed everything", bad),
             ("> [!IMPORTANT]\n> **Looks good to me! :+1:**", good),
             ("Hey - I've found 13 issues", bad),
+            ("**Actionable comments posted: 0**", good),
+            ("**Actionable comments posted: 4**", bad),
             ("Hey - I've reviewed your changes and they look great!", good),
             ("### 🟢 Approval recommended\n\nNo open issues", good),
             ("No actionable comments were generated in the recent review. 🎉", good),
@@ -530,8 +551,15 @@ class FromGitHub(unittest.TestCase):
             ("When is this released?", None),
             ("This has 3 issues with the design", None),  # a person who talks, not a review
             ("## Review\n\nVerdict: not ready to merge", bad),
+            ("## Docs preview\n\nNo problems.", None),
+            ("Answer to the other notes of the review: no issues are left.", None),
         ):
             self.assertEqual(words.review_said(text, False), said, text)
+        self.assertIsNone(words.review_said("**Docs Preview** is ready", True))
+        self.assertIsNone(words.review_said("@coderabbitai review", False))
+        self.assertIsNone(words.review_said("## Review\n\nNo issues are left.", False, by_author=True))
+        self.assertEqual(words.review_said("Verdict: approved", False, by_author=True), good)
+        self.assertEqual(words.why("_⚠️ Potential issue_ | _Major_\n\n**Lock it.**"), "bug")
 
     def test_the_files_that_a_comment_complains_about(self):
         text = """**Verdict:** Changes require fixes.\n\n- `docs/lamp.md:86`: The switch is missing. More.
@@ -539,9 +567,9 @@ class FromGitHub(unittest.TestCase):
         self.assertEqual(
             words.remarks(text),
             [
-                ["docs/lamp.md", "The switch is missing."],
-                ["src/a.py", "It can pass."],
-                ["src/b.ts", "No test."],
+                ["docs/lamp.md", "The switch is missing.", None],
+                ["src/a.py", "It can pass.", None],
+                ["src/b.ts", "No test.", "missing_test"],
             ],
         )
 
@@ -549,13 +577,28 @@ class FromGitHub(unittest.TestCase):
         rows, _, _ = self.fill([pull(1, **more)])
         return [a["outcome"] for a in rows.get("attempts").values() if a["role"] == "review"]
 
+    def test_all_who_speak_between_two_pushes_are_one_round(self):
+        bad, good = "changes needed", "approved"
+        push = [commit("a", 8), commit("b", 11)]
+        reviews = [
+            review(9, "APPROVED", "one"),
+            review(10, "CHANGES_REQUESTED", "two", said="x"),  # on the same commit
+            review(12, "CHANGES_REQUESTED", "two", said="x"),
+            review(13, "APPROVED", "two"),  # changed its mind
+            review(14, "CHANGES_REQUESTED", "two", said="x"),  # after the end
+        ]
+        more = dict(commits=push, reviews=reviews, closed="2026-05-01T13:30:00Z")
+        self.assertEqual(self.rounds(**more), [bad, good])
+
     def test_a_forced_push_neither_hides_nor_adds_a_round(self):
         asked = [review(h, "CHANGES_REQUESTED", said="x") for h in (9, 11)] + [review(13, "APPROVED")]
         forced = [{"at": "2026-05-01T%02d:00:00Z" % h, "changed": True} for h in (10, 12)]
         only = [commit("a9", 12, written=8)]  # amended twice: one commit is left
         bad, good = "changes needed", "approved"
-        self.assertEqual(self.rounds(commits=only, reviews=asked, forced=forced), [bad, bad, good])
-        remark = [review(10, "COMMENTED", asked=[["a.py", "Nice."]])]
+        self.assertEqual(
+            self.rounds(commits=only, reviews=asked, forced=forced, closed=None), [bad, bad, good]
+        )
+        remark = [review(10, "COMMENTED", asked=[["a.py", "Nice.", None]])]
         moved = [{"at": "2026-05-01T12:00:00Z", "changed": False}]
         self.assertEqual(self.rounds(commits=only, reviews=remark, forced=moved), ["no clear verdict"])
 

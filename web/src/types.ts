@@ -92,12 +92,15 @@ export interface Trouble {
 }
 export interface Command {
   name: string
-  mixed: boolean // some of these commands ran other scripts too
   times: number
   seconds: number
   known: number
   failed: number
   failed_seconds: number
+  script: string
+  chain: boolean // several scripts, and none of them explains the time
+  loop: boolean // waits in a loop
+  alone: number | null // seconds that the script takes by itself
   again: number // the same agent had just run it, and no edit was recorded since
   again_seconds: number
 }
@@ -114,6 +117,8 @@ export interface Share {
 }
 export interface CommandDetail extends Command {
   usual: number
+  behind: number // so many ran in the background
+  together: Share[]
   longest: number
   tickets: Share[]
   agents: Share[]
@@ -278,6 +283,7 @@ export interface Costs {
     id: string
     tool: Tool
     agent: string
+    goal: string | null
     work: string
     model: string | null
     ticket_id: string | null

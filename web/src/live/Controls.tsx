@@ -52,7 +52,6 @@ export function Hours({ shown, floor, lanes }: { shown: Shown; floor: Floor; lan
             <li key={kind}>
               <i className={'dot k-' + kind} />
               {kindWords[kind]}
-              {kind === 'wait' && ' for helpers'}
             </li>
           ))}
       </ul>

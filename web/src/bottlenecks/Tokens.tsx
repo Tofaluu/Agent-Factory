@@ -1,7 +1,7 @@
 import { useData } from '../data'
 import { Bars, Columns, Legend, Stacks, Waiting } from '../parts'
 import type { Costs } from '../types'
-import { compact, percent, plural, shortDay, toolWords } from '../words'
+import { compact, percent, shortDay, toolWords } from '../words'
 import { byDay } from './days'
 
 const tools = ['codex', 'claude'] as const
@@ -124,29 +124,36 @@ export function Tokens({ days, bare }: { days: number; bare: boolean }) {
           />
         </>
       )}
-      {!bare && folders.length > 0 && (
-        <details>
-          <summary>
-            Work without a ticket{' '}
-            <small>
-              {plural(
-                folders.reduce((n, f) => n + f.folders, 0),
-                'folder',
-              )}
-            </small>
-          </summary>
+      <div className="two">
+        {!bare && folders.length > 0 && (
+          <section>
+            <h2>Work without a ticket</h2>
+            <Bars
+              rows={folders.slice(0, 8).map((f) => ({
+                key: f.folder,
+                label: f.name ?? f.folder,
+                size: f.new_input,
+                text: compact(f.new_input),
+              }))}
+            />
+          </section>
+        )}
+        <section>
+          <h2>Biggest conversations</h2>
           <Bars
-            rows={folders.map((f) => ({
-              key: f.folder,
-              label: f.name ?? f.folder,
-              size: f.new_input,
-              text: compact(f.new_input),
-            }))}
+            rows={[...sessions]
+              .sort((a, b) => b.new_input - a.new_input)
+              .map((s) => ({
+                key: s.id,
+                label: `${toolWords[s.tool]}: ${s.goal ?? s.ticket_id ?? (s.agent === s.tool ? shortDay(s.started_at) : s.agent)}`,
+                size: s.new_input,
+                text: compact(s.new_input),
+              }))}
           />
-        </details>
-      )}
+        </section>
+      </div>
       <details>
-        <summary>Longest conversations</summary>
+        <summary>These conversations in numbers</summary>
         <div className="scroll">
           <table>
             <thead>

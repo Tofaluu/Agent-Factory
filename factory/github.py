@@ -13,7 +13,7 @@ from . import config, words
 
 EVERY = 300  # seconds between two looks
 MOST = 300  # pull requests, and as many issues, the first time
-FORM = 3  # of what is kept; another one is read anew
+FORM = 4  # of what is kept; another one is read anew
 FILE = config.DATA / "github.json"
 log = logging.getLogger("factory")
 
@@ -168,7 +168,11 @@ def small_pull(p):
             {"at": c["lastEditedAt"] or c["createdAt"], "by": login(c["author"]), "said": said}
             | {"asked": words.remarks(c["body"]) if said == "changes needed" else []}
             for c in nodes(p["comments"])
-            if (said := words.review_said(c["body"], program(c["author"])))
+            if (
+                said := words.review_said(
+                    c["body"], program(c["author"]), login(c["author"]) == login(p["author"])
+                )
+            )
         ],
     }
 
@@ -199,7 +203,9 @@ def small_review(r):
         "state": r["state"],
         "said": words.review_said(r["body"], program(r["author"])),
         "text": words.comment(r["body"]),
-        "asked": [[k["path"], text] for k in asked if (text := words.comment(k["body"]))]
+        "asked": [
+            [k["path"], text, words.why(k["body"])] for k in asked if (text := words.comment(k["body"]))
+        ]
         or words.remarks(r["body"]),
     }
 

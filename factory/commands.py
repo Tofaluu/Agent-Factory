@@ -1,42 +1,88 @@
 """Adds up the time of commands by script. One command often runs several scripts, and only the time of all together is
-known. So each command counts once, for the script that takes the most: first come all commands with that script in
-them, then the next script of those that are left. The sums never count an hour twice."""
+known. It counts for one of them when that script, run alone, takes long enough to explain it. Else it is a chain, named
+after the script that takes part in the most of them, or a wait when it has a loop that waits. No hour counts twice."""
 
 from statistics import median
 
+from .activity import LOOP
+
 SUMS = ("times", "seconds", "known", "failed", "failed_seconds", "again", "again_seconds")
 MOST = 8  # tickets and agents listed for one script
+CHAIN = " and more"  # ends the name of a chain
 
 
-def by_script(rows):
-    left, found = [r for r in rows if r["names"]], []
-    while left:
+def usual_alone(rows):
+    """Seconds that each script takes when nothing else is in the command. Once is too little to know."""
+    return {
+        r["names"][0]: r["usual"]
+        for r in rows
+        if len(r["names"]) == 1 and r["times"] > 1 and r["names"][0] != LOOP
+    }
+
+
+def owners(rows):
+    """For each set of scripts, the name under which its commands count."""
+    alone, found, chains = usual_alone(rows), {}, []
+    for row in rows:
+        key, names = tuple(row["names"]), [n for n in row["names"] if n != LOOP]
+        slowest = max(names, key=lambda n: alone.get(n, 0), default=None)
+        if len(key) == 1:
+            found[key] = key[0]
+        elif slowest and 2 * alone.get(slowest, 0) >= row["usual"]:
+            found[key] = slowest
+        elif LOOP in key:
+            found[key] = LOOP
+        elif key:
+            chains.append((key, row["seconds"]))
+    while chains:
         heavy = {}
-        for row in left:
-            for name in dict.fromkeys(row["names"]):
-                heavy[name] = heavy.get(name, 0) + row["seconds"]
+        for key, seconds in chains:
+            for name in key:
+                heavy[name] = heavy.get(name, 0) + seconds
         name = max(heavy, key=heavy.get)
-        its = [r for r in left if name in r["names"]]
-        left = [r for r in left if name not in r["names"]]
-        found.append(
-            {"name": name, "mixed": any(len(set(r["names"])) > 1 for r in its)}
-            | {key: sum(r[key] for r in its) for key in SUMS}
-        )
+        found |= {key: name + CHAIN for key, _ in chains if name in key}
+        chains = [chain for chain in chains if name not in chain[0]]
     return found
 
 
-def of_script(found, runs, name):
-    """What is behind the sum of one script. found: all sums, in order. runs: every command, each with its ticket and
-    agent. A command belongs to the first script in that order, as in the sums."""
-    order = [c["name"] for c in found]
-    whole = next((c for c in found if c["name"] == name), None)
+def by_script(rows):
+    own, alone, found = owners(rows), usual_alone(rows), {}
+    for row in rows:
+        if not (name := own.get(tuple(row["names"]))):
+            continue
+        script = name.removesuffix(CHAIN)
+        one = found.setdefault(
+            name,
+            {
+                "name": name,
+                "script": script,
+                "chain": name != script,
+                "loop": name == LOOP,
+                "alone": alone.get(script),
+            }
+            | dict.fromkeys(SUMS, 0),
+        )
+        for key in SUMS:
+            one[key] += row[key]
+    return sorted(found.values(), key=lambda one: -one["seconds"])
+
+
+def of_script(rows, runs, name):
+    """What is behind the sum of one script. rows: the sums by set of scripts. runs: every command, each with its ticket
+    and agent."""
+    whole = next((c for c in by_script(rows) if c["name"] == name), None)
     if not whole:
         return None
-    its = [r for r in runs if next((n for n in order if n in r["names"]), None) == name]
+    own = owners(rows)
+    its = [r for r in runs if own.get(tuple(r["names"])) == name]
     seconds = [r["seconds"] for r in its]
     return whole | {
         "usual": median(seconds) if seconds else 0,
         "longest": max(seconds, default=0),
+        "behind": sum(bool(r["behind"]) for r in its),
+        "together": shares(its, lambda r: ", ".join(r["names"]), ())
+        if whole["chain"] or whole["loop"]
+        else [],
         "tickets": shares(its, lambda r: r["ticket"] or r["folder"], ("ticket", "title")),
         "agents": shares(its, lambda r: (r["tool"], r["agent"]), ("tool", "agent")),
     }

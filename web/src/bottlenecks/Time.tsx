@@ -3,7 +3,7 @@ import { useData } from '../data'
 import { kinds } from '../live/time'
 import { Columns, Stacks, Waiting, Whole } from '../parts'
 import type { Times } from '../types'
-import { commandPage, kindWords, percent, span } from '../words'
+import { commandName, commandPage, kindWords, percent, span } from '../words'
 import { byDay } from './days'
 
 export function Time({ days, bare }: { days: number; bare: boolean }) {
@@ -51,18 +51,13 @@ export function Time({ days, bare }: { days: number; bare: boolean }) {
             <Stacks
               rows={data.runs.map((r) => ({
                 key: r.name,
-                label: <a href={commandPage(r.name)}>{r.name}</a>,
+                label: <a href={commandPage(r.name)}>{commandName(r)}</a>,
                 text: `${span(r.seconds)}, ${r.times}×${r.failed ? `, ${r.failed} failed` : ''}`,
                 parts: [{ name: 'Running', tone: 'k-run', size: r.seconds, text: span(r.seconds) }],
               }))}
             />
           ) : (
             <p>Nothing over a minute.</p>
-          )}
-          {data.runs.some((r) => r.mixed) && (
-            <p className="quiet">
-              A command with several scripts counts once, for the one that takes the most.
-            </p>
           )}
         </section>
         {bare ? (

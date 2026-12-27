@@ -218,6 +218,7 @@ def put_activity(rows, key, state, place_of):
             names=sorted(names),
             failed=failed[0] if failed else None,  # versions before 0.2 did not keep it
             again=number in again,
+            behind=len(failed) > 1,
         )
 
 

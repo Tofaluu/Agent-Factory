@@ -59,6 +59,12 @@ INLINE = re.compile(
 GIVEN = re.compile(
     r"<<-?\s*[\"']?(\w+)[\"']?([^\n]*)\n.*?\n\s*\1\b|@'\r?\n.*?\n'@|@\"\r?\n.*?\n\"@", re.S
 )  # a text inside a command: what it mentions was not run
+LOOP = "a wait loop"  # stands among the scripts of a command that waits for something
+WAITS = re.compile(
+    r"\b(?:while|until|for)\b.{0,600}?\b(?:Start-)?sleep\b|\bsleep [1-9]\d+\b|\bStart-Sleep (?:-S\w* )?[1-9]\d+\b"
+    r"|\bWait-Process\b|\bgh run watch\b",
+    re.S | re.I,
+)
 LAUNCH = re.compile(
     r"\bcodex(?:\.cmd|\.exe)?[\"']? (?:-\S+ )*exec\b|\bclaude(?:\.cmd|\.exe)?[\"']? (?:-\S+ )*(?:-p|--print)\b"
 )
@@ -94,7 +100,7 @@ def scripts(command):
 
 
 def label(names):
-    named = [n for n in names if n]
+    named = [n for n in names if n and n != LOOP]
     return (named[0] + (" + %d more" % (len(named) - 1) if len(named) > 1 else "")) if named else ""
 
 
@@ -107,7 +113,7 @@ def launches(command):
 def codex_call(name, given):
     """What a call does: its kind, and the names of the files or scripts."""
     kind, names = codex_kind(name, given)
-    return ("wait", []) if kind == "run" and launches(given) else (kind, names)
+    return waited(names, given) if kind == "run" else (kind, names)
 
 
 def codex_kind(name, given):
@@ -123,7 +129,16 @@ def codex_kind(name, given):
 
 def claude_call(name, given):
     kind, names = claude_kind(name, given)
-    return ("wait", []) if kind == "run" and launches(str(given.get("command") or "")) else (kind, names)
+    return waited(names, str(given.get("command") or "")) if kind == "run" else (kind, names)
+
+
+def waited(names, command):
+    """A command that starts an agent, or does nothing but sleep until something is ready, is a wait."""
+    if launches(command):
+        return "wait", []
+    if not WAITS.search(GIVEN.sub("", command)):
+        return "run", names
+    return ("run", [*names, LOOP]) if names else ("wait", [])
 
 
 def claude_kind(name, given):
@@ -245,9 +260,9 @@ def asks_for(state, at, given):
 def ran_behind(state, at, start, name, failed=None):
     """A command in the background ended. It counts in full, and while nobody was at work in front of it, it is what the agent did."""
     if name and (run := ran(state, start, name)):
-        run[1], run[3] = at - start, failed
+        run[1], run[3:] = at - start, [failed, True]
     if not state.get("turn"):
-        put(state, state.get("upto", start), at, "run", name)
+        put(state, state.get("upto", start), at, "run" if name else "wait", name)
 
 
 def current(state, now, patience=1200):

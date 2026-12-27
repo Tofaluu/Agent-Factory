@@ -361,7 +361,7 @@ class AnyProject(unittest.TestCase):
         (root / "data").mkdir()
         (root / "data/settings.json").write_text('{"github": "a/shop"}')
         (root / "data/github.json").write_text(
-            json.dumps({"repo": "a/shop", "form": 3, "pulls": {"7": one}, "issues": {}})
+            json.dumps({"repo": "a/shop", "form": 4, "pulls": {"7": one}, "issues": {}})
         )
         for name, branch, tokens in (("s1", "lamps", 100), ("s2", "main", 30)):
             rows = codex(name, root / "shop", tokens, script=name == "s1")

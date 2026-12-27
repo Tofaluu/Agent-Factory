@@ -51,7 +51,12 @@ export function repeats(lanes: Lane[], at: number, worth = 0): Repeat[] {
   let left = lanes
     .flatMap((lane) => lane.runs)
     .filter(([start, , names]) => start < at && names.length)
-    .map(([start, seconds, names, failed]) => ({ names, failed, seconds: Math.min(seconds, at - start) }))
+    .map(([start, seconds, all, failed]) => ({
+      names: all.filter((name) => name !== 'a wait loop'),
+      failed,
+      seconds: Math.min(seconds, at - start),
+    }))
+    .filter((run) => run.names.length)
   while (left.length) {
     const heavy = new Map<string, number>()
     for (const { names, seconds } of left)

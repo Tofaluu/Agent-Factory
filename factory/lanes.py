@@ -177,7 +177,7 @@ def add(lane, worker, start, end):
     lane.acts = sorted(lane.acts + worker.acts)
     ran = [
         [at, min(took, end - at), names, bad]
-        for at, took, names, bad in state.get("runs", ())
+        for at, took, names, bad, *_ in state.get("runs", ())
         if start <= at < end and not sessions.learned & set(names)
     ]
     lane.runs = sorted(lane.runs + ran, key=lambda run: run[0])

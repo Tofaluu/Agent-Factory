@@ -1,5 +1,9 @@
 import type { Attempt, Cause, State, Trouble } from './types'
 
+export const commandName = ({ loop, chain, script }: { loop: boolean; chain: boolean; script: string }) =>
+  loop ? 'Commands that wait in a loop' : chain ? `Chains with ${script}` : script
+/** A file by its last folder and name. */
+export const shortTopic = (topic: string) => (isFile(topic) ? topic.split('/').slice(-2).join('/') : topic)
 export const commandPage = (name: string) => '#/command/' + encodeURIComponent(name)
 /** Comments on GitHub are grouped by the file they are about. */
 export const isFile = (topic: string) => /\.\w+$/.test(topic)
@@ -65,6 +69,7 @@ export const shortDay = (iso: string) =>
   new Date(iso.length > 10 ? iso : iso + 'T12:00').toLocaleDateString(undefined, {
     month: 'short',
     day: 'numeric',
+    year: iso.slice(0, 4) === String(new Date().getFullYear()) ? undefined : 'numeric',
   })
 
 export const clock = (seconds: number) =>

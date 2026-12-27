@@ -1055,6 +1055,11 @@ class Dashboard(unittest.TestCase):
 
     def test_whose_turn_it_is(self):
         log = ROOT / "codex/2026/main.jsonl"
+
+        def stamp(minutes):  # by the real clock: the tests before this one took some minutes themselves
+            at = dt.datetime.now(dt.UTC) - dt.timedelta(minutes=minutes)
+            return at.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
         head = meta("s-m", stamp(50), REPO, "")
         head["payload"]["source"] = "app"
         over = {"timestamp": stamp(1), "type": "event_msg", "payload": {"type": "task_complete"}}

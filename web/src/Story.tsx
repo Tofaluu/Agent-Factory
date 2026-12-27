@@ -6,6 +6,7 @@ import {
   ago,
   compact,
   isFile,
+  shortTopic,
   kindWords,
   lasted,
   percent,
@@ -49,7 +50,12 @@ function Turn({ a, number, changed }: { a: Attempt; number: number; changed: () 
           <button type="button" className="plain" aria-expanded={false} onClick={() => setOpen(true)}>
             {[
               ...new Set(
-                a.findings.map((f) => f.topic ?? f.name?.replaceAll('-', ' ') ?? f.summary.slice(0, 60)),
+                a.findings.map(
+                  (f) =>
+                    (f.topic && shortTopic(f.topic)) ??
+                    f.name?.replaceAll('-', ' ') ??
+                    f.summary.slice(0, 60),
+                ),
               ),
             ].join(', ')}
           </button>
@@ -115,7 +121,8 @@ export function StoryPage({ id }: { id: string }) {
     })),
   ].sort((x, y) => Date.parse(x.at) - Date.parse(y.at))
   const count = new Map<string, number>()
-  for (const r of reviews) if (r.actor) count.set(r.actor, (count.get(r.actor) ?? 0) + 1)
+  for (const who of reviews.flatMap((r) => r.actor?.split(', ') ?? []))
+    count.set(who, (count.get(who) ?? 0) + 1)
   const by = [...count].sort((x, y) => y[1] - x[1]) // who really reviewed, which is not always who was asked
   const jump = (n: number) => {
     const to = document.getElementById('review-' + n)

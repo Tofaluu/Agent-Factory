@@ -58,30 +58,34 @@ NOT_DONE = re.compile(
 )
 CLEAN = re.compile(
     r"\b(?:no|0|zero|without) (?:[\w-]+ ){0,3}" + COUNTED + r"|\b(?:didn.t|did not) find any\b"
-    r"|\blooks? (?:good|great)\b|\blgtm\b|\bapproval recommended\b|\bsafe to merge\b|^\W*approved?\b|\bauto-approve\b|\bchanges approved\b|\bready to merge\b"
+    r"|\blooks? (?:good|great)\b|\blgtm\b|\bcomments posted: 0\b|\bapproval recommended\b|\bsafe to merge\b|^\W*approved?\b|\bauto-approve\b|\bchanges approved\b|\bready to merge\b"
 )
 ASKS = re.compile(
     r"\b[1-9]\d* (?:[\w-]+ ){0,3}"
     + COUNTED
     + r"|\b(?:changes?|fix(?:es)?) (?:\w+ )?(?:needed|required|requested|necessary)\b"
-    r"|\b(?:requires?|needs?|must|requests?|requesting) (?:\w+ )?(?:changes?|fix(?:es|ed)?|work)\b|\brejected\b"
+    r"|\b(?:requires?|needs?|must|requests?|requesting) (?:\w+ )?(?:changes?|fix(?:es|ed)?|work)\b|\brejected\b|\bcomments posted: [1-9]"
     r"|\b(?:not|isn.t) (?:yet )?(?:safe|ready) to merge\b|\bnot approved\b|\bnot merged\b|\bfix\b.{0,80}\bbefore merg|\b(?:do not|don.t) merge\b"
 )
 OUT_OF = re.compile(r"\bscore\W+(\d)\s*/\s*5\b")
 
 
-def review_said(text, by_program):
+def review_said(text, by_program, by_author=False):
     """The result of a review that was written as free text on GitHub; None when it is no review, or was not done.
     A review whose words are not understood is "no clear verdict", never dropped, so that the page can count it.
-    by_program: a program wrote it. A person's words count only under "Verdict" or a heading with "review"."""
+    by_program: a program wrote it. A person's words count only under "Verdict" or a heading with "review", and those of
+    the author, who mostly answers a review, only under "Verdict"."""
     text = re.sub(r"(?s)<!--.*?-->|```.*?```", " ", text)
     text = re.sub(r"!\[[^\]]*\]\([^)]*\)|<[^>]+>", " ", text).replace("’", "'")
+    title = re.match(r"\W*(?:#|\*\*)", text)
     lines = [re.sub(r"[*_`]", "", plain(x)).lower().strip("#>- ") for x in text.splitlines()]
     lines = [x for x in lines if re.search(r"[a-z]{3}", x) and x != "stale comment"]
     if not lines:
         return None
     verdicts = [m[1] for x in lines if (m := re.match(r"\W*verdict\W+(.+)", x))]
-    headed = "review" in lines[0] and len(lines[0]) < 80
+    headed = re.search(r"\breview\b", lines[0]) and len(lines[0]) < 80 and (title or by_program)
+    if not verdicts and (by_author or lines[0].startswith("@")):
+        return None  # an answer, or an order to a review bot
     if not verdicts and any(NOT_DONE.search(x) for x in lines[:3]):
         return None
     if not (verdicts or headed or by_program):
@@ -133,9 +137,20 @@ PLACED = re.compile(
 )
 
 
+NO_TEST = re.compile(
+    r"\b(?:no|missing|lacks?|without|add|needs?) (?:[\w-]+ ){0,3}(?:tests?|coverage)\b|\buntested\b", re.I
+)
+A_BUG = re.compile(r"Potential issue|\bP[0-2]\b|\b(?:critical|high|medium)[ -]severity|\bbug\b|\bcrash", re.I)
+
+
+def why(text):
+    """The reason that a remark on GitHub gives itself: by the mark that a review bot puts on it, or by plain words."""
+    return "missing_test" if NO_TEST.search(comment(text)) else "bug" if A_BUG.search(text[:300]) else None
+
+
 def remarks(text):
-    """[file, first sentence] of each point in a review that names a line: "- `src/lamp.py:12`: The lamp stays on."."""
-    return [[path, said] for path, rest in PLACED.findall(text) if (said := comment(rest))]
+    """[file, first sentence, reason] of each point in a review that names a line: "- `src/lamp.py:12`: The lamp stays on."."""
+    return [[path, said, why(rest)] for path, rest in PLACED.findall(text) if (said := comment(rest))]
 
 
 def same_review(text):

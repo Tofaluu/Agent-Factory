@@ -9,6 +9,7 @@ import subprocess
 import threading
 import time
 from contextlib import asynccontextmanager
+from importlib.metadata import version
 from typing import Literal
 
 import psycopg
@@ -105,7 +106,7 @@ async def life(app):
     server.pool.close()
 
 
-app = FastAPI(title="Agent factory dashboard", lifespan=life)
+app = FastAPI(title="Agent factory dashboard", version=version("agent-factory-dashboard"), lifespan=life)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
 
@@ -266,7 +267,7 @@ def times(days: int = Query(7, ge=1, le=3650)):
 def command(name: str = Query(max_length=200), days: int = Query(7, ge=1, le=3650)):
     """What is behind the time of one script."""
     span = {"days": days, "today": dt.date.today()}
-    found = commands.of_script(commands.by_script(ask("commands", **span)), ask("command_runs", **span), name)
+    found = commands.of_script(ask("commands", **span), ask("command_runs", **span), name)
     if not found:
         raise HTTPException(404, "That did not run in this time")
     return found

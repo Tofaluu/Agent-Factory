@@ -1,15 +1,9 @@
 import type { ReactNode } from 'react'
 import { useData } from './data'
 import type { Command, Conclusion } from './types'
-import { commandPage, isFile, plural, span } from './words'
+import { commandName, commandPage, isFile, plural, shortTopic, span } from './words'
 
-/** A command that runs several scripts counts for the one that takes the most, so say "commands with". */
-const which = ({ name, mixed }: Command) => (
-  <>
-    {mixed && 'Commands with '}
-    <a href={commandPage(name)}>{name}</a>
-  </>
-)
+const which = (c: Command) => <a href={commandPage(c.name)}>{commandName(c)}</a>
 const isCheck = (name: string) => /test|check|lint|build|verify|clippy|vet|tsc|ruff/i.test(name)
 
 /** What was measured, and what could be done about it. */
@@ -23,7 +17,7 @@ function told(c: Conclusion): { what: ReactNode; next: string } {
           </>
         ),
         next: c.topic
-          ? `${plural(c.reviews, 'review')}, and “${c.topic}” came back in ${c.came_back}. ${isFile(c.topic) ? 'Tell agents what goes wrong in this file.' : 'Make it a rule in the ticket.'}`
+          ? `${plural(c.reviews, 'review')}, and “${shortTopic(c.topic)}” came back in ${c.came_back}. ${isFile(c.topic) ? 'Tell agents what goes wrong in this file.' : 'Make it a rule in the ticket.'}`
           : `${plural(c.reviews, 'review')}. Split the ticket, or say what done means.`,
       }
     case 'slow':
@@ -39,11 +33,16 @@ function told(c: Conclusion): { what: ReactNode; next: string } {
           (c.ticket && 4 * c.ticket.seconds >= c.seconds
             ? `${c.ticket.name} alone took ${span(c.ticket.seconds)}. `
             : '') +
-          (c.again > 1 && 10 * c.again_seconds >= c.seconds
-            ? `${plural(c.again, 'run')} came without an edit since the last one.`
-            : isCheck(c.name)
-              ? 'Run only the part that changed.'
-              : 'Make it faster, or run it less often.'),
+          (c.loop
+            ? 'They wait for something shared, such as a lock. See what holds it.'
+            : c.chain
+              ? (c.alone ? `Alone, ${c.script} takes ${span(c.alone)}. ` : '') +
+                'Run the parts one by one to see which is slow.'
+              : c.again > 1 && 10 * c.again_seconds >= c.seconds
+                ? `${plural(c.again, 'run')} came without an edit since the last one.`
+                : isCheck(c.name)
+                  ? 'Run only the part that changed.'
+                  : 'Make it faster, or run it less often.'),
       }
     case 'failing':
       return {
