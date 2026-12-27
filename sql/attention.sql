@@ -34,7 +34,7 @@ alerts AS (
     CASE WHEN used >= 100 THEN 'out' WHEN used >= 80 THEN 'high' ELSE 'early' END, round(used)::bigint, CASE WHEN used < 80 THEN runs_out ELSE resets_at END
     FROM limits_now WHERE resets_at > now() AND (used >= 80 OR used >= 10 AND runs_out < resets_at - interval '12 hours')
   UNION ALL
-  SELECT 'conversation', s.id, s.tool, 1 + floor(sum(d.new_input + d.reused_input) / 500000000)::bigint, to_char(s.started_at, 'YYYY-MM-DD'), sum(d.new_input + d.reused_input)::bigint, s.last_active
+  SELECT 'conversation', s.id, s.tool, 1 + floor(sum(d.new_input + d.reused_input) / 500000000)::bigint, to_char(s.started_at, 'YYYY-MM-DD'), sum(d.reused_input)::bigint, s.last_active
     FROM session_days d JOIN sessions s ON s.id = d.session_id CROSS JOIN week WHERE d.day > %(today)s::date - 7 AND s.last_active > now() - interval '2 days'
       AND NOT EXISTS (SELECT 1 FROM sessions n WHERE n.tool = s.tool AND n.work = 'coordinate' AND n.started_at > s.last_active)      -- the reader already began a fresh one
     GROUP BY s.id, s.tool, s.started_at, s.last_active, week.input HAVING sum(d.new_input + d.reused_input) > 0.25 * week.input AND sum(d.new_input + d.reused_input) > 100000000)

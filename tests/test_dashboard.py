@@ -344,6 +344,8 @@ class Dashboard(unittest.TestCase):
         ago = lambda s: (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z"); r = said(ago(90), "1", 1, 1, REPO); r["message"] |= {"stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "h", "name": "SubagentHandback", "input": {"message": "SECRET"}}]}
         heard = lambda s, content: {"type": "user", "timestamp": ago(s), "cwd": str(REPO), "message": {"content": content}}; rows = [heard(100, "Go"), r, heard(89, [{"type": "tool_result", "tool_use_id": "h"}])]
         s = self.reading("r.jsonl", rows, "claude"); self.assertEqual((s["done"], s["turn"], activity.current(s, int(NOW.timestamp()))), (True, None, [])); self.assertNotIn("SECRET", str(s))
+        more = said(ago(10), "2", 1, 1, REPO); more["message"] |= {"stop_reason": "tool_use", "content": [{"type": "text", "text": "x"}]}
+        s = self.reading("r.jsonl", rows + [heard(20, "From the lead") | {"isMeta": True, "origin": {"kind": "coordinator"}}, more], "claude"); self.assertEqual(int(NOW.timestamp()) - s["turn"], 20)          # not since its report
         s = self.reading("r.jsonl", rows + [heard(20, "One more thing")], "claude"); self.assertEqual([a[2] for a in activity.current(s, int(NOW.timestamp()))], ["think"])
 
     def test_two_helpers_at_once_have_two_lanes(self):

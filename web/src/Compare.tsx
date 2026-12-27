@@ -34,7 +34,7 @@ export function ComparePage() {
   const { data, error } = useData<Compared>(valid ? `/api/compare?before_from=${bf}&before_to=${bt}&after_from=${af}&after_to=${at}` : null)
   const clear = data?.measures.filter(m => m.verdict === 'better' || m.verdict === 'worse') ?? [], few = data?.measures.every(m => m.verdict === 'too few')
   const better = clear.filter(m => m.verdict === 'better').length, worse = clear.length - better
-  const title = !data ? 'Did it get better?' : clear.length > 2 ? (worse && better ? `Better in ${better}, worse in ${worse} of 4 measures` : `${better ? 'Better' : 'Worse'} in ${clear.length === 4 ? 'all' : '3 of'} 4 measures`) : clear.length ? clear.map((m, i) => { const text = found[m.key][m.verdict === 'better' ? 0 : 1]; return i ? text.charAt(0).toLowerCase() + text.slice(1) : text }).join(' and ') : few ? 'Too few tickets to say' : 'No clear difference'
+  const title = !data ? 'Did it get better?' : clear.length > 2 ? (worse && better ? `Better in ${better}, worse in ${worse} of 4 measures` : `${better ? 'Better' : 'Worse'} in ${clear.length === 4 ? 'all' : '3 of'} 4 measures`) : clear.length ? clear.map((m, i) => { const text = found[m.key][m.verdict === 'better' ? 0 : 1]; return i ? text.replace(/^Tickets /, '').replace(/^More|^Fewer/, w => w.toLowerCase()) : text }).join(' and ') : few ? 'Too few tickets to say' : 'No clear difference'
   return <>
     <h1>{title}</h1>
     <div className="filters">

@@ -175,20 +175,21 @@ input, select, progress { accent-color: var(--brand) }
 .pick { display: flex; align-items: center; font-size: 14px } .pick button { border: 0; background: none; min-height: 36px; padding: 0 12px; border-radius: 6px; color: var(--soft); font-size: 14px } .pick button:hover:enabled { background: var(--zone); color: var(--ink) } .pick button[aria-pressed=true] { background: var(--zone); color: var(--ink); font-weight: 650 } .pick button:disabled { opacity: .3 }
 .pick button[aria-label] { font-size: 20px } .pick span { min-width: 40px; text-align: center }
 .key { list-style: none; display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0 0 0 auto; padding: 0; font-size: 14px; color: var(--soft) }
-.floor { position: relative; --grid: 172px minmax(0, 1fr) 190px 52px; font-variant-numeric: tabular-nums }
+.floor { position: relative; --grid: 236px minmax(0, 1fr) 160px 52px; font-variant-numeric: tabular-nums }
 .crew { border-top: 1px solid var(--line); padding: 8px 0 12px }
 .lane { display: grid; grid-template-columns: var(--grid); gap: 0 16px; align-items: center; min-height: 34px }
 .lane-name { display: flex; align-items: baseline; gap: 8px; border: 0; background: none; padding: 0 0 0 14px; min-height: 34px; line-height: 34px; text-align: left; font-size: 15px; color: inherit; overflow: hidden } .lane-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .lane-name small { color: var(--soft); white-space: nowrap } .lane-name small.about { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis } .lane-name:hover { background: none } .lane-name:hover span { text-decoration: underline }
 .lane.lead .lane-name { font-weight: 650; padding-left: 0; font-size: 16px } .lane.off { color: var(--soft) }
 .lane-track { position: relative; height: 20px } .lane-track::before { content: ""; position: absolute; inset: 9.5px 0 auto; height: 1px; background: var(--line) } .lane-track i { position: absolute; top: 0; bottom: 0; border-radius: 3px }
 .lane-now { display: flex; align-items: center; font-size: 14px; overflow: hidden } .lane-now span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .lane-now .dot { flex: none; border-radius: 3px }
+.dot.at-work { animation: beat 1.8s ease-in-out infinite } @keyframes beat { 50% { opacity: .35 } }
 .lane-tokens { text-align: right; font-size: 14px; color: var(--soft) }
 .lane-more { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 48px; background: var(--zone); border-radius: 6px; padding: 14px 18px; margin: 4px 0 10px; color: var(--ink); font-size: 14px; position: relative; z-index: 1; animation: come .16s ease-out } @keyframes come { from { opacity: 0; transform: translateY(-4px) } }
 .lane-more h3 { font-size: 14px; margin: 0 0 4px } .lane-more p { margin: 3px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .lane-more b { float: right; font-weight: 600 } .lane-more .wide { grid-column: 1 / -1 }
 .plain.more { font-size: 14px; margin-left: 14px }
 .needle { position: absolute; inset: 0; display: grid; grid-template-columns: var(--grid); gap: 0 16px; pointer-events: none } .needle::before { content: "" } .needle { --col: 2 }
 .needle i { grid-column: 2; position: relative; width: 2px; height: 100%; margin-left: -1px; background: var(--ink) } .needle b { position: absolute; bottom: 100%; left: 1px; background: var(--ink); color: var(--bg); font: 600 12px/20px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; padding: 0 7px; border-radius: 4px; white-space: nowrap }
-.replay { display: grid; grid-template-columns: 172px minmax(0, 1fr) 258px; gap: 0 16px; align-items: center; margin-top: 8px } .replay input { width: calc(100% + 16px); max-width: none; height: 44px; margin: 0 -8px; padding: 0; cursor: pointer } button.go { background: var(--brand); color: #fff; border: 0; font-weight: 600; max-width: 130px; transition: transform .12s ease-out } button.go:hover { background: #0d31b3 } button.go:active { transform: scale(.97) }
+.replay { display: grid; grid-template-columns: 236px minmax(0, 1fr) 228px; gap: 0 16px; align-items: center; margin-top: 8px } .replay input { width: calc(100% + 16px); max-width: none; height: 44px; margin: 0 -8px; padding: 0; cursor: pointer } button.go { background: var(--brand); color: #fff; border: 0; font-weight: 600; max-width: 130px; transition: transform .12s ease-out } button.go:hover { background: #0d31b3 } button.go:active { transform: scale(.97) }
 .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 48px } .three h2 { font-size: 18px }
 .sums { list-style: none; margin: 0; padding: 0; font-variant-numeric: tabular-nums } .sums li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; margin: 0 0 12px; font-size: 15px } .sums span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .sums b { font-weight: 400; color: var(--soft) } .sums div { grid-column: 1 / -1; height: 8px } .sums i { display: block; height: 100%; min-width: 2px; background: var(--think); border-radius: 0 4px 4px 0 }
 .hint { position: fixed; z-index: 3; pointer-events: none; background: var(--ink); color: var(--bg); font-size: 13px; padding: 5px 9px; border-radius: 5px; white-space: nowrap }
@@ -202,7 +203,7 @@ input, select, progress { accent-color: var(--brand) }
 .top input { width: min(320px, 100%) }
 @media (max-width: 820px) {
   .ticks span:nth-child(even) { display: none }
-  .floor { --grid: 112px minmax(0, 1fr) } .lane-tokens, .ticks em, .lane-now:not(:has(.dot)) { display: none } .lane-now { grid-column: 1 / -1; font-size: 13px; margin: -6px 0 6px } .lane-name { padding-left: 0; font-size: 14px } .lane-name small { display: none } .replay { grid-template-columns: 112px minmax(0, 1fr) } .replay > span { grid-column: 1 / -1 } .replay > span:empty { display: none }
+  .floor { --grid: 124px minmax(0, 1fr) } .lane-tokens, .ticks em, .lane-now:not(:has(.dot)) { display: none } .lane-now { grid-column: 1 / -1; font-size: 13px; margin: -6px 0 6px } .lane-name { padding-left: 0; font-size: 14px } .lane-name small { display: none } .replay { grid-template-columns: 124px minmax(0, 1fr) } .replay > span { grid-column: 1 / -1 } .replay > span:empty { display: none }
   .three, .lane-more { grid-template-columns: minmax(0, 1fr) } .key { margin: 0 } .bar { gap: 6px 16px; margin-bottom: 34px }
 }
 .two .bars li { grid-template-columns: minmax(0, 150px) minmax(0, 1fr) 118px }

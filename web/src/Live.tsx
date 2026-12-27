@@ -117,7 +117,7 @@ export function LivePage({ data, again: reload }: { data: Now; again: () => void
           return <div key={l.id} className={'lane' + (l.lead ? ' lead' : '') + (now && now[0] !== 'yours' ? '' : ' off')}>
             <button type="button" className="lane-name" aria-expanded={more} aria-controls={'more-' + l.id} onClick={() => setOpen(more ? null : l.id)}><span title={l.name}>{l.name}</span>{l.ticket && !l.name.includes(l.ticket) && <small>{l.ticket}</small>}{!l.ticket && l.about && <small className="about" title={l.about}>{l.about}</small>}</button>
             <Track lane={l} start={f.start} end={f.end} at={moment} onPick={(text, x, y) => setTip({ text, x, y })} />
-            <span className="lane-now">{now ? <><i className={'dot k-' + (now[0] === 'helpers' ? 'wait' : now[0] === 'yours' ? 'none' : now[0])} /><span>{doing(now)}</span></> : <span>{begun && !l.lead ? 'Done' : ''}</span>}</span>
+            <span className="lane-now">{now ? <><i className={'dot k-' + (now[0] === 'helpers' ? 'wait' : now[0] === 'yours' ? 'none' : now[0]) + (now[0] !== 'yours' && (live || playing) ? ' at-work' : '')} /><span>{doing(now)}</span></> : <span>{begun && !l.lead ? 'Done' : ''}</span>}</span>
             <span className="lane-tokens">{begun && spent(l, moment) ? compact(spent(l, moment)) : ''}</span>
             {more && <Details lane={l} at={moment} />}
           </div> })}

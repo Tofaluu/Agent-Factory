@@ -5,7 +5,7 @@ from . import activity, config
 
 
 FOLDER = re.compile(re.escape(config.TREES.name).encode() + rb"[\\/]+([A-Za-z0-9](?:[\w-]*\w)?)"); FILE = re.compile(rb"docs[\\/]+tickets[\\/]+([A-Z]+-\d+)-")
-READER = 19                                                                       # raise it when a log should be read again from its start
+READER = 20                                                                       # raise it when a log should be read again from its start
 
 
 STAMP = re.compile(rb'"timestamp":"([^"]+)"')
@@ -131,7 +131,7 @@ def claude_line(line, state):
     if b'"tool_use"' in line: touch(line, state)
     state["message"], state["message_use"], state["done"] = m.get("id"), now, m.get("stop_reason") == "end_turn"
     if str(m.get("model")).startswith("<"): return activity.end(state, at)       # a notice of Claude Code itself, such as a limit that was reached
-    if not state.get("turn"): activity.begin(state, state.pop("asked", None) or state.get("upto") if at - (state.get("asked") or state.get("upto") or 0) < 600 else at)
+    if not state.get("turn"): activity.begin(state, start if at - (start := state.pop("asked", None) or state.get("heard", 0)) < 600 else at)
     for part in m.get("content") or []:
         if part.get("type") != "tool_use": activity.item(state, at); continue
         if part["name"] == "SubagentHandback": state["report"] = part["id"]
@@ -153,9 +153,9 @@ def claude_heard(r, content, state):
         return
     if at - last > (6 * 3600 if any(c[1] == "wait" for c in state.get("open", {}).values()) else 1200): activity.end(state, last)      # it had stopped without a word
     text = next((str(p.get("text")) for p in parts if isinstance(p, dict) and p.get("type") == "text"), "")
-    told(state, at, text)
+    told(state, at, text); state["heard"] = at
     if text.startswith("[Request interrupted"): activity.end(state, at)
-    elif not r.get("isMeta") and not text.startswith(("<command-", "<local-command", "<bash-")): state["asked"] = at
+    elif (not r.get("isMeta") or (r.get("origin") or {}).get("kind") == "coordinator") and not text.startswith(("<command-", "<local-command", "<bash-")): state["asked"] = at
 
 
 def told(state, at, text):
