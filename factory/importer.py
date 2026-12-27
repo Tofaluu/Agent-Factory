@@ -53,16 +53,16 @@ def every_ticket():
         return found
     if not config.REPO.exists():
         raise RuntimeError(f"There is no folder {config.REPO}")
-    for p in sorted((config.REPO / "docs/tickets").glob("*.md")):
+    for p in sorted((config.REPO / config.PLACES["tickets"]).glob("*.md")):
         if m := re.match(r"([A-Z]+-\d+)-", p.name):
             found.setdefault(m[1], p)
     return found
 
 
 def ticket(rows, tid, on_main):
-    inside = next(iter((config.TREES / tid / "docs/tickets").glob(tid + "-*.md")), None)
+    inside = next(iter((config.TREES / tid / config.PLACES["tickets"]).glob(tid + "-*.md")), None)
     text = read(on_main)
-    main_says = words.field(text, "Status")
+    main_says = words.status(words.field(text, "Status"))
     path = on_main
     if inside and not main_says.startswith(("done", "blocked")):
         path, text = inside, read(inside)  # work under way is newer in its worktree
@@ -72,7 +72,7 @@ def ticket(rows, tid, on_main):
         tid,
         id=tid,
         title=title or tid,
-        status=words.field(text, "Status") or "unknown",
+        status=words.status(words.field(text, "Status")) or "unknown",
         main_status=main_says or None,
         assigned=words.field(text, "Assigned") or None,
         reviewer=words.field(text, "Reviewer") or None,
@@ -209,7 +209,7 @@ def recorded_verdicts(rows, tid):
         and a["ended_at"]
     ]
     found = []
-    for folder in (config.REPO / "Saved/agent_reviews" / tid).glob("*"):
+    for folder in (config.REPO / config.PLACES["reviews"] / tid).glob("*"):
         try:
             record = json.loads(read(folder / "verdict.json") or "{}")
         except ValueError:
@@ -379,7 +379,7 @@ def git(rows, tickets):
 
 
 def orchestrator_note(rows):
-    path = config.REPO / "STATE.md"
+    path = config.REPO / config.PLACES["notes"]
     text = read(path)
     newest = next(
         (
@@ -397,7 +397,7 @@ def orchestrator_note(rows):
 
 
 def folder_names(rows, tickets):
-    names = words.headings(read(config.REPO / "STATE.md"))
+    names = words.headings(read(config.REPO / config.PLACES["notes"]))
     for folder in {s["folder"] for s in rows.get("sessions").values()} | {
         d["place"] for d in rows.get("session_days").values()
     } - set(tickets):
@@ -429,7 +429,7 @@ def suggestions(rows, yours):
 def collect(positions, yours):
     rows, tickets = Rows(), every_ticket()
     folders = {}
-    for job in sorted((config.REPO / "Saved/agent_jobs").glob("*")) if tickets else ():
+    for job in sorted((config.REPO / config.PLACES["jobs"]).glob("*")) if tickets else ():
         if (m := JOB.match(job.name)) and job.is_dir():
             folders.setdefault(m[1], []).append(job)
     texts = {tid: ticket(rows, tid, path) for tid, path in tickets.items()}

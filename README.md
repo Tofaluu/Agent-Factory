@@ -44,7 +44,13 @@ The app keeps a private PostgreSQL database and needs no admin rights. If you ha
 | Compare \* | Two periods side by side, such as before and after a new rule. It says "likely better" or "likely worse" only when chance is an unlikely cause, and "too few tickets" when it cannot say |
 
 \* Only for one project that you follow and that has tickets: Markdown files in `docs/tickets/` named like `C-012-title.md`, with a status line such as `- **Status:** open`. Job folders in `Saved/agent_jobs/` and a `STATE.md` add
-more detail but are optional. The demo writes an example of all of it into its data folder.
+more detail but are optional. If your project keeps these elsewhere, write a `settings.json` in the data folder with only what differs:
+
+```json
+{ "tickets": "planning/issues", "jobs": "logs/agents", "notes": "STATUS.md", "worktrees": "../{project}-trees", "launchers": ["my_agents.py"] }
+```
+
+`launchers` are your own scripts that start agents. Common words for a status or a review result are understood, such as "closed", "cancelled", "changes requested" and "LGTM". Everything on Live, Time and Tokens works for any project without settings. The demo writes an example of all of it into its data folder.
 
 Keep the data folder: your own reasons and notes are only there, and so are the numbers from logs that Codex or Claude have deleted since.
 

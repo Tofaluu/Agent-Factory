@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from factory import claude_log, codex_log, conclusions, config, fetched, sessions, trouble
+from factory import activity, claude_log, codex_log, conclusions, config, fetched, sessions, trouble, words
 from factory.state import step
 
 NOON = "2026-01-05T12:%02d:00Z"
@@ -123,6 +123,67 @@ class Lines(unittest.TestCase):
             gets(key="2"),
         )
         self.assertEqual((state["done"], state["bg"]), (True, {}))
+
+
+class AnyWorkflow(unittest.TestCase):
+    """Nothing may depend on the tools or the words of the project that this app was first made for."""
+
+    def test_the_tools_of_other_languages_have_names(self):
+        for command, names in (
+            ("cargo test --release && cargo clippy", ["cargo test", "cargo clippy"]),
+            ("cd api; go test ./...", ["go test"]),
+            ("dotnet build App.sln", ["dotnet build"]),
+            ("./gradlew clean assembleDebug", ["gradle assembledebug"]),
+            ("mvn -q verify", ["mvn verify"]),
+            ("pnpm run test:unit", ["pnpm test:unit"]),
+            ("npm run build", ["npm build"]),
+            ("yarn test", ["yarn test"]),
+            ("npx tsc --noEmit", ["tsc"]),
+            ("make -j8 check", ["make check"]),
+            ("docker compose up -d", ["docker compose up"]),
+            ("bash scripts/release.sh", ["release.sh"]),
+            ("node tools/seed.mjs", ["seed.mjs"]),
+            ('tools.exec_command({cmd:"cargo build"})', ["cargo build"]),
+            ("uv run pytest -q", ["pytest"]),
+            ("rg 'cargo test' docs", []),
+            ("git commit -m 'make tests go faster'", []),
+            ("cat Makefile", []),
+            ("rg -n 'Say it|make small|ruff|Hello' src", []),
+        ):
+            self.assertEqual(activity.scripts(command), names, command)
+
+    def test_other_words_for_the_same_result(self):
+        for text, said in (
+            ("Changes requested\n- x", "changes needed"),
+            ("**Verdict:** needs work", "changes needed"),
+            ("LGTM", "approved"),
+            ("Approve", "approved"),
+            ("I read it.", "no clear verdict"),
+        ):
+            self.assertEqual(words.verdict(text), said)
+        for text, starts in (
+            ("Closed", "done"),
+            ("completed 2026-01-05", "done"),
+            ("cancelled", "shelved"),
+            ("blocked, waits for a human", "blocked: needs owner"),
+            ("in progress", "in progress"),
+        ):
+            self.assertTrue(words.status(text).startswith(starts), text)
+        for text in ("- **Status:** open", "status: open", "* Status: open", "**Status**: open"):
+            self.assertEqual(words.field("# T\n" + text + "\n", "Status"), "open", text)
+
+    def test_the_places_of_the_records_can_be_changed(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(config, "DATA", Path(folder)):
+            self.assertEqual(config.arranged()["tickets"], "docs/tickets")
+            (Path(folder) / "settings.json").write_text('{"tickets": "issues"}')
+            self.assertEqual(
+                (config.arranged()["tickets"], config.arranged()["notes"]), ("issues", "STATE.md")
+            )
+            (Path(folder) / "settings.json").write_text("{")
+            with self.assertRaisesRegex(RuntimeError, "not valid JSON"):
+                config.arranged()
+        with mock.patch.dict(config.PLACES, worktrees="../{project}/trees"):
+            self.assertEqual(config.trees_of(Path("/a/shop")), Path("/a/shop/trees"))
 
 
 class Kept(unittest.TestCase):

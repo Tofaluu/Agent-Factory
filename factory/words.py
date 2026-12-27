@@ -15,6 +15,28 @@ def answer(text):
     return text
 
 
+SENT_BACK = (
+    "changes needed",
+    "changes requested",
+    "request changes",
+    "needs changes",
+    "needs work",
+    "rejected",
+)
+
+
+def status(text):
+    """A ticket's status in the words that this app uses. Others stay as they are."""
+    said = text.lower()
+    if re.match(r"(completed?|closed|merged|shipped|resolved|finished)\b", said):
+        return "done, " + text
+    if re.match(r"(cancell?ed|abandoned|dropped|won.?t (?:do|fix)|wontfix)\b", said):
+        return "shelved, " + text
+    if re.match(r"(blocked\b.*\b(owner|human|decision)|needs (?:a )?(decision|owner|human))\b", said):
+        return "blocked: needs owner, " + text if not said.startswith("blocked: needs owner") else text
+    return text
+
+
 def verdict(text):
     for line in text.splitlines():
         line = re.sub(r"^(?:(?:verdict|round \d+)\W+)+", "", line.strip().lower().strip("*`#- "))
@@ -22,9 +44,9 @@ def verdict(text):
             continue
         if line.startswith("skipped"):
             return "skipped"
-        if line.startswith("changes needed"):
+        if line.startswith(SENT_BACK):
             return "changes needed"
-        if re.match(r"approved?\b|technical diff approved\b", line):
+        if re.match(r"approved?\b|technical diff approved\b|lgtm\b|looks good to me\b", line):
             return "approved"
     return "no clear verdict" if text.strip() else None
 
@@ -103,7 +125,11 @@ def written_reviews(text):
 
 
 def field(text, name):
-    return (re.search(rf"\*\*{name}:\*\*[ \t]*([^*\n]+)", text) or [0, ""])[1].strip()
+    """What a line such as "- **Status:** open" or "status: open" says."""
+    found = re.search(rf"\*\*{name}:\*\*[ \t]*([^*\n]+)", text) or re.search(
+        rf"(?mi)^[ \t>*-]*{name}\**:\**[ \t]*([^*\n]+)", text
+    )
+    return found[1].strip() if found else ""
 
 
 CODE = r"[A-Z]+-?\d{1,3}"

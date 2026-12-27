@@ -29,7 +29,9 @@ export function Hours({ shown, floor, lanes }: { shown: Shown; floor: Floor; lan
       </div>
       <div className="pick" role="group" aria-label="When">
         <button type="button" onClick={() => choose(hours, floor.start)} aria-label="Earlier">
-          ‹
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="m12 5-5 5 5 5" />
+          </svg>
         </button>
         <span>{until ? `${day(floor.start)}, ${clock(floor.start)} to ${clock(floor.end)}` : 'Now'}</span>
         <button
@@ -38,7 +40,9 @@ export function Hours({ shown, floor, lanes }: { shown: Shown; floor: Floor; lan
           onClick={() => choose(hours, reachesNow ? null : later)}
           aria-label="Later"
         >
-          ›
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="m8 5 5 5-5 5" />
+          </svg>
         </button>
       </div>
       <ul className="key">

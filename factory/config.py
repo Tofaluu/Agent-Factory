@@ -1,5 +1,6 @@
 """Where everything is. Each path can be changed with an environment variable."""
 
+import json
 import os
 from pathlib import Path
 
@@ -39,8 +40,31 @@ def chosen():
     return Path(said).absolute() if said else None
 
 
+def arranged():
+    """How the followed project keeps its records. A file settings.json in the data folder changes any of these."""
+    usual = {
+        "tickets": "docs/tickets",  # Markdown files such as C-012-title.md
+        "jobs": "Saved/agent_jobs",  # a folder for each run of an agent on a ticket
+        "reviews": "Saved/agent_reviews",
+        "notes": "STATE.md",
+        "worktrees": "../{project}-wt",  # a folder for each ticket under way
+        "launchers": [],  # scripts of your own that start agents
+    }
+    file = DATA / "settings.json"
+    try:
+        return usual | (json.loads(file.read_text(encoding="utf-8")) if file.exists() else {})
+    except ValueError as error:
+        raise RuntimeError(f"{file} is not valid JSON: {error}") from error
+
+
+def trees_of(repo):
+    """Where the worktrees of a project's tickets are."""
+    return Path(os.path.normpath(repo / PLACES["worktrees"].replace("{project}", repo.name)))
+
+
 REPO = chosen()
-TREES = REPO and REPO.parent / (REPO.name + "-wt")  # where the worktrees of its tickets are
+PLACES = arranged()
+TREES = REPO and trees_of(REPO)
 
 
 def database(name="factory"):

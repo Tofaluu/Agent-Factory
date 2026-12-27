@@ -78,7 +78,10 @@ FOLDER = (
     if config.TREES
     else re.compile(rb"(?!)")
 )
-FILE = re.compile(rb"docs[\\/]+tickets[\\/]+([A-Z]+-\d+)-")
+FILE = re.compile(
+    rb"[\\/]+".join(re.escape(part.encode()) for part in config.PLACES["tickets"].split("/"))
+    + rb"[\\/]+([A-Z]+-\d+)-"
+)
 
 
 def local_day(stamp):

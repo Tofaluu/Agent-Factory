@@ -10,6 +10,7 @@ import { ReasonsPage } from './Reasons'
 import { Notify } from './Side'
 import { StoryPage } from './Story'
 import { CODE, ONLINE } from './online'
+import { Theme } from './Theme'
 import './style.css'
 import type { Now } from './types'
 
@@ -66,9 +67,7 @@ function App() {
     return (
       <main>
         <h1>The dashboard has stopped</h1>
-        <p className="big">
-          You can close this tab. Start it again with the Agent factory shortcut on your desktop.
-        </p>
+        <p className="big">You can close this tab. To start it again, run the same command as before.</p>
       </main>
     )
   return (
@@ -100,6 +99,7 @@ function App() {
           {data?.demo && <b>Made-up data. </b>}
           {error ? 'Not connected' : ''}
         </p>
+        <Theme />
       </header>
       <main ref={main} tabIndex={-1}>
         {error && data && (

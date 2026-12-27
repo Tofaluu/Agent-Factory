@@ -7,15 +7,40 @@ open, the calls without an answer yet; left, the commands Codex left running, by
 import datetime as dt
 import re
 
+from . import config
+
 SHORT = 5  # seconds; a shorter command counts as part of the thinking around it
 LONG = 600  # characters; whoever gives a longer command was writing it
 PYTHON = re.compile(
     r"""(?<![.\w-])(?:python3?|py)(?:\.exe)?["']?\s+(?:-(?!m\b)\S+\s+)*(?:-m\s+([\w.]+)|["']?([^\s"'`;|<>&]+\.py)\b)"""
 )
-OTHERS = [
-    (re.compile(p, re.I), name)
+# Where a command can begin: at a line, after ";" or "&&", behind a helper such as npx, or as Codex writes it down.
+BEGINS = r"""(?:^\s*|;\s*|&&\s*|\|\|\s*|\b(?:cmd|command)["']?\s*[:=]\s*["'`]|\b(?:npx|bunx|uvx|uv run|poetry run|bundle exec|time|sudo)\s+(?:-\S+\s+)*)"""
+TASKS = (
+    "build|test|check|ci|install|lint|typecheck|bench|run|publish|package|verify|deploy|clippy|vet|plan|apply"
+)
+TOOLS = [
+    # Tools with a task: the name is both, such as "cargo test"
+    (re.compile(p, re.I | re.M), name)
     for p, name in (
-        (r"\bnpm(?:\.cmd)? (?:run )?(build|test|check|ci|install)\b", None),
+        (r"\b(npm|pnpm|yarn|bun)(?:\.cmd)? run ([\w:.-]+)", None),
+        (rf"\b(npm|pnpm|yarn|bun)(?:\.cmd)? ({TASKS})\b(?! [\w:.-]+:)(?<! run)", None),
+        (rf"{BEGINS}(cargo|go|dotnet|swift|flutter|deno|mix|terraform)\s+({TASKS})\b", None),
+        (
+            rf"{BEGINS}(?:\./|\.\\)?(mvn|gradle)w?(?:\.bat|\.cmd)?\s+(?:-\S+\s+)*(?:clean\s+)?([a-z][\w:]*)",
+            None,
+        ),
+        (rf"{BEGINS}(docker|podman)\s+(build|compose\s+(?:up|build|run))\b", None),
+        (
+            rf"{BEGINS}((?-i:make|ninja|rake))\b(?:\s+-\S+)*(?:\s+((?-i:[a-z][\w-]*)))?(?=\s*(?:$|[;&|>\"'`]))",
+            None,
+        ),
+        (
+            rf"{BEGINS}(jest|vitest|mocha|cypress|playwright|tsc|eslint|ruff|mypy|ctest|cmake|rspec|phpunit|xcodebuild|msbuild)\b",
+            None,
+        ),
+        (rf"{BEGINS}(?:node|tsx|ts-node|ruby|php|perl|bash|sh|pwsh)\s+(?:-\S+\s+)*([\w./\\-]+\.\w+)", "file"),
+        (rf"{BEGINS}(?:\./|\.\\)([\w./\\-]+\.(?:sh|ps1|bat|cmd))\b", "file"),
         (r"\bpytest\b", "pytest"),
         (r"\bBuild\.bat\b|UnrealBuildTool", "Unreal build"),
         (r"\bRunUAT\b", "Unreal package"),
@@ -58,8 +83,10 @@ def scripts(command):
         for m in PYTHON.finditer(command)
         if re.fullmatch(r"\w[\w.-]*", n := m[1] or base(m[2]))
     ]
-    for pattern, name in OTHERS:
-        found += [(m.start(), name or "npm " + m[1].lower()) for m in pattern.finditer(command)]
+    for pattern, name in TOOLS:
+        for m in pattern.finditer(command):
+            told = base(m[1]) if name == "file" else name or " ".join(filter(None, m.groups())).lower()
+            found.append((m.start(), told))
     return list(dict.fromkeys(n for _, n in sorted(found))) + [""] * bool(INLINE.search(command))
 
 
@@ -69,7 +96,9 @@ def label(names):
 
 
 def launches(command):
-    return bool(LAUNCH.search(GIVEN.sub("", command))) or "dispatch.py" in scripts(command)
+    return bool(LAUNCH.search(GIVEN.sub("", command))) or any(
+        script in config.PLACES["launchers"] for script in scripts(command)
+    )
 
 
 def codex_call(name, given):

@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import cluster
 
@@ -1228,18 +1229,20 @@ class Dashboard(unittest.TestCase):
         self.assertEqual(
             [r[1:3] for r in s["runs"]], [[100, ["a.py", "b.py"]], [10, ["a.py"]], [60, ["git push"]]]
         )
-        self.assertEqual(
-            [
-                activity.launches(c)
-                for c in (
-                    "python tools/dispatch.py C-1",
-                    "rg dispatch.py docs",
-                    "claude -p hi",
-                    "codex exec x",
-                )
-            ],
-            [True, False, False, True],
-        )
+        with mock.patch.dict(config.PLACES, launchers=["dispatch.py"]):
+            self.assertEqual(
+                [
+                    activity.launches(c)
+                    for c in (
+                        "python tools/dispatch.py C-1",
+                        "rg dispatch.py docs",
+                        "claude -p hi",
+                        "codex exec x",
+                    )
+                ],
+                [True, False, False, True],
+            )
+        self.assertFalse(activity.launches("python tools/dispatch.py C-1"), "a script of one project")
         self.assertEqual(
             [activity.base(x) for x in ("a/b.py", "${load('x')}a.md", '"+p+"x.cpp', "C:")],
             ["b.py", "", "", ""],

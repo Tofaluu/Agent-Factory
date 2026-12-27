@@ -18,7 +18,7 @@ def same(cwd):
 
 # A log may name a link or what it leads to, so both count. Worktrees of the project's tickets are beside it.
 FOLLOWED = {config.REPO, config.REPO.resolve()} if config.REPO else set()
-BESIDE = {repo.with_name(repo.name + "-wt") for repo in FOLLOWED}
+BESIDE = {config.trees_of(repo) for repo in FOLLOWED}
 
 
 @functools.cache

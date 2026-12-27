@@ -76,3 +76,16 @@ for (const [route, heading] of [
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading)
     expect(await fits(page)).toBe(true)
   })
+
+test('dark is the default, and light is remembered', async ({ page }) => {
+  const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)
+  await page.goto('/')
+  expect(await scheme()).toBe('dark')
+  await page.getByRole('button', { name: 'Light mode' }).click()
+  expect(await scheme()).toBe('light')
+  await page.reload()
+  expect(await scheme()).toBe('light')
+  await page.getByRole('button', { name: 'Dark mode' }).click()
+  await page.reload()
+  expect(await scheme()).toBe('dark')
+})
