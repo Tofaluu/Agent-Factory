@@ -17,3 +17,10 @@ dev = [
     "ruff>=0.17.8",
     "websockets>=17.4",
 ]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "C90"]
+mccabe.max-complexity = 12

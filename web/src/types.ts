@@ -1,37 +1,183 @@
 // The shapes the server answers with. Times are ISO strings.
-export type State = 'needs you' | 'running' | 'sent back' | 'approved' | 'waiting for review' | 'in progress' | 'blocked' | 'quiet' | 'set aside' | 'not started' | 'done'
-export type Cause = 'unclear_ticket' | 'bug' | 'missing_test' | 'regression' | 'environment' | 'scope' | 'paperwork' | 'missing_proof'
+export type State =
+  | 'needs you'
+  | 'running'
+  | 'sent back'
+  | 'approved'
+  | 'waiting for review'
+  | 'in progress'
+  | 'blocked'
+  | 'quiet'
+  | 'set aside'
+  | 'not started'
+  | 'done'
+export type Cause =
+  | 'unclear_ticket'
+  | 'bug'
+  | 'missing_test'
+  | 'regression'
+  | 'environment'
+  | 'scope'
+  | 'paperwork'
+  | 'missing_proof'
 
 export interface Ticket {
-  id: string; title: string; status: string; main_status: string | null; assigned: string | null; reviewer: string | null; state: State; disagrees: boolean
-  last_seen: string | null; first_commit: string | null; merged_at: string | null; reviews: number; sent_back: number
-  running_id: string | null; running_role: string | null; running_actor: string | null; running_since: string | null
+  id: string
+  title: string
+  status: string
+  main_status: string | null
+  assigned: string | null
+  reviewer: string | null
+  state: State
+  disagrees: boolean
+  last_seen: string | null
+  first_commit: string | null
+  merged_at: string | null
+  reviews: number
+  sent_back: number
+  running_id: string | null
+  running_role: string | null
+  running_actor: string | null
+  running_since: string | null
 }
-export interface Agent { tool: Tool; agent: string; work: string; model: string | null; ticket_id: string | null; folder: string | null; started_at: string; last_active: string }
-export interface Turn { id: string; tool: Tool; folder: string | null; model: string | null; started_at: string; last_active: string; state: 'working' | 'yours' | 'silent' }
+export interface Agent {
+  tool: Tool
+  agent: string
+  work: string
+  model: string | null
+  ticket_id: string | null
+  folder: string | null
+  started_at: string
+  last_active: string
+}
+export interface Turn {
+  id: string
+  tool: Tool
+  folder: string | null
+  model: string | null
+  started_at: string
+  last_active: string
+  state: 'working' | 'yours' | 'silent'
+}
 export type Kind = 'think' | 'write' | 'run' | 'wait' | 'you'
 /** Moments are seconds since 1970. An act: start, end, kind, file or script. A run: start, seconds, name. Spent: minute, tokens. */
-export interface Lane { id: string; name: string; tool: Tool; lead: boolean; group: string; ticket: string | null; folder: string | null; about: string | null; jobs: number; acts: [number, number, Kind, string, string?][]; runs: [number, number, string[]][]; spent: [number, number][]; now: [string, string] | null; since: number | null }
-export interface Floor { start: number; end: number; now: boolean; lanes: Lane[] }
-export interface Limit { tool: Tool; minutes: number; used: number; resets_at: string; seen: string; runs_out: string | null }
-export interface Alert { key: string; kind: 'owner' | 'limit' | 'loop' | 'unmerged' | 'slow' | 'check' | 'conversation' | 'quiet'; about: string | null; title: string | null; level: number; detail: string | null; amount: number | null; at: string | null }
-/** Since the last visit, in seconds since 1970: tickets by what happened to them. */
-export interface Away { since: number; tokens: number; waiting: string[]; merged: string[]; sent_back: string[]; started: string[] }
-export interface Now { tickets: Ticket[]; away: Away | null; agents: Agent[]; turns: Turn[]; untracked: { name: string; sessions: number; last_active: string; agents: string[]; helpers: number }[]; limits: Limit[]; notify: boolean | null; attention: Alert[]; hidden: number; project: string | null; searched: string[] | null; demo: boolean; note: Partial<Record<'Wave' | 'Status' | 'Remaining' | 'Blockers', string>>; note_at: string | null; imported_at: string | null; problem: string }
-
-export interface Finding { id: string; name: string | null; summary: string; topic: string | null; cause: Cause | null; yours: boolean; suggested_from: 'claude' | 'same name' | null }
-export interface Open extends Finding { ticket_id: string; title: string; day: string }
-export interface Attempt {
-  id: string; role: 'build' | 'check' | 'review'; actor: string | null; round: number | null; started_at: string | null; ended_at: string | null; day_only: boolean
-  outcome: 'approved' | 'changes needed' | 'no clear verdict' | 'skipped' | 'passed' | 'failed' | 'handed over' | 'blocked' | null
-  findings: Finding[]; failed: { suite: string; reason: string | null }[]
+export interface Lane {
+  id: string
+  name: string
+  tool: Tool
+  lead: boolean
+  group: string
+  ticket: string | null
+  folder: string | null
+  about: string | null
+  jobs: number
+  acts: [number, number, Kind, string, string?][]
+  runs: [number, number, string[]][]
+  spent: [number, number][]
+  now: [string, string] | null
+  since: number | null
 }
-export interface Tokens { new_input: number; reused_input: number; output: number }
+export interface Floor {
+  start: number
+  end: number
+  now: boolean
+  lanes: Lane[]
+}
+export interface Limit {
+  tool: Tool
+  minutes: number
+  used: number
+  resets_at: string
+  seen: string
+  runs_out: string | null
+}
+export interface Alert {
+  key: string
+  kind: 'owner' | 'limit' | 'loop' | 'unmerged' | 'slow' | 'check' | 'conversation' | 'quiet'
+  about: string | null
+  title: string | null
+  level: number
+  detail: string | null
+  amount: number | null
+  at: string | null
+}
+/** Since the last visit, in seconds since 1970: tickets by what happened to them. */
+export interface Away {
+  since: number
+  tokens: number
+  waiting: string[]
+  merged: string[]
+  sent_back: string[]
+  started: string[]
+}
+export interface Now {
+  tickets: Ticket[]
+  away: Away | null
+  agents: Agent[]
+  turns: Turn[]
+  untracked: { name: string; sessions: number; last_active: string; agents: string[]; helpers: number }[]
+  limits: Limit[]
+  notify: boolean | null
+  attention: Alert[]
+  hidden: number
+  project: string | null
+  searched: string[] | null
+  demo: boolean
+  note: Partial<Record<'Wave' | 'Status' | 'Remaining' | 'Blockers', string>>
+  note_at: string | null
+  imported_at: string | null
+  problem: string
+}
+
+export interface Finding {
+  id: string
+  name: string | null
+  summary: string
+  topic: string | null
+  cause: Cause | null
+  yours: boolean
+  suggested_from: 'claude' | 'same name' | null
+}
+export interface Open extends Finding {
+  ticket_id: string
+  title: string
+  day: string
+}
+export interface Attempt {
+  id: string
+  role: 'build' | 'check' | 'review'
+  actor: string | null
+  round: number | null
+  started_at: string | null
+  ended_at: string | null
+  day_only: boolean
+  outcome:
+    | 'approved'
+    | 'changes needed'
+    | 'no clear verdict'
+    | 'skipped'
+    | 'passed'
+    | 'failed'
+    | 'handed over'
+    | 'blocked'
+    | null
+  findings: Finding[]
+  failed: { suite: string; reason: string | null }[]
+}
+export interface Tokens {
+  new_input: number
+  reused_input: number
+  output: number
+}
 export type Tool = 'codex' | 'claude'
 export interface Story {
-  ticket: Ticket; attempts: Attempt[]; commits: { sha: string; at: string; subject: string; is_merge: boolean }[]
-  repeats: { topic: string; reviews: number }[]; tokens: (Tokens & { tool: Tool; work: string; sessions: number })[]
-  time: { kind: Kind; seconds: number }[]; cost: string | null
+  ticket: Ticket
+  attempts: Attempt[]
+  commits: { sha: string; at: string; subject: string; is_merge: boolean }[]
+  repeats: { topic: string; reviews: number }[]
+  tokens: (Tokens & { tool: Tool; work: string; sessions: number })[]
+  time: { kind: Kind; seconds: number }[]
+  cost: string | null
 }
 export interface Patterns {
   weeks: { week: string; tickets: number; at_once: number }[]
@@ -44,17 +190,44 @@ export interface Patterns {
 }
 export interface Times {
   days: { day: string; kind: Kind; seconds: number }[]
-  runs: { names: string[]; times: number; seconds: number }[]; often: { name: string; times: number }[]
+  runs: { names: string[]; times: number; seconds: number }[]
+  often: { name: string; times: number }[]
   tickets: { id: string; title: string; seconds: number; kinds: Partial<Record<Kind, number>> }[]
   projects: { id: string; seconds: number; kinds: Partial<Record<Kind, number>> }[]
 }
-export interface Change { id: number; day: string; text: string }
-export interface Measure { key: 'at_once' | 'reviews' | 'hours' | 'tokens'; before: number | null; after: number | null; n_before: number; n_after: number; verdict: 'better' | 'worse' | 'unclear' | 'too few' }
-export interface Compared { measures: Measure[]; finished: [number, number]; tokens: [number, number]; first_day: string | null; causes: { cause: Cause | 'none'; before: number; after: number }[] }
+export interface Change {
+  id: number
+  day: string
+  text: string
+}
+export interface Measure {
+  key: 'at_once' | 'reviews' | 'hours' | 'tokens'
+  before: number | null
+  after: number | null
+  n_before: number
+  n_after: number
+  verdict: 'better' | 'worse' | 'unclear' | 'too few'
+}
+export interface Compared {
+  measures: Measure[]
+  finished: [number, number]
+  tokens: [number, number]
+  first_day: string | null
+  causes: { cause: Cause | 'none'; before: number; after: number }[]
+}
 export interface Costs {
   days: (Tokens & { day: string; tool: Tool })[]
   work: (Tokens & { tool: Tool; work: string; sessions: number })[]
   folders: (Tokens & { folder: string; name: string | null; folders: number; sessions: number })[]
   tickets: (Tokens & { id: string; title: string; review_input: number; reviews: number })[]
-  sessions: (Tokens & { id: string; tool: Tool; agent: string; work: string; model: string | null; ticket_id: string | null; started_at: string; last_day: string })[]
+  sessions: (Tokens & {
+    id: string
+    tool: Tool
+    agent: string
+    work: string
+    model: string | null
+    ticket_id: string | null
+    started_at: string
+    last_day: string
+  })[]
 }

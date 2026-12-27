@@ -12,34 +12,147 @@ import { StoryPage } from './Story'
 import './style.css'
 import type { Now } from './types'
 
-const pages = [['/', 'Live'], ['/all', 'Tickets'], ['/time', 'Bottlenecks'], ['/compare', 'Compare']] as const, renamed: Record<string, string> = { '/costs': '/tokens', '/patterns': '/reviews', '/bottlenecks': '/time' }, bottlenecks = ['/time', '/tokens', '/reviews']
+const pages = [
+    ['/', 'Live'],
+    ['/all', 'Tickets'],
+    ['/time', 'Bottlenecks'],
+    ['/compare', 'Compare'],
+  ] as const,
+  renamed: Record<string, string> = { '/costs': '/tokens', '/patterns': '/reviews', '/bottlenecks': '/time' },
+  bottlenecks = ['/time', '/tokens', '/reviews']
 
 function App() {
-  const asked = useRoute(), route = renamed[asked] ?? asked, { data, error, again } = useData<Now>('/api/now'), main = useRef<HTMLElement>(null), before = useRef(route), [, tick] = useState(0)
-  const ticket = route.match(/^\/t\/([A-Z]+-\d+)$/)?.[1], name = ticket ?? (route === '/reasons' ? 'Reasons' : bottlenecks.includes(route) ? 'Bottlenecks' : pages.find(p => p[0] === route)?.[1]), alerts = data?.attention.length ?? 0
-  useEffect(() => { document.title = (alerts ? `(${alerts}) ` : '') + (name && name !== 'Live' ? name + ' - ' : '') + 'Agent factory' }, [name, alerts])
-  useEffect(() => { if (before.current !== route) { before.current = route; scrollTo(0, 0); main.current?.focus({ preventScroll: true }) } }, [route])
-  useEffect(() => { const timer = setInterval(() => tick(n => n + 1), 30000); return () => clearInterval(timer) }, [])          // keeps "5 minutes ago" true
-  const [stopped, setStopped] = useState(false), stop = () => put('/api/stop', undefined, 'POST').then(() => setStopped(true), () => setStopped(true))
+  const asked = useRoute(),
+    route = renamed[asked] ?? asked,
+    { data, error, again } = useData<Now>('/api/now'),
+    main = useRef<HTMLElement>(null),
+    before = useRef(route),
+    [, tick] = useState(0)
+  const ticket = route.match(/^\/t\/([A-Z]+-\d+)$/)?.[1],
+    name =
+      ticket ??
+      (route === '/reasons'
+        ? 'Reasons'
+        : bottlenecks.includes(route)
+          ? 'Bottlenecks'
+          : pages.find((p) => p[0] === route)?.[1]),
+    alerts = data?.attention.length ?? 0
+  useEffect(() => {
+    document.title =
+      (alerts ? `(${alerts}) ` : '') + (name && name !== 'Live' ? name + ' - ' : '') + 'Agent factory'
+  }, [name, alerts])
+  useEffect(() => {
+    if (before.current !== route) {
+      before.current = route
+      scrollTo(0, 0)
+      main.current?.focus({ preventScroll: true })
+    }
+  }, [route])
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), 30000)
+    return () => clearInterval(timer)
+  }, []) // keeps "5 minutes ago" true
+  const [stopped, setStopped] = useState(false),
+    stop = () =>
+      put('/api/stop', undefined, 'POST').then(
+        () => setStopped(true),
+        () => setStopped(true),
+      )
   useVisit(data?.imported_at)
-  const bare = !!data?.imported_at && !data.tickets.length                        // only session logs: nothing to list or compare by ticket
+  const bare = !!data?.imported_at && !data.tickets.length // only session logs: nothing to list or compare by ticket
   const old = data?.imported_at && Date.now() - Date.parse(data.imported_at) > 5 * 60000
-  if (stopped) return <main><h1>The dashboard has stopped</h1><p className="big">You can close this tab. Start it again with the Agent factory shortcut on your desktop.</p></main>
-  return <>
-    <header><a className="home" href="#/">Agent factory</a>
-      <nav aria-label="Pages">{pages.filter(([to]) => !bare || (to !== '/all' && to !== '/compare')).map(([to, label]) => <a key={to} href={'#' + to} aria-current={route === to || (to === '/time' && (bottlenecks.includes(route) || route === '/reasons')) || (to === '/all' && ticket) ? 'page' : undefined}>{label}</a>)}</nav>
-      <p>{data?.demo && <b>Made-up data. </b>}{error ? 'Not connected' : ''}</p></header>
-    <main ref={main} tabIndex={-1}>
-      {error && data && <p className="warn" role="alert">{error} What you see is the last answer.</p>}
-      {!error && (data?.problem || old) && <p className="warn" role="alert">{data?.problem.includes(' ') ? data.problem : 'The last reading of the records failed'}. This may be out of date.</p>}
-      {data && !data.imported_at ? <><h1>Reading the records for the first time</h1><p className="big">This can take a minute. The page fills in by itself.</p></>
-        : ticket ? <StoryPage key={ticket} id={ticket} /> : bottlenecks.includes(route) ? <BottlenecksPage tab={bare && route === '/reviews' ? '/time' : route} bare={bare} />
-        : route === '/compare' ? <ComparePage /> : route === '/reasons' ? <ReasonsPage />
-        : route !== '/' && route !== '/all' ? <><h1>There is no such page</h1><p><a href="#/">Go to Live</a></p></>
-        : !data ? <Waiting error={error} /> : route === '/all' ? <AllPage tickets={data.tickets} /> : <LivePage data={data} again={again} />}
-    </main>
-    <footer>{data && data.notify !== null && <Notify on={data.notify} changed={again} />}<button type="button" className="plain" onClick={stop}>Stop the dashboard</button><span className="quiet">Only reads. Never stops an agent.</span></footer>
-  </>
+  if (stopped)
+    return (
+      <main>
+        <h1>The dashboard has stopped</h1>
+        <p className="big">
+          You can close this tab. Start it again with the Agent factory shortcut on your desktop.
+        </p>
+      </main>
+    )
+  return (
+    <>
+      <header>
+        <a className="home" href="#/">
+          Agent factory
+        </a>
+        <nav aria-label="Pages">
+          {pages
+            .filter(([to]) => !bare || (to !== '/all' && to !== '/compare'))
+            .map(([to, label]) => (
+              <a
+                key={to}
+                href={'#' + to}
+                aria-current={
+                  route === to ||
+                  (to === '/time' && (bottlenecks.includes(route) || route === '/reasons')) ||
+                  (to === '/all' && ticket)
+                    ? 'page'
+                    : undefined
+                }
+              >
+                {label}
+              </a>
+            ))}
+        </nav>
+        <p>
+          {data?.demo && <b>Made-up data. </b>}
+          {error ? 'Not connected' : ''}
+        </p>
+      </header>
+      <main ref={main} tabIndex={-1}>
+        {error && data && (
+          <p className="warn" role="alert">
+            {error} What you see is the last answer.
+          </p>
+        )}
+        {!error && (data?.problem || old) && (
+          <p className="warn" role="alert">
+            {data?.problem.includes(' ') ? data.problem : 'The last reading of the records failed'}. This may
+            be out of date.
+          </p>
+        )}
+        {data && !data.imported_at ? (
+          <>
+            <h1>Reading the records for the first time</h1>
+            <p className="big">This can take a minute. The page fills in by itself.</p>
+          </>
+        ) : ticket ? (
+          <StoryPage key={ticket} id={ticket} />
+        ) : bottlenecks.includes(route) ? (
+          <BottlenecksPage tab={bare && route === '/reviews' ? '/time' : route} bare={bare} />
+        ) : route === '/compare' ? (
+          <ComparePage />
+        ) : route === '/reasons' ? (
+          <ReasonsPage />
+        ) : route !== '/' && route !== '/all' ? (
+          <>
+            <h1>There is no such page</h1>
+            <p>
+              <a href="#/">Go to Live</a>
+            </p>
+          </>
+        ) : !data ? (
+          <Waiting error={error} />
+        ) : route === '/all' ? (
+          <AllPage tickets={data.tickets} />
+        ) : (
+          <LivePage data={data} again={again} />
+        )}
+      </main>
+      <footer>
+        {data && data.notify !== null && <Notify on={data.notify} changed={again} />}
+        <button type="button" className="plain" onClick={stop}>
+          Stop the dashboard
+        </button>
+        <span className="quiet">Only reads. Never stops an agent.</span>
+      </footer>
+    </>
+  )
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
