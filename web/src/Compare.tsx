@@ -6,34 +6,32 @@ import { causeWords, compact, percent, plural, shortDay } from './words'
 
 const names: Record<Measure['key'], { is: string; hint: string }> = {
   at_once: { is: 'Passed the first review', hint: '' },
-  reviews: { is: 'Reviews for each ticket', hint: 'average' },
+  reviews: { is: 'Done within two reviews', hint: '' },
   hours: { is: 'First commit to merge', hint: 'half were faster' },
   tokens: { is: 'New tokens for each ticket', hint: 'half used fewer' },
 }
 const found: Record<Measure['key'], [string, string]> = {
   at_once: ['More tickets pass at once', 'Fewer tickets pass at once'],
-  reviews: ['Tickets need fewer reviews', 'Tickets need more reviews'],
+  reviews: ['More tickets are done within two reviews', 'Fewer tickets are done within two reviews'],
   hours: ['Tickets merge faster', 'Tickets take longer to merge'],
   tokens: ['Tickets use fewer tokens', 'Tickets use more tokens'],
 }
 const verdicts: Record<Measure['verdict'], [string, string]> = {
-  better: ['Better', 'good'],
-  worse: ['Worse', 'bad'],
+  better: ['Likely better', 'good'],
+  worse: ['Likely worse', 'bad'],
   unclear: ['No clear difference', ''],
   'too few': ['Too few tickets to say', ''],
 }
 const say = (key: Measure['key'], n: number | null) =>
   n === null
     ? 'none'
-    : key === 'at_once'
+    : key === 'at_once' || key === 'reviews'
       ? percent(n, 1)
-      : key === 'reviews'
-        ? n.toFixed(1)
-        : key === 'tokens'
-          ? compact(n)
-          : n < 1
-            ? Math.round(n * 60) + ' min'
-            : n.toFixed(1) + ' h'
+      : key === 'tokens'
+        ? compact(n)
+        : n < 1
+          ? Math.round(n * 60) + ' min'
+          : n.toFixed(1) + ' h'
 
 const day = (back = 0, from?: string) => {
   const d = from ? new Date(from + 'T12:00') : new Date()
@@ -186,7 +184,10 @@ export function ComparePage() {
               </tbody>
             </table>
           </div>
-          <p className="quiet">“Better” and “worse” are unlikely to be chance, but the tickets differ too.</p>
+          <p className="quiet">
+            “Likely” means that chance rarely makes such a difference. It does not say why: the tickets differ
+            too.
+          </p>
           <Causes data={data} spans={spans} />
         </>
       )}

@@ -44,7 +44,8 @@ def measures(tickets, before, after):
     out = []
     for key, day, value, sum_up, good in (
         ("at_once", lambda t: t["first_review"], lambda t: 1 if t["at_once"] else 0, mean, "more"),
-        ("reviews", merged, lambda t: t["reviews"] or None, mean, "less"),
+        # a share, because in an average one ticket with twenty reviews outweighs all the others
+        ("reviews", merged, lambda t: int(t["reviews"] <= 2) if t["reviews"] else None, mean, "more"),
         ("hours", merged, hours, median, "less"),
         ("tokens", merged, lambda t: t["new_input"], median, "less"),
     ):

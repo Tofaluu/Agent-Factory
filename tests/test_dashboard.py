@@ -1740,6 +1740,29 @@ class Dashboard(unittest.TestCase):
             ["better", "worse", "worse", "unclear", "too few", "unclear"],
         )
 
+    def test_one_extreme_ticket_does_not_decide(self):
+        day = dt.datetime(2026, 1, 5, 12, tzinfo=dt.UTC)
+
+        def tickets(day, counts):
+            return [
+                {
+                    "first_review": day.date(),
+                    "at_once": n == 1,
+                    "reviews": n,
+                    "first_commit": day,
+                    "merged_at": day + dt.timedelta(hours=1),
+                    "new_input": 100,
+                }
+                for n in counts
+            ]
+
+        later = day + dt.timedelta(days=7)
+        rows = tickets(day, [1, 2] * 5) + tickets(later, [1, 2] * 5 + [200])
+        spans = [(d.date(), d.date()) for d in (day, later)]
+        reviews = next(m for m in compare.measures(rows, *spans)[0] if m["key"] == "reviews")
+        self.assertEqual((reviews["before"], reviews["verdict"]), (1, "unclear"))
+        self.assertAlmostEqual(reviews["after"], 10 / 11)
+
     def test_was_it_expensive(self):
         def row(n, new, done=True, reviews=1, seconds=60):
             return {

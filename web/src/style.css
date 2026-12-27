@@ -631,7 +631,7 @@ button.plain {
 }
 .pairs i.was,
 .legend i.was {
-  background: var(--soft);
+  background: light-dark(#b3bacd, #4d5778);
 }
 .open {
   list-style: none;

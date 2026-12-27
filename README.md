@@ -40,7 +40,7 @@ The app keeps a private PostgreSQL database and needs no admin rights. If you ha
 | Live | One row for each agent, with its helpers below it, a few seconds behind. Colours show thinking, writing, running and waiting. Each says what it is for and whether it seems stuck. Click one for its last steps. Step back in time or press **Replay** to see it again. After two hours away it says what happened since |
 | Tickets \* | What needs you, what is under way and what is done. Each ticket has its own page with every review, what it asked for, the time and tokens it took, and whether that was more than usual |
 | Bottlenecks | The most expensive problems first, with what to do about them. Then **Time**, **Tokens** and **Reviews** \* (why work is sent back, which problems return, which checks fail) |
-| Compare \* | Two periods side by side, such as before and after a new rule. It says "better" or "worse" only when chance is an unlikely cause, and "too few tickets" when it cannot say |
+| Compare \* | Two periods side by side, such as before and after a new rule. It says "likely better" or "likely worse" only when chance is an unlikely cause, and "too few tickets" when it cannot say |
 
 \* Only for one project that you follow and that has tickets: Markdown files in `docs/tickets/` named like `C-012-title.md`, with a status line such as `- **Status:** open`. Job folders in `Saved/agent_jobs/` and a `STATE.md` add
 more detail but are optional. The demo writes an example of all of it into its data folder.
