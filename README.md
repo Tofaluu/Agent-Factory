@@ -19,7 +19,7 @@ When several coding agents work at once, it is hard to see what is going on. Thi
 With [uv](https://docs.astral.sh/uv/getting-started/installation/) on Windows, Linux or a Mac:
 
 ```
-uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.8.0/agent_factory_dashboard-0.8.0-py3-none-any.whl agent-factory
+uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.9.0/agent_factory_dashboard-0.9.0-py3-none-any.whl agent-factory
 ```
 
 It opens http://127.0.0.1:8321 and shows every project that Claude Code or Codex worked on. The first start took 42 seconds on the author's PC, and the first reading of 6 GB of logs 31 seconds.
@@ -116,7 +116,7 @@ Decisions worth knowing:
 - **It says when it does not know.** A session belongs to a ticket if it ran in that ticket's folder, if its agent's name carries the number of the one
   ticket being worked on at that time, or if nearly all its commands used that ticket's folder. A long conversation about several tickets is divided
   by the folder it last used, which is an estimate. Folders without a ticket are listed by name, or by their heading in `STATE.md` (`US-04 · Night` names US04-lamps), and the rest is shown as "not connected".
-- **Little is stored, and only on your PC.** From session logs it keeps numbers, times, folders, model and agent names, the names of the files written and the scripts run, and a few words on what the work is for: the title that Claude or Codex gave a conversation, what a helper was started with ("Review the lamps") and the first request in its instructions, the steps of an agent's own to-do list, and the last sentence in which it said what it is doing. With GitHub on, also the names of branches. The rest of the conversation and the commands themselves are not kept.
+- **Little is stored, and only on your PC.** From session logs it keeps numbers, times, folders, model and agent names, the names of the files written and the scripts run, the last error line of a command that failed, and a few words on what the work is for: the title that Claude or Codex gave a conversation, what a helper was started with ("Review the lamps") and the first request in its instructions, the steps of an agent's own to-do list, the few words with which it describes a command, and the last sentence in which it said what it is doing. With GitHub on, also the names of branches. The rest of the conversation and the commands themselves are not kept.
 - **Thinking is what is left over.** The logs say when a command starts and ends. The rest of a turn, up to the next step, counts as thinking, and so do commands shorter than five seconds. The time before a file is written, or before a very long command, counts as writing.
 - **"Stuck" is a sign from the log, not a guess.** The same command failed three times in a row, or an agent that was thinking wrote nothing for ten minutes. A command that runs over ten minutes, three times longer than usual and clearly longer than ever before, is marked as slow. Codex does not say for every command whether it failed; those count as neither.
 - **A long command is followed.** Codex lets it run and asks for it again later. It counts until Codex last heard of it. Each script in a command is counted. With several in one command only the time of all together is known. It counts for one of them only if that script, run alone, takes about as long. Otherwise the app calls it a chain, or a wait when the command has a loop that waits, and does not guess which part was slow.

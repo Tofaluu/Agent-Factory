@@ -11,6 +11,11 @@ SAID = {
     "test_booking.py": "Test that a booking still works",
     "test_search_speed.py": "Measure how fast the search answers",
 }
+ERRORS = {
+    "check.py": "PermissionError: [Errno 13] Permission denied: 'build/report.json'",
+    "test_booking.py": "AssertionError: 2 seats sold, 1 expected",
+    "test_seat_map.py": "AssertionError: seat 14B is taken but shown as free",
+}
 FAILS = 0.18  # how often a command ends with an error
 
 
@@ -55,7 +60,7 @@ class Log:
         call = f"call-{self.calls}"
         self.call(at, call, kind, name)
         if takes is not None:
-            self.answer(at + timedelta(seconds=takes), call, kind, failed)
+            self.answer(at + timedelta(seconds=takes), call, kind, failed, name)
 
     def steps(self, begin, end):
         for at, kind, name, takes in spells(self.rng, begin, end):
@@ -89,8 +94,9 @@ class Codex(Log):
         tool, given = ("apply_patch", patch) if kind == "write" else ("exec", "python tools/" + name)
         self.item(at, "custom_tool_call", name=tool, call_id=call, input=given)
 
-    def answer(self, at, call, kind, failed):
-        said = json.dumps({"exit_code": int(failed)}) if kind == "run" else "Done"
+    def answer(self, at, call, kind, failed, name=""):
+        told = {"exit_code": int(failed), "output": ERRORS.get(name, "") if failed else ""}
+        said = json.dumps(told) if kind == "run" else "Done"
         self.item(at, "custom_tool_call_output", call_id=call, output=said)
 
     def used(self, at, new, reused, limit=None):
@@ -173,9 +179,9 @@ class Claude(Log):
         )
         self.said(at, {"type": "tool_use", "id": call, "name": tool, "input": given})
 
-    def answer(self, at, call, kind, failed):
+    def answer(self, at, call, kind, failed, name=""):
         result = {"type": "tool_result", "tool_use_id": call, "is_error": failed}
-        self.heard(at, [result | {"content": "Exit code 1" if failed else "ok"}])
+        self.heard(at, [result | {"content": "Exit code 1\n" + ERRORS.get(name, "") if failed else "ok"}])
 
     def titled(self, title):
         self.before.append(lambda at: self.put(at, {"type": "ai-title", "aiTitle": title}))

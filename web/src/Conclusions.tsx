@@ -24,20 +24,19 @@ function told(c: Conclusion): { what: ReactNode; next: string } {
       return {
         what: (
           <>
-            {which(c)} took {span(c.seconds)}
+            {which(c)} kept agents waiting for {span(c.seconds)}
           </>
         ),
         next:
           `${plural(c.times, 'time')}` +
           (c.failed ? `, and ${c.failed} failed. ` : '. ') +
-          (c.ticket && 4 * c.ticket.seconds >= c.seconds
-            ? `${c.ticket.name} alone took ${span(c.ticket.seconds)}. `
-            : '') +
-          (4 * c.behind_seconds >= c.seconds
-            ? `${span(c.behind_seconds)} of it ran in the background. `
-            : '') +
+          (c.purpose && c.purpose.seconds >= 60
+            ? `Longest: “${c.purpose.name}”, ${span(c.purpose.seconds)}. `
+            : c.ticket && 4 * c.ticket.seconds >= c.seconds
+              ? `${c.ticket.name} alone took ${span(c.ticket.seconds)}. `
+              : '') +
           (c.loop
-            ? 'See what they wait for: a lock, another job, a build.'
+            ? 'Give the agent other work meanwhile, or shorten what it waits for.'
             : c.chain
               ? (c.alone ? `Alone, ${c.script} takes ${span(c.alone)}. ` : '') +
                 'Run the parts one by one to see which is slow.'
@@ -54,7 +53,7 @@ function told(c: Conclusion): { what: ReactNode; next: string } {
             {which(c)} failed {plural(c.failed, 'time')}
           </>
         ),
-        next: `Of ${c.known} with a known result. Those took ${span(c.seconds)}. Fix it, or tell agents how to run it.`,
+        next: `Of ${c.known} with a known result. Those took ${span(c.seconds)}. ${c.error ? `${c.error.times} of them: ${c.error.name}.` : 'The logs do not say why.'}`,
       }
   }
 }

@@ -1,6 +1,6 @@
 import { useData } from '../data'
 import { Stacks, Waiting } from '../parts'
-import type { CommandDetail, Share } from '../types'
+import type { CommandDetail, Failure, Share } from '../types'
 import { commandName, plural, span, toolWords } from '../words'
 import { chosenDays } from './days'
 
@@ -17,15 +17,16 @@ export function CommandPage({ name }: { name: string }) {
         {days > 365 ? 'all time' : days === 1 ? 'today' : `last ${days} days`}
       </p>
       <h1>
-        {commandName(data)} took {span(data.seconds)}
+        {commandName(data)} kept agents waiting for {span(data.seconds)}
       </h1>
       <p className="big">
-        {plural(times, 'run')}, usually {span(data.usual)}, at most {span(data.longest)}.
+        {plural(times, 'run')}, usually {span(data.usual)} long, at most {span(data.longest)}.
       </p>
       <ul className="plainlist">
         {failed > 0 && (
           <li>
             <b>{failed} failed</b>, of {known} with a known result. That took {span(failed_seconds)}.
+            <Failures of={data.errors} />
           </li>
         )}
         {again_seconds >= 60 && (
@@ -34,9 +35,10 @@ export function CommandPage({ name }: { name: string }) {
             {span(again_seconds)}.
           </li>
         )}
-        {data.behind_seconds >= 60 && (
+        {data.alongside >= 60 && (
           <li>
-            <b>{span(data.behind_seconds)} of it ran in the background</b>, where the agent could go on.
+            <b>{span(data.alongside)} more in the background</b>, while the agent did something else or waited
+            for another command.
           </li>
         )}
         {data.chain && (
@@ -47,11 +49,25 @@ export function CommandPage({ name }: { name: string }) {
         )}
       </ul>
       <div className="two">
+        <Shares title="What agents ran it for" of={data.purposes} />
         <Shares title="What ran together" of={data.together} />
         <Shares title="For what" of={data.tickets} />
         <Shares title="By whom" of={data.agents} />
       </div>
     </>
+  )
+}
+
+function Failures({ of }: { of: Failure[] }) {
+  if (!of.some((e) => e.name)) return <> The logs do not say why.</>
+  return (
+    <ul className="plainlist">
+      {of.map((e) => (
+        <li key={e.name ?? ''} className="quiet">
+          {e.times}× {e.example ?? 'not told'}
+        </li>
+      ))}
+    </ul>
   )
 }
 

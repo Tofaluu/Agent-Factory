@@ -877,7 +877,7 @@ progress {
 }
 .right-now li {
   display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 230px) minmax(0, 1fr);
   gap: 0 16px;
   padding: 3px 0;
 }
@@ -1462,6 +1462,14 @@ button.go:is(:hover, :active):enabled {
   margin: 12px 0 0;
   padding: 0;
   font-variant-numeric: tabular-nums;
+}
+.stacks .purpose {
+  display: block;
+  color: var(--soft);
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .stacks li {
   display: grid;

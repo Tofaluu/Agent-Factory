@@ -68,7 +68,8 @@ export function Tokens({ days, bare }: { days: number; bare: boolean }) {
       {biggest && biggest[by] > 0.25 * all && (
         <p className="tellme">
           One {toolWords[biggest.tool]} conversation, <a href={sessionPage(biggest.id)}>{called(biggest)}</a>,
-          took {percent(biggest[by], all)} of everything. A fresh one costs less.
+          took {percent(biggest[by], all)} of everything. It read {compact(biggest.reused_input)} tokens of
+          its own history again, and a fresh one starts without that.
         </p>
       )}
       {days > 1 && (

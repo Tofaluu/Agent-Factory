@@ -98,7 +98,10 @@ CREATE TABLE IF NOT EXISTS runs (
   names      text[] NOT NULL,
   failed     boolean,                     -- none when the log does not say
   again      boolean NOT NULL,            -- the same agent had just run all of it, and no file was edited since
-  behind     boolean NOT NULL,            -- it ran in the background, and the agent could go on
+  behind     boolean NOT NULL,            -- it ran in the background
+  held       integer NOT NULL CHECK (held BETWEEN 0 AND seconds),  -- so long the agent did nothing but wait for it; two at once share it
+  said       text,                        -- what the agent called it
+  error      text,                        -- the last error it told, when it failed
   PRIMARY KEY (session_id, number));
 
 CREATE TABLE IF NOT EXISTS session_days (

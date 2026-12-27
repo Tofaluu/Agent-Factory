@@ -1,8 +1,8 @@
 """What an agent was doing, second by second: thinking, writing, running something, or waiting. Read from the times in the session logs.
-Kept are times, kinds and the names of files and scripts, never what was said.
+Kept are times, kinds, the names of files and scripts, what the agent called a command, and the error it ended with.
 
-A session's state holds: acts [start, end, kind, name, folder it worked in] without gaps inside a turn; runs [start, seconds, names of the scripts, whether it failed or None when the log does not say], one for each command. How a command's time was shared among its scripts is not known, so nothing here says it;
-open, the calls without an answer yet; left, the commands Codex left running, by number, with start, name and when it was last heard of; bg, commands left running in the background, with start, name and until when to believe it; launched, when it started another agent from the command line."""
+A session's state holds: acts [start, end, kind, name, folder it worked in] without gaps inside a turn; runs [start, seconds, names of the scripts, whether it failed or None when the log does not say, more], one for each command. more: held, the seconds in which the agent did nothing but wait for it; said, what the agent called it; error; behind, when it ran in the background. How a command's time was shared among its scripts is not known, so nothing here says it;
+open, the calls without an answer yet; left, the commands Codex left running, by number, with start, name and when it was last heard of; bg, commands left running in the background, with start, name and until when to believe it; idle, the times between turns while one of those ran; launched, when it started another agent from the command line."""
 
 import datetime as dt
 import re
@@ -72,6 +72,20 @@ LEFT = re.compile(r"\bcell ID (\w+)|\bsession_id\W{1,6}(\d+)|\bsession ID (\d+)"
 ASKED = re.compile(r"\bcell_id\W{1,6}(\w+)|\bsession_id\D{0,3}(\d+)")
 PATCHED = re.compile(r"\*\*\* (?:Update|Add) File: ([^\n\\]+(?:\\(?!n)[^\n\\]+)*)")
 POURED = re.compile(r"""(?:\bcat|\btee)\s*>+\s*["']?([^\s"'<>|;]+)["']?\s*<<""")
+
+
+ERROR = re.compile(
+    r"^[^\w\n]*((?:\w+\.)*\w*(?:Error|Exception)\b(?!s)[^\n]*|(?:error|fatal)(?:\[\w+\])?: [^\n]+)",
+    re.M | re.I,
+)
+
+
+def error_of(answer):
+    """The last error that a failed command told, or nothing. Codex puts its output into JSON, with line ends as two characters."""
+    answer = re.sub(r'\\?"output\\?":\s*\\?"', "\n", answer[-20000:])
+    found = ERROR.findall(answer.replace("\\r", "").replace("\\n", "\n"))
+    told = re.sub(r"\s+", " ", re.sub(r"\\{2,}", r"\\", found[-1])).strip(' "}:') if found else ""
+    return told[:120] or None
 
 
 def seconds(stamp):
@@ -178,6 +192,8 @@ def begin(state, at):
     if state.get("turn"):
         return
     state.pop("note", None)
+    if state.get("bg") and at > state.get("upto", at):
+        state.setdefault("idle", []).append([state["upto"], at])
     state["turn"] = state["upto"] = state["mark"] = max(at, state.get("upto", 0))
     state["open"] = {}
 
@@ -207,7 +223,8 @@ def called(state, at, key, kind, names, size, launched=False, again=None):
         put(state, state["upto"], state["mark"], "think")
         put(state, state["mark"], at, "write", name if kind == "write" else "")
     again = again if kind == "run" and not name else None
-    state["open"][key] = [at, kind, again[1] if again else name, again and again[0], [] if again else names]
+    first, called_so = (again[0], again[1]) if again else (None, name)
+    state["open"][key] = [at, kind, called_so, first, [] if again else names, state.get("note")]
     state["mark"] = at
     if launched:
         state.setdefault("launched", []).append(at)
@@ -217,18 +234,23 @@ def ran(state, start, name):
     return next((r for r in reversed(state.get("runs", ())) if r[0] == start and label(r[2]) == name), None)
 
 
-def returned(state, at, key, failed=None):
+def returned(state, at, key, failed=None, error=None):
     """The answer to a call came. Returns when the call began, and its name."""
     if key not in state.get("open", {}):
         return None
-    start, kind, name, first, names = state["open"].pop(key)
+    start, kind, name, first, names, said = state["open"].pop(key)
+    held = max(0, at - max(start, state.get("upto", 0)))  # of two at once, only one held it up
     state["mark"] = at
     if kind == "run" and name:
         if first and (old := ran(state, first, name)):
             old[1] = max(old[1], min(at - first, 7200))
             old[3] = old[3] if failed is None else failed
+            old[4]["held"] += held
+            if error:
+                old[4]["error"] = error
         else:
-            state.setdefault("runs", []).append([start, at - start, [n for n in names if n], failed])
+            more = {"held": held} | {k: v for k, v in (("said", said), ("error", error)) if v}
+            state.setdefault("runs", []).append([start, at - start, [n for n in names if n], failed, more])
     if at - start >= SHORT or kind == "write":
         put(state, state["upto"], start, "think")
         put(state, start, at, kind, name)
@@ -258,9 +280,17 @@ def asks_for(state, at, given):
 
 
 def ran_behind(state, at, start, name, failed=None):
-    """A command in the background ended. It counts in full, and while nobody was at work in front of it, it is what the agent did."""
+    """A command in the background ended. While nobody was at work in front of it, it is what the agent did, and what held it up."""
     if name and (run := ran(state, start, name)):
-        run[1], run[3:] = at - start, [failed, True]
+        run[1], run[3], run[4]["behind"] = at - start, failed, True
+        if not state.get("turn"):
+            run[4]["held"] += max(0, at - max(start, state.get("upto", start)))
+        if (
+            failed is not None
+        ):  # it came to its end, so the agent may have waited for it between other turns too
+            idle = state.get("idle", [])
+            run[4]["held"] += sum(b - a for a, b in idle if a >= start)
+            state["idle"] = [i for i in idle if i[0] < start]
     if not state.get("turn"):
         put(state, state.get("upto", start), at, "run" if name else "wait", name)
 

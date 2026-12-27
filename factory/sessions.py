@@ -206,7 +206,8 @@ def put_activity(rows, key, state, place_of):
             place=place_of(place, moment(start)) if place_of else "",
         )
     again = run_again(state)
-    for number, (start, took, names, *failed) in enumerate(state.get("runs", ())):
+    for number, (start, took, names, *rest) in enumerate(state.get("runs", ())):
+        failed, more = told(took, *rest)
         rows.put(
             "runs",
             (key, number),
@@ -216,10 +217,19 @@ def put_activity(rows, key, state, place_of):
             day=moment(start).astimezone().date(),
             seconds=took,
             names=sorted(names),
-            failed=failed[0] if failed else None,  # versions before 0.2 did not keep it
+            failed=failed,
+            held=min(more["held"], took),
+            said=more.get("said"),
+            error=more.get("error"),
             again=number in again,
-            behind=len(failed) > 1,
+            behind="behind" in more,
         )
+
+
+def told(took, failed=None, more=None):
+    """A log that was deleted since cannot be read again. What older versions kept of it has no waiting time: True stood
+    for a command in the background."""
+    return failed, more if isinstance(more, dict) else {"held": 0, "behind": True} if more else {"held": took}
 
 
 def run_again(state):

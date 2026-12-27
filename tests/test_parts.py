@@ -1,6 +1,7 @@
 """The small parts that need no database: what a log line means, when an agent seems stuck, what slowed the work down,
 and getting PostgreSQL."""
 
+import datetime as dt
 import hashlib
 import io
 import json
@@ -131,6 +132,61 @@ class Lines(unittest.TestCase):
             notice = {"type": "queue-operation", "operation": "enqueue", "content": text}
             state = claude(uses("Bash", {"command": "python a.py"}), behind, notice)
             self.assertEqual(state["runs"][-1][3], failed, status)
+
+    def test_two_commands_in_the_background_hold_the_agent_up_only_once(self):
+        def behind(key):
+            return gets("started", key) | {"toolUseResult": {"backgroundTaskId": "b" + key}}
+
+        def notice(key):
+            return {
+                "type": "user",
+                "message": {"content": f"<task-id>b{key}</task-id><status>completed</status>"},
+            }
+
+        def says():
+            return {
+                "type": "assistant",
+                "message": {
+                    "id": "x",
+                    "usage": {"input_tokens": 1},
+                    "stop_reason": "end_turn",
+                    "content": [],
+                },
+            }
+
+        state = {"days": {}}
+        for at, entry in (
+            (0, uses("Bash", {"command": "python a.py", "description": "Compare the lamps"}, "1")),
+            (0, behind("1")),
+            (100, uses("Bash", {"command": "python b.py", "description": "Measure the rain"}, "2")),
+            (100, behind("2")),
+            (200, says()),  # from here nobody works
+            (500, notice("2")),
+            (520, says()),
+            (900, notice("1")),
+        ):
+            stamp = dt.datetime.fromtimestamp(1777638000 + at, dt.UTC).isoformat()
+            claude_log.read(json.dumps(entry | {"timestamp": stamp}, separators=(",", ":")).encode(), state)
+        runs = [(r[2], r[1], r[4]["held"], r[4]["said"]) for r in state["runs"]]
+        self.assertEqual(
+            runs, [(["a.py"], 900, 380, "Compare the lamps"), (["b.py"], 400, 300, "Measure the rain")]
+        )
+
+    def test_the_error_of_a_failed_command(self):
+        for text, want in (
+            (
+                "Exit code 1\nTraceback\n  x\nPermissionError: [WinError 5] Access is denied: 'a'",
+                "PermissionError: [WinError 5] Access is denied: 'a'",
+            ),
+            ("Exit code 1\nerror: no such file\nbye", "error: no such file"),
+            (
+                '{"exit_code":1,"output":"a\\r\\njson.JSONDecodeError: bad\\r\\n"}',
+                "json.JSONDecodeError: bad",
+            ),
+            ('{"exit_code":1,"output":"KeyError: 5"}', "KeyError: 5"),
+            ("Exit code 1\n2 errors: see above\nErrors found", None),
+        ):
+            self.assertEqual(activity.error_of(text), want)
 
     def test_a_helper_that_reported_is_finished_whatever_it_left_running(self):
         behind = gets("started") | {"toolUseResult": {"backgroundTaskId": "b1"}}
@@ -304,7 +360,17 @@ class Conclusions(unittest.TestCase):
         self.assertEqual(sum(c["seconds"] for c in found), sum(r["seconds"] for r in rows if r["names"]))
         ran = [
             dict(
-                names=n, seconds=s, failed=f, behind=False, ticket=t, title=t, folder=o, tool="codex", agent=a
+                names=n,
+                seconds=s,
+                took=s,
+                said=None,
+                error=None,
+                failed=f,
+                ticket=t,
+                title=t,
+                folder=o,
+                tool="codex",
+                agent=a,
             )
             for n, s, f, t, o, a in (
                 (["check.py"], 100, None, "A-1", None, "builder"),
@@ -714,7 +780,7 @@ class Prices(unittest.TestCase):
             ("claude-haiku-4-5-20251001", 10, False, [1, 1.25, 2, 0.1, 5]),
             ("claude-haiku-5-5", 100_000, False, [0.1, 0.125, 0.2, 0.01, 0.5]),
             ("claude-haiku-5-5", 100_001, False, [0.5, 0.625, 1, 0.05, 2.5]),
-            ("gpt-6.2-sol", 272_001, False, [4, 5, 8, 0.2, 15]),
+            ("gpt-6.2-sol", 272_001, False, [4, 5, 10, 0.2, 15]),
             ("somebody-elses", 10, False, None),
             ("claude-haiku-5-5", 10, True, None),  # nobody says what that costs
             (None, 10, False, None),

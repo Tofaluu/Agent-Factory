@@ -23,7 +23,7 @@ os.environ.update(
     FACTORY_CLAUDE_LOGS=str(ROOT / "claude"),
     FACTORY_DATABASE_URL=cluster.fresh("factory_test"),
 )
-import psycopg  # noqa: E402
+import psycopg.rows  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from factory import (  # noqa: E402
@@ -246,6 +246,26 @@ class Dashboard(unittest.TestCase):
     def test_checks(self):
         failed = [a["failed"] for a in self.story("C-002")["attempts"] if a["failed"]]
         self.assertEqual(failed, [[{"suite": "tools/b.py", "reason": "timed out after 60 s"}]])
+
+    def test_a_check_that_only_sums_up_the_others_is_left_out(self):
+        said = [
+            (n, suite, passed)
+            for n in range(6)
+            for suite, passed in (("gate", False), ("a", n > 2), ("b", n < 3))
+        ]
+        with psycopg.connect(config.database(), row_factory=psycopg.rows.dict_row) as db:
+            db.execute(
+                "CREATE TEMP TABLE check_results (attempt_id int, suite text, passed bool, seconds real, reason text)"
+            )
+            db.cursor().executemany("INSERT INTO check_results VALUES (%s, %s, %s)", said)
+            text = (config.PACKAGE / "sql/patterns_checks.sql").read_text(encoding="utf-8")
+            found = {r["suite"]: r["failures"] for r in db.execute(text, {}).fetchall()}
+            self.assertEqual(found, {"a": 3, "b": 3})
+            db.execute(
+                "DELETE FROM check_results WHERE suite = 'b'"
+            )  # two that fail together can both be real
+            self.assertIn("gate", {r["suite"] for r in db.execute(text, {}).fetchall()})
+            db.rollback()
 
     def test_tokens(self):
         self.assertEqual(

@@ -96,7 +96,7 @@ test('a command opens to its tickets and agents', async ({ page }) => {
   const first = page.locator('.stacks a').first()
   const name = await first.textContent()
   await first.click()
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(name + ' took')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(name + ' kept agents waiting for')
   await expect(page.getByRole('heading', { name: 'For what' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'By whom' })).toBeVisible()
   expect(await fits(page)).toBe(true)

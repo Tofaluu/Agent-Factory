@@ -257,8 +257,10 @@ def costs(days: int = Query(30, ge=1, le=3650)):
 @app.get("/api/time")
 def times(days: int = Query(7, ge=1, le=3650)):
     span = {"days": days, "today": dt.date.today()}
-    runs = [r for r in commands.by_script(ask("commands", **span)) if r["seconds"] >= 60]
-    return {"runs": runs[:10]} | {
+    rows = ask("commands", **span)
+    runs = [r for r in commands.by_script(rows) if r["seconds"] >= 60][:10]
+    why = commands.purposes(rows, ask("command_runs", **span), [r["name"] for r in runs])
+    return {"runs": [r | {"purpose": why[r["name"]]} for r in runs]} | {
         part: ask("time_" + part, **span) for part in ("days", "tickets", "projects")
     }
 
@@ -296,7 +298,11 @@ def concluded(days: int = Query(7, ge=1, le=3650)):
     found = conclusions.draw(commands.by_script(ask("commands", **span)), ask("conclusions_tickets", **span))
     for one in found:
         if one["kind"] == "slow":  # which ticket needed it most
-            one["ticket"] = next((t for t in command(one["name"], days)["tickets"] if t["ticket"]), None)
+            behind = command(one["name"], days)
+            one["ticket"] = next((t for t in behind["tickets"] if t["ticket"]), None)
+            one["purpose"] = next((p for p in behind["purposes"] if p["name"]), None)
+        elif one["kind"] == "failing":
+            one["error"] = next((e for e in command(one["name"], days)["errors"] if e["name"]), None)
     return found
 
 

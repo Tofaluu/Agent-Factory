@@ -46,12 +46,17 @@ export function Time({ days, bare }: { days: number; bare: boolean }) {
       )}
       <div className="two">
         <section>
-          <h2>Commands that took the most time</h2>
+          <h2>Commands that agents waited for most</h2>
           {data.runs.length ? (
             <Stacks
               rows={data.runs.map((r) => ({
                 key: r.name,
-                label: <a href={commandPage(r.name)}>{commandName(r)}</a>,
+                label: (
+                  <>
+                    <a href={commandPage(r.name)}>{commandName(r)}</a>
+                    {r.purpose?.name && <span className="purpose">{r.purpose.name}</span>}
+                  </>
+                ),
                 text: `${span(r.seconds)}, ${r.times}×${r.failed ? `, ${r.failed} failed` : ''}`,
                 parts: [{ name: 'Running', tone: 'k-run', size: r.seconds, text: span(r.seconds) }],
               }))}

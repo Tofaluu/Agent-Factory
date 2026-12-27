@@ -93,7 +93,7 @@ export interface Trouble {
 export interface Command {
   name: string
   times: number
-  seconds: number
+  seconds: number // so long agents waited for it
   known: number
   failed: number
   failed_seconds: number
@@ -104,7 +104,7 @@ export interface Command {
   again: number // the same agent had just run it, and no edit was recorded since
   again_seconds: number
   behind: number // so many ran in the background
-  behind_seconds: number
+  alongside: number // seconds of those in which the agent went on with something else
 }
 /** A ticket's or an agent's part of a command's time. */
 export interface Share {
@@ -123,6 +123,13 @@ export interface CommandDetail extends Command {
   longest: number
   tickets: Share[]
   agents: Share[]
+  purposes: Share[] // what the agents called these commands
+  errors: Failure[]
+}
+export interface Failure {
+  name: string | null // none when the log does not tell
+  times: number
+  example: string | null
 }
 export type Conclusion =
   | {
@@ -135,8 +142,8 @@ export type Conclusion =
       seconds: number // in the days shown
       in_all: number
     }
-  | ({ kind: 'slow'; ticket: Share | null } & Command)
-  | ({ kind: 'failing' } & Command)
+  | ({ kind: 'slow'; ticket: Share | null; purpose: Share | null } & Command)
+  | ({ kind: 'failing'; error: Failure | null } & Command)
 export interface Floor {
   start: number
   end: number
@@ -245,7 +252,7 @@ export interface Story {
 export interface Patterns {
   weeks: { week: string; tickets: number; at_once: number }[]
   rounds: { reviews: number; tickets: number; ids: string[] }[]
-  causes: { cause: Cause | 'none'; findings: number; tickets: number; yours: number }[]
+  causes: { cause: Cause | 'none'; findings: number; tickets: number; yours: number; guessed: number }[]
   repeats: { id: string; title: string; topic: string; reviews: number; of_reviews: number }[]
   builders: { builder: string; tickets: number; at_once: number }[]
   gaps: { unclear: number; clear: number }[]
@@ -253,7 +260,7 @@ export interface Patterns {
 }
 export interface Times {
   days: { day: string; kind: Kind; seconds: number }[]
-  runs: Command[]
+  runs: (Command & { purpose: Share | null })[] // purpose: what agents ran it for longest
   tickets: { id: string; title: string; seconds: number; kinds: Partial<Record<Kind, number>> }[]
   projects: { id: string; seconds: number; kinds: Partial<Record<Kind, number>> }[]
 }

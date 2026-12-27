@@ -128,7 +128,8 @@ def answered(got, state, at):
     asked = state.get("open", {}).get(key)
     if asked and asked[1] == "run":
         activity.left_running(state, at, asked[3] or asked[0], asked[2], answer)
-    activity.returned(state, at, key, failed(answer))
+    wrong = failed(answer)
+    activity.returned(state, at, key, wrong, activity.error_of(answer) if wrong else None)
 
 
 def text_of(output):

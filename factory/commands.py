@@ -1,7 +1,9 @@
 """Adds up the time of commands by script. One command often runs several scripts, and only the time of all together is
 known. It counts for one of them when that script, run alone, takes long enough to explain it. Else it is a chain, named
-after the script that takes part in the most of them, or a wait when it has a loop that waits. No hour counts twice."""
+after the script that takes part in the most of them, or a wait when it has a loop that waits. Of two at once, only one counts, so no hour
+counts twice."""
 
+from collections import Counter
 from statistics import median
 
 from .activity import LOOP
@@ -15,7 +17,7 @@ SUMS = (
     "again",
     "again_seconds",
     "behind",
-    "behind_seconds",
+    "alongside",
 )
 MOST = 8  # tickets and agents listed for one script
 CHAIN = " and more"  # ends the name of a chain
@@ -85,16 +87,34 @@ def of_script(rows, runs, name):
         return None
     own = owners(rows)
     its = [r for r in runs if own.get(tuple(r["names"])) == name]
-    seconds = [r["seconds"] for r in its]
+    took = [r["took"] for r in its]
     return whole | {
-        "usual": median(seconds) if seconds else 0,
-        "longest": max(seconds, default=0),
+        "usual": median(took) if took else 0,
+        "longest": max(took, default=0),
+        "purposes": shares(its, lambda r: r["said"], ()),
+        "errors": errors(its),
         "together": shares(its, lambda r: ", ".join(r["names"]), ())
         if whole["chain"] or whole["loop"]
         else [],
         "tickets": shares(its, lambda r: r["ticket"] or r["folder"], ("ticket", "title")),
         "agents": shares(its, lambda r: (r["tool"], r["agent"]), ("tool", "agent")),
     }
+
+
+def purposes(rows, runs, names):
+    """For each of these scripts, what agents ran it for longest."""
+    own, longest = owners(rows), {}
+    for name in names:
+        its = [r for r in runs if r["said"] and own.get(tuple(r["names"])) == name]
+        longest[name] = shares(its, lambda r: r["said"], ())[0] if its else None
+    return longest
+
+
+def errors(runs):
+    """What the failed ones ended with, by the kind of error. None: it was not told."""
+    counts = Counter(r["error"] and r["error"].split(":")[0][:60] for r in runs if r["failed"])
+    last = {r["error"].split(":")[0][:60]: r["error"] for r in runs if r["failed"] and r["error"]}
+    return [{"name": name, "times": n, "example": last.get(name)} for name, n in counts.most_common()]
 
 
 def shares(runs, key, also):

@@ -32,7 +32,10 @@ export function Reviews() {
   const { unclear = 0, clear = 0 } = data.gaps[0] ?? {}
   if (!tickets && !unclear) return <h1>No reviews yet</h1>
   const reasons = causes.filter((c) => c.cause !== 'none').sort((a, b) => b.findings - a.findings),
-    most = reasons[0],
+    problems = sum(causes.map((c) => c.findings)),
+    guessed = sum(causes.map((c) => c.guessed)),
+    top = reasons[0],
+    most = top && top.findings >= 3 && 10 * top.findings >= problems ? top : undefined, // less says nothing about the rest
     widest = [...topics].sort((a, b) => b.on.length - a.on.length)[0]
   return (
     <>
@@ -57,8 +60,8 @@ export function Reviews() {
           },
           most && {
             key: 'cause',
-            what: `${causeWords[most.cause as keyof typeof causeWords]}: ${percent(most.findings, sum(causes.map((c) => c.findings)))} of all problems`,
-            next: `${most.findings} times. ${advice[most.cause as Cause]}`,
+            what: `${causeWords[most.cause as keyof typeof causeWords]}: ${percent(most.findings, problems)} of all problems`,
+            next: `${most.findings} times${most.guessed ? `, ${most.guessed === most.findings ? 'all' : most.guessed} only suggested` : ''}. ${advice[most.cause as Cause]}`,
           },
         ]}
       />
@@ -75,6 +78,12 @@ export function Reviews() {
                 text: `${c.findings}×`,
               }))}
           />
+          {guessed > 0 && (
+            <p className="quiet">
+              {guessed} of {sum(reasons.map((r) => r.findings))} reasons are suggestions, not confirmed by
+              you.
+            </p>
+          )}
           {!open && !reasons.length && (
             <p>{atOnce < tickets ? 'The reviews do not say it in a form that can be read.' : 'None.'}</p>
           )}

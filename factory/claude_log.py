@@ -132,7 +132,7 @@ def heard(entry, content, state):
     parts = [part for part in parts if isinstance(part, dict)]
     answers = [part for part in parts if part.get("type") == "tool_result"]
     if answers:
-        ended = [activity.returned(state, at, p.get("tool_use_id"), failed(p)) for p in answers]
+        ended = [activity.returned(state, at, p.get("tool_use_id"), *failed(p)) for p in answers]
         if any(p.get("tool_use_id") == state.get("report", "") for p in answers):
             state["done"] = (
                 True  # a helper handed in its report: that is its last step, whatever it left running
@@ -158,12 +158,13 @@ def heard(entry, content, state):
 
 
 def failed(answer):
-    """A command that ended with an error says "Exit code". Other errors, such as a refused command, are none of its own."""
+    """A command that ended with an error says "Exit code". Other errors, such as a refused command, are none of its own.
+    Returns whether it failed, and with what error."""
     if not answer.get("is_error"):
-        return False if answer.get("is_error") is False else None
+        return (False if answer.get("is_error") is False else None), None
     content = answer.get("content")
     text = content if isinstance(content, str) else json.dumps(content)
-    return True if "Exit code" in text[:200] else None
+    return (True, activity.error_of(text)) if "Exit code" in text[:200] else (None, None)
 
 
 def left_behind(result, state, at, ended):
@@ -188,3 +189,5 @@ def told(state, at, text):
                 {"completed": False, "failed": True}.get(ended[1]) if ended else None
             )  # or it was stopped
             activity.ran_behind(state, at, *ran[:2], failed=failed)
+    if not state.get("bg"):
+        state.pop("idle", None)

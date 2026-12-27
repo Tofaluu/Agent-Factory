@@ -1,1 +1,1 @@
-SELECT array_to_string(names, ', ') AS name, count(*) AS times, sum(seconds)::bigint AS seconds, count(*) FILTER (WHERE failed) AS failed FROM runs WHERE session_id = %(id)s AND cardinality(names) > 0 GROUP BY 1 ORDER BY 3 DESC, 2 DESC LIMIT 10
+SELECT array_to_string(names, ', ') AS name, count(*) AS times, sum(held)::bigint AS seconds, count(*) FILTER (WHERE failed) AS failed FROM runs WHERE session_id = %(id)s AND cardinality(names) > 0 GROUP BY 1 ORDER BY 3 DESC, 2 DESC LIMIT 10
