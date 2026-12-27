@@ -1,6 +1,6 @@
 # F-005 Was this ticket expensive?
 
-- **Status:** open
+- **Status:** review
 - **Kind:** medium  **Assigned:** claude  **Reviewer:** opus
 - **Way:** reviewed
 
@@ -23,4 +23,17 @@ On a ticket's page you see whether it cost more than usual, and which part made 
 
 ## Handoff
 
-Not started.
+One sentence under "What it took" on a ticket's page, made in `compare.py` from `compare_tickets.sql`.
+
+- More or fewer than 8 of 10 finished tickets is unusual, anything between is "a usual amount". Tickets without known tokens are not counted.
+- "Mostly" means more than half of the ticket's new tokens. Reviews and time are added only when they are in the top fifth.
+
+Counted by hand from the base tables, beside 203 other finished tickets with known tokens (2026-12-26):
+
+| Ticket | New tokens | More than | Less than | The page says |
+|---|---|---|---|---|
+| K-030, cheap | 37,899 | 34 | 169 | Used fewer new tokens than 8 of 10 finished tickets. |
+| C-097, usual | 174,882 | 107 | 96 | Used a usual amount of new tokens. |
+| C-139 | 3,599,027, 51% in reviews | 203 | 0 | Used more new tokens than all other finished tickets, mostly in reviews, with more reviews and time than usual. |
+
+C-139 also has the most reviews (17) and the most time (6 h 11 min).

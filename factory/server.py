@@ -107,7 +107,8 @@ def on_the_floor(hours: float = Query(2, gt=0, le=24), end: int | None = Query(N
 def story(tid: str):
     found = ask("tickets", id=tid) if re.fullmatch(r"[A-Z]+-\d+", tid) else None
     if not found: raise HTTPException(404, "There is no such ticket")
-    return {"ticket": found[0], **{part: ask("story_" + part, id=tid) for part in ("attempts", "commits", "repeats", "tokens", "time")}}
+    parts = {part: ask("story_" + part, id=tid) for part in ("attempts", "commits", "repeats", "tokens", "time")}
+    return {"ticket": found[0], **parts, "cost": compare.cost(ask("compare_tickets"), tid, parts["tokens"])}
 
 
 @app.get("/api/patterns")

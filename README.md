@@ -14,7 +14,7 @@ Set it up once (below), then double-click **Agent factory** on the desktop. It s
 | Page | What it is for |
 |---|---|
 | Live | One row for each agent, with its helpers below it, a few seconds behind. Colours show thinking, writing, running and waiting. Click an agent for its last steps. Step back in time or press **Replay** to see it again. Below: where time goes, who used the most tokens, what was run repeatedly |
-| Tickets | What needs you, what is under way and what is done. Each ticket has its own page with every review, what it asked for, and the time and tokens it took |
+| Tickets | What needs you, what is under way and what is done. Each ticket has its own page with every review, what it asked for, the time and tokens it took, and whether that was more than usual |
 | Bottlenecks | The same three questions over days: **Time**, **Tokens** and **Reviews** (why work is sent back, which problems return, which checks fail) |
 | Compare | Two periods side by side, such as before and after a new rule. It says "better" or "worse" only when chance is an unlikely cause, and "too few tickets" when it cannot say |
 
