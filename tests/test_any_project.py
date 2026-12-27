@@ -11,7 +11,10 @@ import unittest
 from pathlib import Path
 
 import cluster
+import psycopg
 import zstandard
+
+from factory import github
 
 NOW = dt.datetime.now(dt.UTC).replace(microsecond=0)
 
@@ -91,6 +94,23 @@ def claude(cwd, tokens):
             },
         },
     ]
+
+
+class Shared(unittest.TestCase):
+    def test_the_last_program_to_leave_turns_the_database_off(self):
+        """The demo and the real dashboard share it: ending one must not take it from the other."""
+        cluster.url()
+        home = next(
+            h for h in (cluster.HOME / ".data").glob("test-*") if str(cluster.port_of(h)) in cluster.url()
+        )
+        running = home / "pg/postmaster.pid"
+        port = cluster.port_of(home)
+        with psycopg.connect(cluster.url() + "postgres"):
+            cluster.do("postgres.stop()", home, port)
+            self.assertTrue(running.exists())
+        cluster.do("postgres.stop()", home, port)
+        self.assertFalse(running.exists())
+        cluster.do("postgres.start()", home, port)
 
 
 class AnyProject(unittest.TestCase):
@@ -361,7 +381,7 @@ class AnyProject(unittest.TestCase):
         (root / "data").mkdir()
         (root / "data/settings.json").write_text('{"github": "a/shop"}')
         (root / "data/github.json").write_text(
-            json.dumps({"repo": "a/shop", "form": 4, "pulls": {"7": one}, "issues": {}})
+            json.dumps({"repo": "a/shop", "form": github.FORM, "pulls": {"7": one}, "issues": {}})
         )
         for name, branch, tokens in (("s1", "lamps", 100), ("s2", "main", 30)):
             rows = codex(name, root / "shop", tokens, script=name == "s1")

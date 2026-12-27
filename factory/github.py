@@ -13,7 +13,7 @@ from . import config, words
 
 EVERY = 300  # seconds between two looks
 MOST = 300  # pull requests, and as many issues, the first time
-FORM = 4  # of what is kept; another one is read anew
+FORM = 5  # of what is kept; another one is read anew
 FILE = config.DATA / "github.json"
 log = logging.getLogger("factory")
 

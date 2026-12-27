@@ -51,7 +51,7 @@ export function CommandPage({ name }: { name: string }) {
       <div className="two">
         <Shares title="What agents ran it for" of={data.purposes} />
         <Shares title="What ran together" of={data.together} />
-        <Shares title="For what" of={data.tickets} />
+        <Shares title="Tickets and projects" of={data.tickets} />
         <Shares title="By whom" of={data.agents} />
       </div>
     </>

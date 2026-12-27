@@ -64,6 +64,12 @@ export function Time({ days, bare }: { days: number; bare: boolean }) {
           ) : (
             <p>Nothing over a minute.</p>
           )}
+          {data.unnamed >= 60 && (
+            <p className="quiet">
+              {span(data.unnamed)} more went to commands without a name: code written on the spot, and looking
+              at files.
+            </p>
+          )}
         </section>
         {bare ? (
           <section>

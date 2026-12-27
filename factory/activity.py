@@ -7,16 +7,16 @@ open, the calls without an answer yet; left, the commands Codex left running, by
 import datetime as dt
 import re
 
-from . import config
+from . import config, programs
 from .state import place_now
 
 SHORT = 5  # seconds; a shorter command counts as part of the thinking around it
 LONG = 600  # characters; whoever gives a longer command was writing it
 PYTHON = re.compile(
-    r"""(?<![.\w-])(?:python3?|py)(?:\.exe)?["']?\s+(?:-(?!m\b)\S+\s+)*(?:-m\s+([\w.]+)|["']?([^\s"'`;|<>&]+\.py)\b)"""
+    r"""(?<![.\w-])(?:python3?|py)(?:\.exe)?["']?\s+(?:-[XW]\s+\S+\s+|-(?!m\b)\S+\s+)*(?:-m\s+([\w.]+)|["']?([^\s"'`;|<>&]+\.py)\b)"""
 )
 # Where a command can begin: at a line, after ";" or "&&", behind a helper such as npx, or as Codex writes it down.
-BEGINS = r"""(?:^\s*|;\s*|&&\s*|\|\|\s*|\b(?:cmd|command)["']?\s*[:=]\s*["'`]|\b(?:npx|bunx|uvx|uv run|poetry run|bundle exec|time|sudo)\s+(?:-\S+\s+)*)"""
+BEGINS = r"""(?:^\s*|\$\(\s*|;\s*|&&\s*|\|\|\s*|\b(?:cmd|command)["']?\s*[:=]\s*["'`]|\b(?:npx|bunx|uvx|uv run|poetry run|bundle exec|time|sudo)\s+(?:-\S+\s+)*)"""
 TASKS = (
     "build|test|check|ci|install|lint|typecheck|bench|run|publish|package|verify|deploy|clippy|vet|plan|apply"
 )
@@ -68,8 +68,8 @@ WAITS = re.compile(
 LAUNCH = re.compile(
     r"\bcodex(?:\.cmd|\.exe)?[\"']? (?:-\S+ )*exec\b|\bclaude(?:\.cmd|\.exe)?[\"']? (?:-\S+ )*(?:-p|--print)\b"
 )
-LEFT = re.compile(r"\bcell ID (\w+)|\bsession_id\W{1,6}(\d+)|\bsession ID (\d+)")
-ASKED = re.compile(r"\bcell_id\W{1,6}(\w+)|\bsession_id\D{0,3}(\d+)")
+LEFT = re.compile(r"\bcell ID (\w[\w:.-]*\w|\w)|\bsession_id\W{1,6}(\d+)|\bsession ID (\d+)")
+ASKED = re.compile(r"\bcell_id\W{1,6}(\w[\w:.-]*\w|\w)|\bsession_id\D{0,3}(\d+)")
 PATCHED = re.compile(r"\*\*\* (?:Update|Add) File: ([^\n\\]+(?:\\(?!n)[^\n\\]+)*)")
 POURED = re.compile(r"""(?:\bcat|\btee)\s*>+\s*["']?([^\s"'<>|;]+)["']?\s*<<""")
 
@@ -127,11 +127,11 @@ def launches(command):
 def codex_call(name, given):
     """What a call does: its kind, and the names of the files or scripts."""
     kind, names = codex_kind(name, given)
-    return waited(names, given) if kind == "run" else (kind, names)
+    return waited(names, given, programs.shell(given)) if kind == "run" else (kind, names)
 
 
 def codex_kind(name, given):
-    if name == "wait_agent":
+    if name in ("wait_agent", "sleep"):
         return "wait", []
     if name == "request_user_input":
         return "you", []
@@ -143,15 +143,19 @@ def codex_kind(name, given):
 
 def claude_call(name, given):
     kind, names = claude_kind(name, given)
-    return waited(names, str(given.get("command") or "")) if kind == "run" else (kind, names)
+    command = str(given.get("command") or "")
+    return waited(names, command, command) if kind == "run" else (kind, names)
 
 
-def waited(names, command):
+def waited(names, command, shell):
     """A command that starts an agent, or does nothing but sleep until something is ready, is a wait."""
     if launches(command):
         return "wait", []
+    other, sure = (None, False) if label(names) else programs.named(GIVEN.sub(" ", shell))
+    if sure:
+        names = [other, *names]
     if not WAITS.search(GIVEN.sub("", command)):
-        return "run", names
+        return "run", [other, *names] if other and not sure else names
     return ("run", [*names, LOOP]) if names else ("wait", [])
 
 
@@ -271,11 +275,10 @@ def left_running(state, at, start, name, answer):
 
 def asks_for(state, at, given):
     """The command it asks about. After a long silence the same number is more likely to be something else."""
-    known = [
-        state["left"][n]
-        for m in ASKED.findall(given[:4000])
-        if (n := next(filter(None, m))) in state.get("left", {})
-    ]
+    left = state.get("left", {})
+    known = [left[n] for m in ASKED.findall(given[:4000]) if (n := next(filter(None, m))) in left]
+    if not known:  # a helper of the agent's own, such as poll(71362, 2)
+        known = [left[n] for n in re.findall(r"(?<![\w.])\d{4,6}(?![\w.])", given[:4000]) if n in left]
     return next((k[:2] for k in known if at - k[2] <= 900), None)
 
 

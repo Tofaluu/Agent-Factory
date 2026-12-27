@@ -8,6 +8,7 @@ import secrets
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 import psycopg
@@ -169,6 +170,28 @@ def start():
     return started
 
 
-def stop():
-    if not os.environ.get("FACTORY_DATABASE_URL") and (cluster() / "postmaster.pid").exists():
+LOOKING = "factory-looking"  # who only asks whether somebody is there does not count
+
+
+def in_use(besides=config.ME):
+    """Whether another copy is at work in it: the demo and the real dashboard share one PostgreSQL."""
+    try:
+        with psycopg.connect(config.database("postgres"), connect_timeout=5, application_name=LOOKING) as db:
+            others = "SELECT 1 FROM pg_stat_activity WHERE backend_type = 'client backend' AND application_name NOT IN (%s, %s, %s) LIMIT 1"
+            return bool(db.execute(others, [config.ME, besides, LOOKING]).fetchone())
+    except psycopg.OperationalError:
+        return False
+
+
+def stop(force=False):
+    """The last one to leave turns it off."""
+    if os.environ.get("FACTORY_DATABASE_URL") or not (cluster() / "postmaster.pid").exists():
+        return
+    for _ in range(5):  # a program that just ended can still be listed for a moment
+        if force or not in_use():
+            break
+        time.sleep(0.2)
+    else:
+        return
+    if (cluster() / "postmaster.pid").exists():
         tool("pg_ctl", "stop", "-D", cluster(), "-m", "fast", "-w", check=False)

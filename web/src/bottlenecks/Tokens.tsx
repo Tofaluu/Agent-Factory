@@ -21,6 +21,8 @@ type Unit = 'dollars' | 'new_input'
 let chosen: Unit = 'dollars'
 
 /** What the agents used. Dollars weigh each kind of token by its price; tokens are what they newly read. */
+const WORTH = 50_000_000 // tokens read again; below that a fresh conversation saves next to nothing
+
 export function Tokens({ days, bare }: { days: number; bare: boolean }) {
   const { data, error } = useData<Costs>('/api/costs?days=' + days),
     [unit, setUnit] = useState(chosen)
@@ -65,7 +67,7 @@ export function Tokens({ days, bare }: { days: number; bare: boolean }) {
             ` ${compact(sum('unpriced'))} tokens of models without a known price are missing.`}
         </p>
       )}
-      {biggest && biggest[by] > 0.25 * all && (
+      {biggest && biggest[by] > 0.25 * all && biggest.reused_input > WORTH && (
         <p className="tellme">
           One {toolWords[biggest.tool]} conversation, <a href={sessionPage(biggest.id)}>{called(biggest)}</a>,
           took {percent(biggest[by], all)} of everything. It read {compact(biggest.reused_input)} tokens of

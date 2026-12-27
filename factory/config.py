@@ -69,11 +69,15 @@ PLACES = arranged()
 TREES = REPO and trees_of(REPO)
 
 
+ME = "factory-%d" % os.getpid()  # so that the database can tell its programs apart
+
+
 def database(name="factory"):
     if url := os.environ.get("FACTORY_DATABASE_URL"):
         return url
-    return "postgresql://factory:%s@127.0.0.1:%d/%s" % (
+    return "postgresql://factory:%s@127.0.0.1:%d/%s?application_name=%s" % (
         (CLUSTER / "password").read_text().strip(),
         DB_PORT,
         name,
+        ME,
     )

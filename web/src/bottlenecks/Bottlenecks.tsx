@@ -31,20 +31,18 @@ export function BottlenecksPage({ tab, bare }: { tab: string; bare: boolean }) {
               </a>
             ))}
         </nav>
-        {tab !== '/reviews' && (
-          <div className="pick" role="group" aria-label="How much time to show">
-            {ranges.map(([n, name]) => (
-              <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(chooseDays(n))}>
-                {name}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="pick" role="group" aria-label="How much time to show">
+          {ranges.map(([n, name]) => (
+            <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(chooseDays(n))}>
+              {name}
+            </button>
+          ))}
+        </div>
       </div>
       {tab === '/tokens' ? (
         <Tokens days={days} bare={bare} />
       ) : tab === '/reviews' ? (
-        <Reviews />
+        <Reviews days={days} />
       ) : (
         <Time days={days} bare={bare} />
       )}

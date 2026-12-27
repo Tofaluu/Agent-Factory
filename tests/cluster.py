@@ -24,8 +24,12 @@ def do(what, home, port=0):
     )
 
 
+def port_of(home):
+    return int(home.name.split("-")[-1])
+
+
 def remove(home):
-    do("postgres.stop()", home)
+    do("postgres.stop(True)", home, port_of(home))
     shutil.rmtree(home, ignore_errors=True)
 
 

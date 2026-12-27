@@ -258,13 +258,17 @@ class Dashboard(unittest.TestCase):
                 "CREATE TEMP TABLE check_results (attempt_id int, suite text, passed bool, seconds real, reason text)"
             )
             db.cursor().executemany("INSERT INTO check_results VALUES (%s, %s, %s)", said)
+            db.execute(
+                "CREATE TEMP TABLE attempts AS SELECT n AS id, current_date AS day FROM generate_series(0, 5) n"
+            )
+            span = {"days": 7, "today": dt.date.today()}
             text = (config.PACKAGE / "sql/patterns_checks.sql").read_text(encoding="utf-8")
-            found = {r["suite"]: r["failures"] for r in db.execute(text, {}).fetchall()}
+            found = {r["suite"]: r["failures"] for r in db.execute(text, span).fetchall()}
             self.assertEqual(found, {"a": 3, "b": 3})
             db.execute(
                 "DELETE FROM check_results WHERE suite = 'b'"
             )  # two that fail together can both be real
-            self.assertIn("gate", {r["suite"] for r in db.execute(text, {}).fetchall()})
+            self.assertIn("gate", {r["suite"] for r in db.execute(text, span).fetchall()})
             db.rollback()
 
     def test_tokens(self):

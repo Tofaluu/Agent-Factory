@@ -20,8 +20,10 @@ def collect(home, path):
             raise RuntimeError("the demo did not read its records")
         time.sleep(0.5)
     floor = ask("/api/live?hours=24")
-    paths = [f"/api/{page}?days={days}" for page in ("time", "costs", "conclusions") for days in SPANS]
-    paths += ["/api/now", "/api/patterns", "/api/reasons", "/api/changes"]
+    paths = [
+        f"/api/{page}?days={days}" for page in ("time", "costs", "conclusions", "patterns") for days in SPANS
+    ]
+    paths += ["/api/now", "/api/reasons", "/api/changes"]
     paths += ["/api/tickets/" + ticket["id"] for ticket in ask("/api/now")["tickets"]]
     paths += [
         f"/api/command?name={quote(run['name'], safe='')}&days={days}"

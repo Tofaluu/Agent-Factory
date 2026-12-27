@@ -49,7 +49,9 @@ class Server:
                 self.problem = str(e) if type(e) is RuntimeError else type(e).__name__
                 wait = 10
                 log.exception("import failed")
-                if isinstance(e, psycopg.OperationalError):  # the database is gone: bring it back
+                if (
+                    isinstance(e, psycopg.OperationalError) and not self.stop.is_set()
+                ):  # the database is gone: bring it back
                     try:
                         postgres.start()
                     except Exception:
@@ -140,7 +142,7 @@ def ask(name, **values):
 
 @app.get("/api/health")
 def health():
-    return {"app": "agent-factory"}
+    return {"app": "agent-factory", "name": config.ME}
 
 
 @app.post("/api/stop")
@@ -239,9 +241,9 @@ def story(tid: str):
 
 
 @app.get("/api/patterns")
-def patterns():
+def patterns(days: int = Query(30, ge=1, le=3650)):
     return {
-        part: ask("patterns_" + part)
+        part: ask("patterns_" + part, days=days, today=dt.date.today())
         for part in ("weeks", "rounds", "causes", "repeats", "builders", "checks", "gaps")
     }
 
@@ -260,7 +262,8 @@ def times(days: int = Query(7, ge=1, le=3650)):
     rows = ask("commands", **span)
     runs = [r for r in commands.by_script(rows) if r["seconds"] >= 60][:10]
     why = commands.purposes(rows, ask("command_runs", **span), [r["name"] for r in runs])
-    return {"runs": [r | {"purpose": why[r["name"]]} for r in runs]} | {
+    unnamed = ask("time_unnamed", **span)[0]["seconds"]
+    return {"unnamed": unnamed, "runs": [r | {"purpose": why[r["name"]]} for r in runs]} | {
         part: ask("time_" + part, **span) for part in ("days", "tickets", "projects")
     }
 
@@ -302,7 +305,9 @@ def concluded(days: int = Query(7, ge=1, le=3650)):
             one["ticket"] = next((t for t in behind["tickets"] if t["ticket"]), None)
             one["purpose"] = next((p for p in behind["purposes"] if p["name"]), None)
         elif one["kind"] == "failing":
-            one["error"] = next((e for e in command(one["name"], days)["errors"] if e["name"]), None)
+            behind = command(one["name"], days)
+            one["error"] = next((e for e in behind["errors"] if e["name"]), None)
+            one["by"] = max(behind["agents"], key=lambda a: a["failed"], default=None)
     return found
 
 

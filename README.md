@@ -19,7 +19,7 @@ When several coding agents work at once, it is hard to see what is going on. Thi
 With [uv](https://docs.astral.sh/uv/getting-started/installation/) on Windows, Linux or a Mac:
 
 ```
-uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.9.0/agent_factory_dashboard-0.9.0-py3-none-any.whl agent-factory
+uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.10.0/agent_factory_dashboard-0.10.0-py3-none-any.whl agent-factory
 ```
 
 It opens http://127.0.0.1:8321 and shows every project that Claude Code or Codex worked on. The first start took 42 seconds on the author's PC, and the first reading of 6 GB of logs 31 seconds.
@@ -120,6 +120,7 @@ Decisions worth knowing:
 - **Thinking is what is left over.** The logs say when a command starts and ends. The rest of a turn, up to the next step, counts as thinking, and so do commands shorter than five seconds. The time before a file is written, or before a very long command, counts as writing.
 - **"Stuck" is a sign from the log, not a guess.** The same command failed three times in a row, or an agent that was thinking wrote nothing for ten minutes. A command that runs over ten minutes, three times longer than usual and clearly longer than ever before, is marked as slow. Codex does not say for every command whether it failed; those count as neither.
 - **A long command is followed.** Codex lets it run and asks for it again later. It counts until Codex last heard of it. Each script in a command is counted. With several in one command only the time of all together is known. It counts for one of them only if that script, run alone, takes about as long. Otherwise the app calls it a chain, or a wait when the command has a loop that waits, and does not guess which part was slow.
+- **Every command has a name, or its time is shown without one.** A program that the app does not know is named after what it ran (`Rscript fit.R`). Helpers that Codex writes for itself are followed to the script they run. What is left is told under **Time**.
 - **Suggested reasons are marked.** A model can read the findings once and suggest a reason for each (`suggested_causes.json` in the data folder, optional
   and not in this repository). Yours always win.
 - **One answer is enough.** When you give a finding a reason, others with the same name get it too, as long as all reasons for that name agree.

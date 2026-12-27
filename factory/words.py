@@ -54,10 +54,10 @@ def verdict(text):
 COUNTED = r"(?:findings?|issues?|problems?|bugs?|concerns?|comments?|suggestions?)\b"
 NOT_DONE = re.compile(
     r"\b(?:couldn.t run|could not run|unable to|didn.t review|did not review|not reviewed|review(?:s)? (?:was |were )?(?:skipped|paused|failed)"
-    r"|usage limits?|limit reached|trial has ended|shows the latest [\w ]*activity|excluded|does not receive|running|in progress|reviewer.s guide)\b"
+    r"|usage limits?|limit reached|trial has ended|shows the latest [\w ]*activity|excluded|does not receive|running|in progress|closed automatically|automatically closed|auto-closed|reviewer.s guide)\b"
 )
 CLEAN = re.compile(
-    r"\b(?:no|0|zero|without) (?:[\w-]+ ){0,3}" + COUNTED + r"|\b(?:didn.t|did not) find any\b"
+    r"\b(?:no|0|zero|without) (?:[\w-]+ ){0,3}(?:findings?|issues|problems|bugs|concerns|comments|suggestions)\b|\bno issue (?:was )?found\b|\b(?:didn.t|did not) find any\b"
     r"|\blooks? (?:good|great)\b|\blgtm\b|\bcomments posted: 0\b|\bapproval recommended\b|\bsafe to merge\b|^\W*approved?\b|\bauto-approve\b|\bchanges approved\b|\bready to merge\b"
 )
 ASKS = re.compile(
@@ -94,6 +94,8 @@ def review_said(text, by_program, by_author=False):
         if (m := OUT_OF.search(line)) and m[1] != "4":  # with 4 of 5, the words after it decide
             return "approved" if m[1] == "5" else "changes needed"
         for sentence in re.split(r"(?<=[.!?;]) ", line):
+            if re.match(r"if\b(?! merged)", sentence):
+                continue  # what would be, not what is
             asks, clean = ASKS.search(sentence), CLEAN.search(sentence)
             if asks or clean:
                 return "changes needed" if asks else "approved"

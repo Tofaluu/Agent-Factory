@@ -21,6 +21,7 @@ from factory import (
     config,
     fetched,
     github,
+    helpers,
     importer,
     prices,
     pulls,
@@ -171,6 +172,73 @@ class Lines(unittest.TestCase):
         self.assertEqual(
             runs, [(["a.py"], 900, 380, "Compare the lamps"), (["b.py"], 400, 300, "Measure the rain")]
         )
+
+    def test_a_wait_of_codex_has_the_name_of_what_it_waits_for(self):
+        state = {}
+        activity.begin(state, 0)
+        for key, given, answer in (
+            ("1", "python tools/a.py", "Script running with cell ID g7:806\nWall time 10 seconds"),
+            ("2", "python tools/b.py", "Script running with cell ID g7:807\nWall time 10 seconds"),
+            ("3", "python tools/c.py", '{"wall_time_seconds":30.0,"session_id":21312,"output":""}'),
+        ):
+            at = int(key) * 100
+            kind, names = activity.codex_call("exec", given)
+            activity.called(state, at, key, kind, names, 10)
+            activity.left_running(state, at + 10, at, activity.label(names), answer)
+            activity.returned(state, at + 10, key)
+        for given, name in (
+            ('{"cell_id":"g7:806"}', "a.py"),
+            ('{"cell_id":"g7:807","yield_time_ms":1000}', "b.py"),
+            ('{"cell_id":"g7:80"}', None),
+            ("await eval(load('poll'))(21312,4)", "c.py"),
+            ("await eval(load('poll'))(21313,4)", None),
+        ):
+            found = activity.asks_for(state, 400, given)
+            self.assertEqual(found and found[1], name, given)
+
+    def test_a_helper_that_codex_wrote_for_itself(self):
+        state = {}
+        rest = helpers.remember(
+            state,
+            "store('game',`async a=>text(await tools.exec_command({cmd:'python tools/game.py '+a}))`);"
+            "store('poll',`async id=>text(await tools.write_stdin({session_id:id}))`);"
+            "store('ps',`async c=>{let r=await tools.exec_command({cmd:c});await tools.write_stdin({session_id:r.id})}`);"
+            "store('event',`async f=>tools.exec_command({cmd:'do{Start-Sleep 2}while(!(Test-Path '+f+'))'})`);text(1);"
+            "store('both',`async a=>{await eval(load('game'))(a);await eval(load('poll'))(1)}`);"
+            "store('game2',load('game').replace('view','map'))",
+        )
+        self.assertNotIn("game.py", rest)  # it was only written, not run
+        for given, want in (
+            ("await eval(load('game'))('view')", (["game.py"], False)),
+            ("await eval(load('poll'))(71362,2)", ([], True)),
+            ("await eval(load('ps'))(`Get-Date`)", ([], False)),
+            ("await eval(load('event'))('a.log')", ([], True)),
+            ("await eval(load('both'))('view')", (["game.py"], True)),
+            ("await eval(load('game2'))()", (["game.py"], False)),
+            ("await eval(load('nobody'))()", ([], False)),
+        ):
+            self.assertEqual(helpers.used(state, given), want, given)
+
+    def test_a_program_that_is_on_no_list_has_a_name_too(self):
+        for command, want in (
+            ("cd /x && Rscript --vanilla R/fit.R", ["Rscript fit.R"]),
+            ("psql -c 'select 1; drop'", ["psql …"]),
+            ("PGPASSWORD=x psql -f sql/load.sql | tail -3", ["psql load.sql"]),
+            ('"C:/Program Files/R/bin/R.exe" CMD check', []),
+            ("ollama run small", ["ollama run …"]),
+            ("cat a.R | grep x; ls", []),
+            ("$p='Source/Runtime'; Get-Content $p", []),
+            ("t=$(node x.js) ; echo $t", ["x.js"]),
+            ("python -X utf8 tools/a.py", ["a.py"]),
+        ):
+            self.assertEqual(activity.claude_call("Bash", {"command": command})[1], want, command)
+        for given in (
+            '{"cmd":"Rscript fit.R"}',
+            "await tools.exec_command({cmd:`Rscript fit.R`})",
+            "Rscript fit.R",
+        ):
+            self.assertEqual(activity.codex_call("exec", given), ("run", ["Rscript fit.R"]), given)
+        self.assertEqual(activity.codex_call("exec", "const stored = 5; text(stored)"), ("run", []))
 
     def test_the_error_of_a_failed_command(self):
         for text, want in (
@@ -509,6 +577,40 @@ class FromGitHub(unittest.TestCase):
             ids, branches = pulls.fill(rows, importer.attempt, worked)
         return rows, ids, branches
 
+    def test_no_findings_beside_remarks_on_the_code_is_no_approval(self):
+        one = {
+            "at": "2026-05-01T09:00:00Z",
+            "by": "bot",
+            "state": "COMMENTED",
+            "said": "approved",
+            "text": "",
+        }
+        for now, asked, later, want in (
+            ("COMMENTED", [], [], "approved"),
+            ("COMMENTED", [["a.py", "Close the file.", None]], [], "no clear verdict"),
+            ("COMMENTED", [["a.py", "Close the file.", None]], ["2026-05-01T10:00:00Z"], "changes needed"),
+            ("APPROVED", [["a.py", "Close the file.", None]], [], "approved"),
+        ):
+            got = pulls.result(one | {"state": now, "asked": asked}, "eve", [pulls.when(x) for x in later])
+            self.assertEqual(got["said"], want)
+
+    def test_who_asked_for_changes_must_take_it_back(self):
+        def said(by, state, hour):
+            at = "2026-05-01T%02d:00:00Z" % hour
+            return {"at": at, "by": by, "state": state, "said": None, "text": "", "asked": []}
+
+        reviews = [said("ann", "CHANGES_REQUESTED", 9), said("bot", "APPROVED", 11)]
+        commits = [commit("a", 8), commit("b", 10)]
+        for now, then, last in (
+            ("open", [], "no clear verdict"),
+            ("open", [said("ann", "APPROVED", 11)], "approved"),
+            ("merged", [], "approved"),
+        ):
+            one = pull(1, state=now, author="eve", commits=commits, reviews=reviews + then)
+            rows, _, _ = self.fill([one])
+            found = [a["outcome"] for a in rows.get("attempts").values() if a["role"] == "review"]
+            self.assertEqual(found, ["changes needed", last])
+
     def test_reviews_builds_and_checks_of_a_pull_request(self):
         slow = ["lint", "TIMED_OUT", "2026-05-01T09:00:00Z", "2026-05-01T09:10:00Z"]
         good = ["unit", "SUCCESS", "2026-05-01T09:00:00Z", "2026-05-01T09:01:00Z"]
@@ -622,6 +724,9 @@ class FromGitHub(unittest.TestCase):
             ("Answer to the other notes of the review: no issues are left.", None),
         ):
             self.assertEqual(words.review_said(text, False), said, text)
+        closed = "This PR has been closed automatically. If there's no issue for this yet, please open one."
+        self.assertIsNone(words.review_said(closed, True))
+        self.assertIsNone(words.review_said("Please link it. There is no issue for this yet.", True))
         self.assertIsNone(words.review_said("**Docs Preview** is ready", True))
         self.assertIsNone(words.review_said("@coderabbitai review", False))
         self.assertIsNone(words.review_said("## Review\n\nNo issues are left.", False, by_author=True))

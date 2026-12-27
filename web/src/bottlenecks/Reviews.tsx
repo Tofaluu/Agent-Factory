@@ -18,8 +18,10 @@ const advice: Record<Cause, string> = {
 
 const MANY = 100 // more than anybody would label by hand
 
-export function Reviews() {
-  const { data, error } = useData<Patterns>('/api/patterns')
+const STOPPED = 7 // days without it, after which a problem is no advice any more
+
+export function Reviews({ days }: { days: number }) {
+  const { data, error } = useData<Patterns>('/api/patterns?days=' + days)
   if (!data) return <Waiting error={error} />
   const { weeks, rounds, causes, repeats, builders, checks } = data,
     sum = (n: number[]) => n.reduce((a, b) => a + b, 0),
@@ -27,22 +29,26 @@ export function Reviews() {
     atOnce = sum(weeks.map((w) => w.at_once)),
     open = causes.find((c) => c.cause === 'none')?.findings ?? 0
   const topics = [...new Set(repeats.map((r) => r.topic))]
-    .map((topic) => ({ topic, on: repeats.filter((r) => r.topic === topic) }))
+    .map((topic) => {
+      const on = repeats.filter((r) => r.topic === topic),
+        last = on.reduce((a, r) => (r.last > a ? r.last : a), '')
+      return { topic, on, last, stopped: Date.now() - Date.parse(last) > STOPPED * 86400000 }
+    })
     .sort((a, b) => sum(b.on.map((r) => r.reviews)) - sum(a.on.map((r) => r.reviews)))
   const { unclear = 0, clear = 0 } = data.gaps[0] ?? {}
-  if (!tickets && !unclear) return <h1>No reviews yet</h1>
+  if (!tickets && !unclear) return <h1>{days < 3650 ? 'No reviews in this time' : 'No reviews yet'}</h1>
   const reasons = causes.filter((c) => c.cause !== 'none').sort((a, b) => b.findings - a.findings),
     problems = sum(causes.map((c) => c.findings)),
     guessed = sum(causes.map((c) => c.guessed)),
     top = reasons[0],
     most = top && top.findings >= 3 && 10 * top.findings >= problems ? top : undefined, // less says nothing about the rest
-    widest = [...topics].sort((a, b) => b.on.length - a.on.length)[0]
+    widest = [...topics].sort((a, b) => Number(a.stopped) - Number(b.stopped) || b.on.length - a.on.length)[0]
   return (
     <>
       <h1>
         {unclear > clear
           ? `${unclear} of ${unclear + clear} reviews have no clear result`
-          : `${percent(atOnce, tickets)} of tickets pass their first review`}
+          : `${percent(atOnce, tickets)} of ${plural(tickets, 'ticket')} passed the first review`}
       </h1>
       {unclear > 0 && unclear <= clear && (
         <p className="quiet">{plural(unclear, 'review')} without a clear result not counted.</p>
@@ -51,12 +57,17 @@ export function Reviews() {
         of={[
           widest && {
             key: 'topic',
-            what: `“${shortTopic(widest.topic)}” kept coming back on ${plural(widest.on.length, 'ticket')}`,
-            next: isFile(widest.topic)
-              ? 'Tell agents what goes wrong in this file.'
-              : widest.on.length > 1
-                ? 'Make it a rule for every ticket.'
-                : 'Make it a rule in the ticket.',
+            what:
+              widest.on.length > 1
+                ? `“${shortTopic(widest.topic)}” kept coming back on ${widest.on.length} tickets`
+                : `“${shortTopic(widest.topic)}” came back in ${widest.on[0]!.reviews} of ${widest.on[0]!.of_reviews} reviews of ${widest.on[0]!.id}`,
+            next: widest.stopped
+              ? `Not since ${shortDay(widest.last)}, so it seems solved.`
+              : isFile(widest.topic)
+                ? 'Tell agents what goes wrong in this file.'
+                : widest.on.length > 1
+                  ? 'Make it a rule for every ticket.'
+                  : 'Make it a rule in the ticket.',
           },
           most && {
             key: 'cause',
@@ -129,6 +140,7 @@ export function Reviews() {
                         {t.on.length === 1 && `, ${r.reviews} of ${r.of_reviews} reviews`}
                       </span>
                     ))}
+                    {t.stopped && `. Not since ${shortDay(t.last)}`}
                   </span>
                 </li>
               ))}
@@ -152,17 +164,19 @@ export function Reviews() {
             <p>None.</p>
           )}
         </section>
-        <section>
-          <h2>Passed at once, by week</h2>
-          <Bars
-            rows={weeks.slice(-12).map((w) => ({
-              key: w.week,
-              label: shortDay(w.week),
-              size: w.at_once / w.tickets,
-              text: `${percent(w.at_once, w.tickets)} of ${w.tickets}`,
-            }))}
-          />
-        </section>
+        {weeks.length > 1 && (
+          <section>
+            <h2>Passed at once, by week</h2>
+            <Bars
+              rows={weeks.slice(-12).map((w) => ({
+                key: w.week,
+                label: shortDay(w.week),
+                size: w.at_once / w.tickets,
+                text: `${percent(w.at_once, w.tickets)} of ${w.tickets}`,
+              }))}
+            />
+          </section>
+        )}
         <section>
           <h2>Passed at once, by builder</h2>
           <Bars

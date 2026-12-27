@@ -1,10 +1,18 @@
 import type { ReactNode } from 'react'
 import { useData } from './data'
 import type { Command, Conclusion } from './types'
-import { commandName, commandPage, isFile, plural, shortTopic, span } from './words'
+import { commandName, commandPage, isFile, plural, shortTopic, span, toolWords } from './words'
 
 const which = (c: Command) => <a href={commandPage(c.name)}>{commandName(c)}</a>
 const isCheck = (name: string) => /test|check|lint|build|verify|clippy|vet|tsc|ruff/i.test(name)
+
+/** What helps against an error that says by its name what is wrong. */
+function remedy(error: string, who: string) {
+  if (/Permission|AccessDenied/i.test(error)) return `Give ${who} access to that folder.`
+  if (/ModuleNotFound|ImportError/i.test(error)) return `Install what is missing where ${who} works.`
+  if (/Timeout/i.test(error)) return 'Give it more time, or make it faster.'
+  return 'Open it to see the error.'
+}
 
 /** What was measured, and what could be done about it. */
 function told(c: Conclusion): { what: ReactNode; next: string } {
@@ -53,7 +61,7 @@ function told(c: Conclusion): { what: ReactNode; next: string } {
             {which(c)} failed {plural(c.failed, 'time')}
           </>
         ),
-        next: `Of ${c.known} with a known result. Those took ${span(c.seconds)}. ${c.error ? `${c.error.times} of them: ${c.error.name}.` : 'The logs do not say why.'}`,
+        next: `Of ${c.known} with a known result. Those took ${span(c.seconds)}. ${c.error ? `${c.error.times} of them: ${c.error.name}. ${remedy(c.error.name ?? '', !c.by?.name || 2 * c.by.failed <= c.failed ? 'the agents' : c.by.name === c.by.tool ? toolWords[c.by.tool] : c.by.name)}` : 'The logs do not say why.'}`,
       }
   }
 }

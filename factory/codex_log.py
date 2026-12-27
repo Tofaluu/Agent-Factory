@@ -3,7 +3,7 @@
 import json
 import re
 
-from . import activity, prices
+from . import activity, helpers, prices
 from .state import TITLE, add, billed, branched, limit, local_day, noted, on_branch, touch
 
 STAMP = re.compile(rb'"timestamp":"([^"]+)"')
@@ -107,7 +107,12 @@ def said(line, state):
 def called(call, state, at):
     given = str(call.get("input") or call.get("arguments") or "")
     branched(state, given)
-    kind, names = activity.codex_call(call["name"], given)
+    now = helpers.remember(state, given)
+    kind, names = activity.codex_call(call["name"], now)
+    again = activity.asks_for(state, at, now)
+    if kind == "run" and not again and not activity.label(names):
+        theirs, waits = helpers.used(state, now)
+        kind, names = ("wait", []) if waits and not theirs else (kind, theirs or names)
     activity.called(
         state,
         at,
@@ -116,7 +121,7 @@ def called(call, state, at):
         names,
         len(given),
         launched=activity.launches(given),
-        again=activity.asks_for(state, at, given),
+        again=again,
     )
     if call["name"] == "update_plan":
         steps = json.loads(given).get("plan") or []

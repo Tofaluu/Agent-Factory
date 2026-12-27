@@ -28,7 +28,7 @@ def run():
         return 1
     if not os.environ.get("FACTORY_DATABASE_URL") and postgres.must_fetch():
         print("Getting PostgreSQL, once. This can take a minute.", flush=True)
-    started = postgres.start()
+    postgres.start()
     try:
         web = serve()
         try:
@@ -39,8 +39,7 @@ def run():
             web.terminate()
             web.wait(20)
     finally:
-        if started:
-            postgres.stop()
+        postgres.stop()
 
 
 def serve():

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import config, logs, prices
 from .logs import by_script, key_of, launcher_of, moment, parent_of, unused
+from .programs import ANY
 from .projects import at_top, called, inside_tree, ours, root_of, ticket_in, tidy
 from .state import BRANCH
 from .words import work_of
@@ -242,7 +243,7 @@ def run_again(state):
         last = max((at for at in writes if at <= start), default=0)
         if last > edited:
             since, edited = [], last
-        if names and any(set(names) <= before for before in since):
+        if names and not names[0].endswith(ANY) and any(set(names) <= before for before in since):
             found.add(number)
         since.append(set(names))
     return found

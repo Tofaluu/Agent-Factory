@@ -1,5 +1,7 @@
 """Notices an agent that seems stuck. Each sign is something the log says, not a guess about what it thinks."""
 
+from .programs import ANY
+
 IN_A_ROW = 3  # failures of the same command, without a success in between
 LATELY = 3600  # seconds; older failures are history,
 RECENT = 1200  # and after so long without another try it does something else
@@ -18,7 +20,7 @@ def of(state, doing, usual, now):
     in_front = state.get(
         "turn"
     )  # what it left in the background, such as a server, may take as long as it likes
-    if kind == "run" and in_front and name in usual:
+    if kind == "run" and in_front and name in usual and not name.endswith(ANY):
         middle, longest = usual[name]
         if took >= max(LONG, TIMES * middle, BEYOND * longest):
             return {"kind": "slow", "name": name, "times": round(took / max(1, middle))}
@@ -37,7 +39,12 @@ def in_circles(runs, now, trying=""):
     which one failed."""
     streaks = {}
     for start, took, names, failed, *_ in runs:
-        if len(names) == 1 and failed is not None and now - start - took < LATELY:
+        if (
+            len(names) == 1
+            and not names[0].endswith(ANY)
+            and failed is not None
+            and now - start - took < LATELY
+        ):
             streaks[names[0]] = (streaks.get(names[0], (0, 0))[0] + 1 if failed else 0, start + took)
     still = {name: n for name, (n, last) in streaks.items() if name == trying or now - last < RECENT}
     name, times = max(still.items(), key=lambda s: s[1], default=("", 0))

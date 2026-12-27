@@ -150,11 +150,13 @@ def stop():
         postgres.stop()
         print("It was not running.")
         return 0
+    with urllib.request.urlopen(HOME + "/api/health", timeout=5) as answer:
+        name = json.load(answer).get("name", "")
     urllib.request.urlopen(
         urllib.request.Request(HOME + "/api/stop", method="POST", headers={"x-dashboard": "1"}), timeout=5
     ).close()
     until = time.time() + 60
-    while (postgres.cluster() / "postmaster.pid").exists() or answers():
+    while answers() or (postgres.cluster() / "postmaster.pid").exists() and not postgres.in_use(name):
         if time.time() > until:
             print("It is taking long to stop. See %s" % (config.DATA / "dashboard.log"))
             return 1

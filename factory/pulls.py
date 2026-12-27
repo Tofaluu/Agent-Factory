@@ -134,10 +134,16 @@ def rounds(p, pushed):
     said += [{**c, "at": when(c["at"])} for c in p["comments"]]
     end = p["closed"] and when(p["closed"])
     said = sorted((s for s in said if not end or s["at"] <= end), key=lambda s: s["at"])
+    standing = set()  # who asked for changes with GitHub's own button, and did not take it back
     for _, group in groupby(said, key=lambda s: sum(at <= s["at"] for at in pushed)):
         group = list(group)
+        for s in group:
+            if state := s.get("state"):
+                (standing.add if state == "CHANGES_REQUESTED" else standing.discard)(s["by"])
         last = {s["by"]: s["said"] for s in group if s["said"] != "no clear verdict"}
         outcome = next((o for o in ("changes needed", "approved") if o in last.values()), "no clear verdict")
+        if outcome == "approved" and standing and p["state"] != "merged":
+            outcome = "no clear verdict"  # others are content, but the one who asked for changes is not
         yield {
             "at": group[-1]["at"],
             "by": ", ".join(dict.fromkeys(s["by"] for s in group)),
@@ -152,7 +158,10 @@ def result(review, author, changed):
     newer main is no new work."""
     at = when(review["at"])
     said = {"APPROVED": "approved", "CHANGES_REQUESTED": "changes needed"}.get(review["state"])
-    if not said and review["said"] in ("approved", "changes needed"):
+    on_lines = any(
+        path for path, *_ in review["asked"]
+    )  # "no findings" in one sentence, and yet remarks on the code
+    if not said and (review["said"] == "changes needed" or review["said"] == "approved" and not on_lines):
         said = review["said"]
     if not said and review["asked"] and review["by"] != author and review["state"] == "COMMENTED":
         said = "changes needed" if any(later > at for later in changed) else "no clear verdict"
@@ -161,7 +170,9 @@ def result(review, author, changed):
     if not said:
         return None
     asked = review["asked"] or ([[None, review["text"], None]] if review["text"] else [])
-    return {"at": at, "by": review["by"], "said": said, "asked": asked if said == "changes needed" else []}
+    state = review["state"] if review["state"] in ("APPROVED", "CHANGES_REQUESTED") else None
+    asked = asked if said == "changes needed" else []
+    return {"at": at, "by": review["by"], "said": said, "asked": asked, "state": state}
 
 
 def checks(rows, attempt, tid, p, commit):

@@ -67,7 +67,7 @@ for (const [route, heading] of [
   ['/time', /of agent time/],
   ['/tokens', /at API prices/],
   ['/find/seat', /Search/],
-  ['/reviews', /pass their first review/],
+  ['/reviews', /passed the first review/],
   ['/compare', /./],
   ['/reasons', /./],
 ] as const)
@@ -97,7 +97,7 @@ test('a command opens to its tickets and agents', async ({ page }) => {
   const name = await first.textContent()
   await first.click()
   await expect(page.getByRole('heading', { level: 1 })).toContainText(name + ' kept agents waiting for')
-  await expect(page.getByRole('heading', { name: 'For what' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Tickets and projects' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'By whom' })).toBeVisible()
   expect(await fits(page)).toBe(true)
 })

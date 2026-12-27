@@ -143,7 +143,7 @@ export type Conclusion =
       in_all: number
     }
   | ({ kind: 'slow'; ticket: Share | null; purpose: Share | null } & Command)
-  | ({ kind: 'failing'; error: Failure | null } & Command)
+  | ({ kind: 'failing'; error: Failure | null; by: Share | null } & Command)
 export interface Floor {
   start: number
   end: number
@@ -253,13 +253,14 @@ export interface Patterns {
   weeks: { week: string; tickets: number; at_once: number }[]
   rounds: { reviews: number; tickets: number; ids: string[] }[]
   causes: { cause: Cause | 'none'; findings: number; tickets: number; yours: number; guessed: number }[]
-  repeats: { id: string; title: string; topic: string; reviews: number; of_reviews: number }[]
+  repeats: { id: string; title: string; topic: string; reviews: number; of_reviews: number; last: string }[]
   builders: { builder: string; tickets: number; at_once: number }[]
   gaps: { unclear: number; clear: number }[]
   checks: { suite: string; failures: number; runs: number; timeouts: number; usual_seconds: number | null }[]
 }
 export interface Times {
   days: { day: string; kind: Kind; seconds: number }[]
+  unnamed: number // seconds of commands without a name
   runs: (Command & { purpose: Share | null })[] // purpose: what agents ran it for longest
   tickets: { id: string; title: string; seconds: number; kinds: Partial<Record<Kind, number>> }[]
   projects: { id: string; seconds: number; kinds: Partial<Record<Kind, number>> }[]
