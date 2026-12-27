@@ -9,6 +9,7 @@ export const causeWords: Record<Cause, string> = {
   missing_proof: 'Proof that it works missing', bug: 'Bug in the work', unclear_ticket: 'Unclear or impossible ticket', missing_test: 'Missing or weak test', regression: 'A fix broke something else',
   environment: 'Tools or test setup', scope: 'Outside the ticket', paperwork: 'Notes or records wrong',
 }
+export const kindWords = { think: 'Thinking', write: 'Writing', run: 'Running', wait: 'Waiting', you: 'Asking you' }
 export const toolWords = { codex: 'Codex', claude: 'Claude' }
 
 const doing: Record<string, string> = { coordinate: 'coordinating', build: 'building', review: 'reviewing' }
@@ -19,6 +20,13 @@ export const compact = (n: number) => new Intl.NumberFormat('en', { notation: 'c
 export const percent = (part: number, whole: number) => (whole ? Math.round((100 * part) / whole) : 0) + '%'
 /** A bare day stays that day; a moment is shown on this PC's calendar, not on the UTC one. */
 export const shortDay = (iso: string) => new Date(iso.length > 10 ? iso : iso + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+
+export const clock = (seconds: number) => new Date(seconds * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+export function span(seconds: number) {
+  if (seconds < 60) return Math.round(seconds) + ' s'
+  const minutes = Math.round(seconds / 60)
+  return minutes < 60 ? minutes + ' min' : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`
+}
 
 export function when(iso: string | null, dayOnly = false) {
   if (!iso) return 'time not recorded'

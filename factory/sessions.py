@@ -1,11 +1,14 @@
 """Reads Codex's and Claude's own logs for tokens. Only numbers, times, folders and agent names are kept, never what was said."""
 import datetime as dt, json, re
 from pathlib import Path
-from . import config
+from . import activity, config
 
 
 FOLDER = re.compile(re.escape(config.TREES.name).encode() + rb"[\\/]+([A-Za-z0-9](?:[\w-]*\w)?)"); FILE = re.compile(rb"docs[\\/]+tickets[\\/]+([A-Z]+-\d+)-")
-READER = 6                                                                       # raise it when a log should be read again from its start
+READER = 16                                                                       # raise it when a log should be read again from its start
+
+
+STAMP = re.compile(rb'"timestamp":"([^"]+)"')
 
 
 def read_log(path, known, tool):
@@ -27,6 +30,10 @@ def read_log(path, known, tool):
 
 def add(state, day, new, reused, output):
     places = [state["days"].setdefault(day, [0, 0, 0])]
+    if new and state.get("seen"):                                                # for each minute, to replay it
+        minute, spent = state["seen"] // 60 * 60, state.setdefault("spent", [])
+        if spent and spent[-1][0] == minute: spent[-1][1] += new
+        else: spent.append([minute, new])
     if on := state.get("on"): places.append(state.setdefault("parts", {}).setdefault(day, {}).setdefault(on[0], [0, 0, 0]))
     for d in places: d[0] += new; d[1] += reused; d[2] += output
 
@@ -68,30 +75,49 @@ def codex_line(line, state):
         head = json.loads(line)["payload"]; source = head.get("source"); sub = source.get("subagent") if isinstance(source, dict) else None
         spawn = sub.get("thread_spawn", {}) if isinstance(sub, dict) else {}
         state.update(id=head["id"], cwd=head.get("cwd") or "", at=head["timestamp"], agent=(spawn.get("agent_path") or "").split("/")[-1],
-                     by_hand=source == "exec", child=bool(sub))
-    elif b'"token_count"' in line[:400]:                                         # a running total: keep what was added since the last one
+                     by_hand=source == "exec", child=bool(sub), parent=spawn.get("parent_thread_id"), line=0, own=head.get("subagent_history_start_ordinal") or 0)
+        return
+    state["line"] += 1
+    if state["line"] < state["own"] and b'"token_count"' not in line[:400]: return      # a helper's log can begin with a copy of the conversation that started it
+    if not (m := STAMP.search(line[:100])): return
+    at = state["seen"] = activity.seconds(m[1].decode())
+    if b'"token_count"' in line[:400]:                                           # a running total: keep what was added since the last one
         r = json.loads(line); t = (r["payload"].get("info") or {}).get("total_token_usage")
         for part in ("primary", "secondary"):
             if window := (r["payload"].get("rate_limits") or {}).get(part): limit(state, r["timestamp"], window.get("window_minutes"), window.get("used_percent"), window.get("resets_at"))
         if not t: return
         total = [t["input_tokens"] - t["cached_input_tokens"], t["cached_input_tokens"], t["output_tokens"]]; old = state["total"]
         if sum(total) < sum(old): old = [0, 0, 0]
-        state["last"] = r["timestamp"]; add(state, local_day(r["timestamp"]), *[max(0, a - b) for a, b in zip(total, old)]); state["total"] = total
-    elif b'"function_call"' in line[:400] or b'"custom_tool_call"' in line[:400]: touch(line, state)
-    elif b'"task_started"' in line[:300]: state["done"] = False
-    elif b'"task_complete"' in line[:300] or b'"turn_aborted"' in line[:300]: state["done"] = True
+        state["last"] = r["timestamp"]
+        if state["line"] < state["own"]: state["total"] = total; return
+        add(state, local_day(r["timestamp"]), *[max(0, a - b) for a, b in zip(total, old)]); state["total"] = total
+    elif b'"function_call"' in line[:400] or b'"custom_tool_call"' in line[:400]:
+        touch(line, state); call = json.loads(line)["payload"]; given = str(call.get("input") or call.get("arguments") or "")
+        activity.called(state, at, call["call_id"], *activity.codex_call(call["name"], given), len(given), bool(activity.LAUNCH.search(given)), activity.asks_for(state, at, given))
+    elif b'"function_call_output"' in line[:400] or b'"custom_tool_call_output"' in line[:400]: 
+        got = json.loads(line)["payload"]; key = got.get("call_id"); asked = state.get("open", {}).get(key)
+        if asked and asked[1] == "run": activity.left_running(state, at, asked[3] or asked[0], asked[2], str(got.get("output") or ""))
+        activity.returned(state, at, key)
+    elif b'"task_started"' in line[:300]:
+        if state.get("turn"): activity.end(state, state.get("before", at))       # the last turn never said that it was over
+        state["done"] = False; activity.begin(state, at)
+    elif b'"task_complete"' in line[:300] or b'"turn_aborted"' in line[:300]: state["done"] = True; activity.end(state, at)
+    elif b'"reasoning"' in line[:300] or b'"message"' in line[:300] or b'"agent_message"' in line[:300]: activity.item(state, at)
     elif not state.get("model") and b'"turn_context"' in line[:200]: state["model"] = json.loads(line)["payload"].get("model")
+    state["before"] = at
 
 
 def claude_line(line, state):
-    if b'"usage"' not in line and b'"quotaLimits"' not in line and "at" in state: return
+    if b'"usage"' not in line and b'"quotaLimits"' not in line and b'"type":"user"' not in line and "at" in state: return
     r = json.loads(line)
     if "at" not in state and r.get("timestamp"): state.update(at=r["timestamp"], cwd=r.get("cwd") or "")
     if r.get("cwd") and not state.get("cwd"): state["cwd"] = r["cwd"]
     if (hit := r.get("quotaLimits")) and hit.get("status") == "rejected":        # Claude writes a limit down only when it is reached
         limit(state, r["timestamp"], 300 if hit.get("rateLimitType") == "five_hour" else 10080, 100, hit.get("resetsAt"))
     m = r.get("message")
+    if r.get("type") == "user" and isinstance(m, dict): return claude_heard(r, m.get("content"), state)
     if r.get("type") != "assistant" or not m.get("usage"): return
+    at = state["seen"] = activity.seconds(r["timestamp"])
     u = m["usage"]; now = [u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0), u.get("cache_read_input_tokens", 0), u.get("output_tokens", 0)]
     if m.get("model") and not m["model"].startswith("<"): state["model"] = m["model"]
     day = local_day(r["timestamp"]); state["last"] = r["timestamp"]
@@ -100,6 +126,29 @@ def claude_line(line, state):
     else: state["message_day"] = day; add(state, day, *now)
     if b'"tool_use"' in line: touch(line, state)
     state["message"], state["message_use"], state["done"] = m.get("id"), now, m.get("stop_reason") == "end_turn"
+    if str(m.get("model")).startswith("<"): return activity.end(state, at)       # a notice of Claude Code itself, such as a limit that was reached
+    if not state.get("turn"): activity.begin(state, state.pop("asked", None) or state.get("upto") if at - (state.get("asked") or state.get("upto") or 0) < 600 else at)
+    for part in m.get("content") or []:
+        if part.get("type") != "tool_use": activity.item(state, at); continue
+        given = part.get("input") or {}; command = str(given.get("command") or ""); state.get("bg", {}).pop(str(given.get("task_id")), None)
+        activity.called(state, at, part["id"], *activity.claude_call(part["name"], given), sum(len(str(v)) for v in given.values()), bool(activity.LAUNCH.search(command)))
+    if state["done"]: activity.end(state, at)
+
+
+def claude_heard(r, content, state):
+    """An answer to a call, or a new message. Which of the two is all that is kept, and which background command ended."""
+    at, last = activity.seconds(r["timestamp"]), state.get("seen", 0); state["seen"] = at; parts = content if isinstance(content, list) else [{"type": "text", "text": str(content)}]
+    answers = [p for p in parts if isinstance(p, dict) and p.get("type") == "tool_result"]
+    for p in answers: activity.returned(state, at, p.get("tool_use_id"))
+    if answers:
+        if isinstance(r.get("toolUseResult"), dict) and (task := r["toolUseResult"].get("backgroundTaskId")): state.setdefault("bg", {})[task] = state["runs"][-1][::2] if state.get("runs") and state["runs"][-1][0] + state["runs"][-1][1] == at else [at, ""]
+        return
+    if at - last > (6 * 3600 if any(c[1] == "wait" for c in state.get("open", {}).values()) else 1200): activity.end(state, last)      # it had stopped without a word
+    text = next((str(p.get("text")) for p in parts if isinstance(p, dict) and p.get("type") == "text"), "")
+    for task in re.findall(r"<task-id>(\w+)</task-id>", text[:2000]):
+        if ran := state.get("bg", {}).pop(task, None): activity.ran_behind(state, at, *ran)
+    if text.startswith("[Request interrupted"): activity.end(state, at)
+    elif not r.get("isMeta") and not text.startswith(("<command-", "<local-command", "<bash-")): state["asked"] = at
 
 
 def every_log():
@@ -111,7 +160,7 @@ def every_log():
 def collect(rows, positions, tickets, worked):
     """A session belongs to a ticket if it ran in the ticket's worktree, or if its agent's name ends in the ticket's number and only one
     ticket with that number was being worked on. The rest is shared or not matched, and says so."""
-    numbers = {}; moved = {}; starts = {}
+    numbers = {}; moved = {}; starts = {}; launched = []; by_hand = []
     for t in tickets: numbers.setdefault(t.split("-")[1].lstrip("0"), set()).add(t)
     for key, a in rows.get("attempts").items():
         if a["started_at"] and not a["day_only"]: starts.setdefault(a["ticket_id"], []).append((a["started_at"], key, a["role"]))
@@ -149,14 +198,37 @@ def collect(rows, positions, tickets, worked):
             elif same: how = "could be " + ", ".join(sorted(close or same))
         elif tool == "codex" and not s.get("child") and not s.get("by_hand"): work, how = "coordinate", "runs the other agents, many tickets"
         elif tool == "claude" and "subagents" not in path.parts and cwd.endswith("/" + config.REPO.name): work, how = "coordinate", "ran in the main folder, many tickets"
-        key = s.get("id") or "claude:" + path.stem
-        rows.put("sessions", key, id=key, tool=tool, ticket_id=tid, attempt_id=attempt, agent=agent or ("codex" if tool == "codex" else "claude"), work=work,
-                 model=s.get("model"), started_at=at, last_active=max(at, dt.datetime.fromisoformat(s.get("last", s["at"]).replace("Z", "+00:00"))), finished=bool(s.get("done")), matched_by=how, folder=folder)
+        key = key_of(path, s); parent = parent_of(path, s); launched += [(t, key) for t in s.get("launched", ())]
+        if s.get("by_hand"): by_hand.append((key, at.timestamp()))
+        for start, end, kind, name, place in s.get("acts", ()): rows.put("activity", (key, start), session_id=key, started_at=moment(start), day=moment(start).astimezone().date(), seconds=end - start, kind=kind, name=name, place=place)
+        for start, took, name in s.get("runs", ()): rows.put("runs", (key, start, name), session_id=key, started_at=moment(start), day=moment(start).astimezone().date(), seconds=took, name=name)
+        rows.put("sessions", key, id=key, parent=parent, tool=tool, ticket_id=tid, attempt_id=attempt, agent=agent or ("codex" if tool == "codex" else "claude"), work=work,
+                 model=s.get("model"), started_at=at, last_active=max(at, dt.datetime.fromisoformat(s.get("last", s["at"]).replace("Z", "+00:00"))), finished=bool(s.get("done")), behind=moment(max(b[0] for b in s["bg"].values())) if s.get("bg") else None, matched_by=how, folder=folder)
         for day, whole in s["days"].items():
             parts = s.get("parts", {}).get(day, {}) if not tid and not folder else {}
             for t, (new_input, reused, output) in [*parts.items(), ("", [n - sum(p[i] for p in parts.values()) for i, n in enumerate(whole)])]:
                 if new_input or reused or output: rows.put("session_days", (key, day, t), session_id=key, day=day, place=t, new_input=max(0, new_input), reused_input=max(0, reused), output=max(0, output))
+    for key, at in by_hand: rows.get("sessions")[key]["parent"] = launcher(at, launched) or builder(rows, rows.get("sessions")[key])
+    for row in rows.get("sessions").values():
+        if row["parent"] not in rows.get("sessions"): row["parent"] = None
     return moved
+
+
+def moment(at): return dt.datetime.fromtimestamp(at, dt.timezone.utc)
+def key_of(path, s): return s.get("id") or "claude:" + path.stem
+def parent_of(path, s): return "claude:" + path.parent.parent.name if path.parent.name == "subagents" else s.get("parent")
+
+
+def builder(rows, session):
+    """An agent from the command line that nobody seems to have started, such as a review that had to wait for its turn: it is put below
+    the conversation that was building its ticket then."""
+    tool = next((t for t in ("claude", "codex") if session["ticket_id"] and str(rows.get("tickets")[session["ticket_id"]]["assigned"]).lower().startswith(t)), None)
+    return max(((s["started_at"], s["id"]) for s in rows.get("sessions").values() if s["tool"] == tool and s["work"] == "coordinate" and s["started_at"] <= session["started_at"] <= s["last_active"]), default=(0, None))[1]
+
+
+def launcher(at, launched):
+    """Who started an agent from the command line: whoever gave such a command last, in the two minutes before."""
+    return max(((t, key) for t, key in launched if -2 <= at - t <= 120), default=(0, None))[1]
 
 
 def inside_tree(cwd): return "/" + config.TREES.name + "/" in cwd

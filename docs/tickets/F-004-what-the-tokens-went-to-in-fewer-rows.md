@@ -1,9 +1,8 @@
 # F-004 What the tokens went to, in fewer rows
 
-- **Status:** open
+- **Status:** done
 - **Kind:** small  **Assigned:** claude  **Reviewer:** opus
-- **Way:** reviewed  **Pair:** A
-- **Depends on:** F-001, F-002
+- **Way:** reviewed
 
 ## What you will see
 
@@ -24,4 +23,4 @@ On Costs you see at a glance what kind of work costs the most, for both agents t
 
 ## Handoff
 
-Not started.
+Built with the live view: Bottlenecks, Tokens has one row for each kind of work, with both agents in it.

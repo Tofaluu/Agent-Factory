@@ -1,9 +1,8 @@
 # F-007 Reviews are counted the same everywhere
 
-- **Status:** open
+- **Status:** done
 - **Kind:** hard  **Assigned:** claude  **Reviewer:** none
-- **Way:** solo  **Pair:** C
-- **Depends on:** F-001, F-002
+- **Way:** solo
 
 ## What you will see
 
@@ -24,4 +23,6 @@ A ticket never says "0 reviews" beside tokens that went to reviews.
 
 ## Handoff
 
-Not started.
+The project keeps every formal verdict in `Saved/agent_reviews`. They are imported now, with their exact times, and matched with the reviews already known, so none counts twice. An approval right after an approval only repeats it and is left out. Four of the six tickets have their verdict now.
+Two remain: C-061 (`teacher_review`) and R-018 (`reviewresearch`) have helpers named after a review and no result in any record. They say "Reviewed, but the result is not recorded".
+The share that passes the first review went from 46% to 49% for all time, because real verdicts were found.

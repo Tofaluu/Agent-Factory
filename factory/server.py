@@ -1,6 +1,6 @@
 """The dashboard's web server. Only this PC can reach it. A page can change only what the reader wrote: reasons, noted
 changes and hidden alerts."""
-import datetime as dt, json, logging, re, subprocess, threading
+import datetime as dt, json, logging, re, subprocess, threading, time
 from contextlib import asynccontextmanager
 from typing import Literal
 import psycopg
@@ -10,7 +10,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from . import compare, config, importer, notify, postgres, schema
+from . import compare, config, importer, live, notify, postgres, schema
 
 EVERY = 60                                                                # seconds between imports
 SQL = {p.stem: p.read_text(encoding="utf-8") for p in (config.HERE / "sql").glob("*.sql")}
@@ -94,11 +94,20 @@ def now():
             "hidden": hidden, "demo": config.DEMO, "imported_at": last, "problem": server.problem}
 
 
+@app.get("/api/live")
+def on_the_floor(hours: float = Query(2, gt=0, le=24), end: int | None = Query(None, ge=0)):
+    """Every agent and what it did in these hours. Without an end they last until now, and what is going on is in it too."""
+    with server.pool.connection() as db:
+        if not db.execute("SELECT 1 FROM imports LIMIT 1").fetchone(): return {"start": 0, "end": 0, "now": True, "lanes": []}
+        live.floor.refresh(db); now = int(time.time()); until = min(end or now, now); start = until - int(hours * 3600)
+        return {"start": start, "end": until, "now": until == now, "lanes": live.floor.lanes(db, start, until, now)}
+
+
 @app.get("/api/tickets/{tid}")
 def story(tid: str):
     found = ask("tickets", id=tid) if re.fullmatch(r"[A-Z]+-\d+", tid) else None
     if not found: raise HTTPException(404, "There is no such ticket")
-    return {"ticket": found[0], **{part: ask("story_" + part, id=tid) for part in ("attempts", "commits", "repeats", "tokens")}}
+    return {"ticket": found[0], **{part: ask("story_" + part, id=tid) for part in ("attempts", "commits", "repeats", "tokens", "time")}}
 
 
 @app.get("/api/patterns")
@@ -107,6 +116,10 @@ def patterns(): return {part: ask("patterns_" + part) for part in ("weeks", "rou
 
 @app.get("/api/costs")
 def costs(days: int = Query(30, ge=1, le=3650)): return {part: ask("costs_" + part, days=days, today=dt.date.today()) for part in ("days", "work", "tickets", "folders", "sessions")}
+
+
+@app.get("/api/time")
+def times(days: int = Query(7, ge=1, le=3650)): return {part: ask("time_" + part, days=days, today=dt.date.today()) for part in ("days", "runs", "tickets")}
 
 
 @app.get("/api/reasons")

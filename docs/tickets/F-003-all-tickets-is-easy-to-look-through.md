@@ -1,9 +1,8 @@
 # F-003 All tickets is easy to look through
 
-- **Status:** open
+- **Status:** done
 - **Kind:** small  **Assigned:** claude  **Reviewer:** none
-- **Way:** solo  **Pair:** A
-- **Depends on:** F-001, F-002
+- **Way:** solo
 
 ## What you will see
 
@@ -24,4 +23,4 @@ You find a ticket without scrolling through 246 rows, and the order makes sense.
 
 ## Handoff
 
-Not started.
+Built with the live view: Tickets shows what needs you, what is under way and what is done by week, with a search.

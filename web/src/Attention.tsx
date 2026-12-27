@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { put } from './data'
 import { messageFor } from './messages'
-import type { Alert, Ticket as T } from './types'
+import type { Alert, Now } from './types'
 import { ago, compact, plural, shortDay, toolWords, when } from './words'
 
 const Ticket = ({ id }: { id: string }) => <a href={'#/t/' + id}>{id}</a>
@@ -28,15 +28,17 @@ function Copy({ to, text }: { to: string; text: string }) {
   return <button type="button" onClick={copy} title={text}><span aria-live="polite">{said || `Copy a message for ${to}`}</span></button>
 }
 
-export function Attention({ alerts, tickets, hidden, changed }: { alerts: Alert[]; tickets: T[]; hidden: number; changed: () => void }) {
+/** What needs a person, folded into one line. */
+export function Alerts({ data: { attention: alerts, tickets, hidden }, changed }: { data: Now; changed: () => void }) {
   const [error, setError] = useState(''), run = (doing: Promise<unknown>) => doing.then(() => { setError(''); changed() }, (e: Error) => setError(e.message))
-  return <section className="attention" aria-labelledby="attention">
-    <h2 id="attention">Needs attention</h2>
-    {alerts.length ? <ul>{alerts.map(a => { const { what, why } = words(a), message = messageFor(a, tickets); return <li key={a.key} className={'is-' + a.kind}>
+  if (!alerts.length && !hidden) return null
+  const first = alerts[0] && words(alerts[0]).what
+  return <details className={'alerts' + (alerts.some(a => a.kind === 'owner' || a.detail === 'out') ? ' is-you' : '')}>
+    <summary>{first ? <span>{first}{alerts.length > 1 && <span className="quiet"> and {plural(alerts.length - 1, 'more thing')} to look at</span>}</span> : <span className="quiet">Nothing needs you</span>}</summary>
+    <ul>{alerts.map(a => { const { what, why } = words(a), message = messageFor(a, tickets); return <li key={a.key}>
       <div><h3>{what}</h3><p>{why}</p></div>
-      <div className="acts">{message && <Copy {...message} />}<button type="button" className="plain" onClick={() => run(put('/api/hidden', { key: a.key, level: a.level }))}>Hide<span className="unseen"> “{a.about ?? a.kind}”</span> until it gets worse</button></div></li> })}</ul>
-      : <p>Nothing right now. Tickets that go round in circles, wait for you or are forgotten show up here.</p>}
-    {hidden > 0 && <p className="quiet">You hid {plural(hidden, 'alert')}. <button type="button" className="plain" onClick={() => run(put('/api/hidden', undefined, 'DELETE'))}>Show {hidden === 1 ? 'it' : 'them'} again</button></p>}
+      <div className="acts">{message && <Copy {...message} />}<button type="button" className="plain" onClick={() => run(put('/api/hidden', { key: a.key, level: a.level }))}>Hide<span className="unseen"> “{a.about ?? a.kind}”</span></button></div></li> })}</ul>
+    {hidden > 0 && <p className="quiet">{plural(hidden, 'alert')} hidden until worse. <button type="button" className="plain" onClick={() => run(put('/api/hidden', undefined, 'DELETE'))}>Show</button></p>}
     {error && <p className="warn" role="alert">{error}</p>}
-  </section>
+  </details>
 }

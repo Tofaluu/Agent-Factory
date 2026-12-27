@@ -1,24 +1,23 @@
 import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AllPage } from './All'
-import { CostsPage } from './Costs'
+import { BottlenecksPage } from './Bottlenecks'
 import { ComparePage } from './Compare'
 import { put, useData, useRoute } from './data'
-import { NowPage } from './Now'
+import { LivePage } from './Live'
 import { Waiting } from './parts'
-import { PatternsPage } from './Patterns'
 import { ReasonsPage } from './Reasons'
+import { Notify } from './Side'
 import { StoryPage } from './Story'
 import './style.css'
 import type { Now } from './types'
-import { ago } from './words'
 
-const pages = [['/', 'Now'], ['/all', 'All tickets'], ['/compare', 'Compare'], ['/patterns', 'Patterns'], ['/costs', 'Costs']] as const
+const pages = [['/', 'Live'], ['/all', 'Tickets'], ['/time', 'Bottlenecks'], ['/compare', 'Compare']] as const, renamed: Record<string, string> = { '/costs': '/tokens', '/patterns': '/reviews', '/bottlenecks': '/time' }, bottlenecks = ['/time', '/tokens', '/reviews']
 
 function App() {
-  const route = useRoute(), { data, error, again } = useData<Now>('/api/now'), main = useRef<HTMLElement>(null), before = useRef(route), [, tick] = useState(0)
-  const ticket = route.match(/^\/t\/([A-Z]+-\d+)$/)?.[1], name = ticket ?? (route === '/reasons' ? 'Reasons' : pages.find(p => p[0] === route)?.[1]), alerts = data?.attention.length ?? 0
-  useEffect(() => { document.title = (alerts ? `(${alerts}) ` : '') + (name && name !== 'Now' ? name + ' - ' : '') + 'Agent factory' }, [name, alerts])
+  const asked = useRoute(), route = renamed[asked] ?? asked, { data, error, again } = useData<Now>('/api/now'), main = useRef<HTMLElement>(null), before = useRef(route), [, tick] = useState(0)
+  const ticket = route.match(/^\/t\/([A-Z]+-\d+)$/)?.[1], name = ticket ?? (route === '/reasons' ? 'Reasons' : bottlenecks.includes(route) ? 'Bottlenecks' : pages.find(p => p[0] === route)?.[1]), alerts = data?.attention.length ?? 0
+  useEffect(() => { document.title = (alerts ? `(${alerts}) ` : '') + (name && name !== 'Live' ? name + ' - ' : '') + 'Agent factory' }, [name, alerts])
   useEffect(() => { if (before.current !== route) { before.current = route; scrollTo(0, 0); main.current?.focus({ preventScroll: true }) } }, [route])
   useEffect(() => { const timer = setInterval(() => tick(n => n + 1), 30000); return () => clearInterval(timer) }, [])          // keeps "5 minutes ago" true
   const [stopped, setStopped] = useState(false), stop = () => put('/api/stop', undefined, 'POST').then(() => setStopped(true), () => setStopped(true))
@@ -26,18 +25,18 @@ function App() {
   if (stopped) return <main><h1>The dashboard has stopped</h1><p className="big">You can close this tab. Start it again with the Agent factory shortcut on your desktop.</p></main>
   return <>
     <header><a className="home" href="#/">Agent factory</a>
-      <nav aria-label="Pages">{pages.map(([to, label]) => <a key={to} href={'#' + to} aria-current={route === to ? 'page' : undefined}>{label}</a>)}</nav>
-      <p>{data?.demo && <b>Made-up data. </b>}{error ? 'Not connected' : data?.imported_at ? `Records read ${ago(data.imported_at)}` : ''}</p></header>
+      <nav aria-label="Pages">{pages.map(([to, label]) => <a key={to} href={'#' + to} aria-current={route === to || (to === '/time' && (bottlenecks.includes(route) || route === '/reasons')) || (to === '/all' && ticket) ? 'page' : undefined}>{label}</a>)}</nav>
+      <p>{data?.demo && <b>Made-up data. </b>}{error ? 'Not connected' : ''}</p></header>
     <main ref={main} tabIndex={-1}>
       {error && data && <p className="warn" role="alert">{error} What you see is the last answer.</p>}
       {!error && (data?.problem || old) && <p className="warn" role="alert">The last reading of the records failed, so this may be out of date.</p>}
       {data && !data.imported_at ? <><h1>Reading the records for the first time</h1><p className="big">This can take a minute. The page fills in by itself.</p></>
-        : ticket ? <StoryPage key={ticket} id={ticket} /> : route === '/patterns' ? <PatternsPage /> : route === '/costs' ? <CostsPage />
+        : ticket ? <StoryPage key={ticket} id={ticket} /> : bottlenecks.includes(route) ? <BottlenecksPage tab={route} />
         : route === '/compare' ? <ComparePage /> : route === '/reasons' ? <ReasonsPage />
-        : route !== '/' && route !== '/all' ? <><h1>There is no such page</h1><p><a href="#/">Go to Now</a></p></>
-        : !data ? <Waiting error={error} /> : route === '/all' ? <AllPage tickets={data.tickets} /> : <NowPage data={data} again={again} />}
+        : route !== '/' && route !== '/all' ? <><h1>There is no such page</h1><p><a href="#/">Go to Live</a></p></>
+        : !data ? <Waiting error={error} /> : route === '/all' ? <AllPage tickets={data.tickets} /> : <LivePage data={data} again={again} />}
     </main>
-    <footer><button type="button" onClick={stop}>Stop the dashboard</button><span className="quiet">It only reads your records. Stopping it does not stop any agent.</span></footer>
+    <footer>{data && data.notify !== null && <Notify on={data.notify} changed={again} />}<button type="button" className="plain" onClick={stop}>Stop the dashboard</button><span className="quiet">Only reads. Never stops an agent.</span></footer>
   </>
 }
 

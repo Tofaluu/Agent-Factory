@@ -1,16 +1,18 @@
 """Runs the whole path on a small made-up project: files -> importer -> PostgreSQL -> API. python -m unittest discover tests
-Needs the dashboard's PostgreSQL to be running. Uses its own database, factory_test, never the real one."""
+Needs the dashboard's PostgreSQL to be running. Uses its own database, never the real one: factory_test, or in another
+worktree one named after its folder, so that two can run at once."""
 import datetime as dt, json, os, subprocess, tempfile, unittest
 from pathlib import Path
 
 HOME = Path(__file__).resolve().parent.parent
 TMP = tempfile.TemporaryDirectory(ignore_cleanup_errors=True); ROOT = Path(TMP.name); REPO = ROOT / "Game"
-password = (HOME / ".data/password").read_text().strip()
+MAIN = Path(subprocess.run(["git", "-C", str(HOME), "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True).stdout.strip() or HOME / ".git").parent
+password = (MAIN / ".data/password").read_text().strip(); NAME = "factory_test" if MAIN == HOME else "factory_test_" + "".join(c if c.isalnum() else "_" for c in HOME.name.lower())
 os.environ.update(FACTORY_REPO=str(REPO), FACTORY_DATA=str(ROOT / "data"), FACTORY_CODEX_LOGS=str(ROOT / "codex"), FACTORY_CLAUDE_LOGS=str(ROOT / "claude"),
-                  FACTORY_DATABASE_URL="postgresql://factory:%s@127.0.0.1:8322/factory_test" % password)
+                  FACTORY_DATABASE_URL="postgresql://factory:%s@127.0.0.1:8322/%s" % (password, NAME))
 import psycopg
 from fastapi.testclient import TestClient
-from factory import compare, config, importer, notify, server, words
+from factory import activity, compare, config, importer, live, notify, server, sessions, words
 
 NOW = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
 stamp = lambda minutes: (NOW - dt.timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z")
@@ -58,6 +60,8 @@ def picture(): return {str(p): (p.stat().st_size, p.stat().st_mtime_ns) for p in
 class Dashboard(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        with psycopg.connect(config.database().rsplit("/", 1)[0] + "/postgres", autocommit=True) as db:
+            if not db.execute("SELECT 1 FROM pg_database WHERE datname = %s", (NAME,)).fetchone(): db.execute('CREATE DATABASE "%s"' % NAME)
         with psycopg.connect(config.database()) as db: db.execute("DROP SCHEMA public CASCADE"); db.execute("CREATE SCHEMA public")
         build(); cls.before = picture(); server.EVERY = 3600; importer.run(); cls.app = TestClient(server.app, base_url="http://127.0.0.1"); cls.app.__enter__()
         cls.now = cls.app.get("/api/now").json(); cls.tickets = {t["id"]: t for t in cls.now["tickets"]}
@@ -215,6 +219,75 @@ class Dashboard(unittest.TestCase):
             log.unlink()
             with psycopg.connect(config.database()) as db: db.execute("DELETE FROM log_positions WHERE path = %s", (str(log),))
             importer.run()
+
+    def reading(self, name, rows, tool="codex"):
+        """What the reader makes of one log, without the database."""
+        path = write(ROOT / "loose" / name, lines(*rows))
+        try: _, state, _ = sessions.read_log(path, None, tool)
+        finally: path.unlink()
+        self.assertNotIn("unread", state); return state
+
+    def test_what_a_codex_agent_did(self):
+        ago = lambda s: (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z"); event = lambda s, kind: {"timestamp": ago(s), "type": "event_msg", "payload": {"type": kind}}
+        call = lambda s, key, given, name="exec": {"timestamp": ago(s), "type": "response_item", "payload": {"type": "custom_tool_call", "call_id": key, "name": name, "input": given}}
+        back = lambda s, key: {"timestamp": ago(s), "type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": key}}; think = lambda s: {"timestamp": ago(s), "type": "response_item", "payload": {"type": "reasoning"}}
+        s = self.reading("w.jsonl", [meta("w", ago(900), REPO, "x"), event(900, "task_started"), think(860), call(800, "1", "*** Begin Patch\n*** Update File: a/b.py\nSECRET", "apply_patch"), back(799, "1"),
+            call(780, "2", "python tools/check.py --secret SECRET"), back(700, "2"), call(690, "3", "ls"), back(689, "3"), call(680, "4", "{}", "wait_agent"), back(600, "4"), event(590, "task_complete")])
+        t = int(NOW.timestamp()); self.assertEqual([[t - a, t - b, k, n] for a, b, k, n, _ in s["acts"]],
+            [[900, 860, "think", ""], [860, 799, "write", "b.py"], [799, 780, "think", ""], [780, 700, "run", "check.py"], [700, 680, "think", ""], [680, 600, "wait", ""], [600, 590, "think", ""]])
+        self.assertEqual([[t - r[0], r[1], r[2]] for r in s["runs"]], [[780, 80, "check.py"]]); self.assertNotIn("SECRET", str(s)); self.assertEqual(activity.current(s, t), [])
+
+    def test_a_long_command_is_followed(self):
+        ago = lambda s: (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z"); call = lambda s, key, given, name="exec": {"timestamp": ago(s), "type": "response_item", "payload": {"type": "custom_tool_call", "call_id": key, "name": name, "input": given}}
+        back = lambda s, key, text="": {"timestamp": ago(s), "type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": key, "output": text}}
+        s = self.reading("l.jsonl", [meta("l", ago(900), REPO, "x"), call(800, "1", "python long.py"), back(790, "1", "Script running with cell ID 7"), call(700, "2", '{"cell_id":"7"}', "wait"), back(640, "2", "cell ID 7"), call(630, "3", '{"cell_id":"7"}', "wait"), back(500, "3", "done"), call(490, "4", "Get-Process UnrealEditor"), back(480, "4")])
+        self.assertEqual([r[1:] for r in s["runs"]], [[300, "long.py"]]); self.assertEqual([a[3] for a in s["acts"] if a[2] == "run"], ["long.py"] * 3 + [""])
+        for command, name in (("python -u tools/a.py", "a.py"), ("rg blender docs", ""), ("git diff tools/a.py tools/b.py", ""), (".venv/Scripts/python.exe tools/b.py", "b.py"), ("& 'C:/x/blender.exe' -b -P a", "Blender"), ("Get-Process UnrealEditor", ""), ("& 'C:/x/UnrealEditor-Cmd.exe' 'C:/g/G.uproject' -run=x", "Unreal"), ("git status; git push", "git push"), ("python - <<'E'\nx\nE\ngit push", "")): self.assertEqual(activity.script(command), name, command)
+
+    def test_a_copied_history_counts_for_nobody_twice(self):
+        ago = lambda s: (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z"); call = lambda s, key: {"timestamp": ago(s), "type": "response_item", "payload": {"type": "custom_tool_call", "call_id": key, "name": "exec", "input": "python copied.py"}}
+        back = lambda s, key: {"timestamp": ago(s), "type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": key}}; head = meta("h", ago(500), REPO, "x"); head["payload"]["subagent_history_start_ordinal"] = 4
+        s = self.reading("h.jsonl", [head, call(400, "1"), back(350, "1"), total(ago(349), 1000, 0, 1), call(300, "2"), back(250, "2"), total(ago(249), 1030, 0, 1)])
+        self.assertEqual([r[1:] for r in s["runs"]], [[50, "copied.py"]]); self.assertEqual(sum(d[0] for d in s["days"].values()), 30)
+
+    def test_a_command_in_the_background_goes_on(self):
+        ago = lambda s: (NOW - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z"); t = int(NOW.timestamp())
+        heard = lambda s, content, **more: {"type": "user", "timestamp": ago(s), "cwd": str(REPO), "message": {"content": content}} | more
+        def answer(s, mid, part, stop=None): r = said(ago(s), mid, 1, 1, REPO); r["message"] |= {"content": [part], "stop_reason": stop}; return r
+        rows = [heard(900, "Go"), answer(890, "1", {"type": "tool_use", "id": "c1", "name": "Bash", "input": {"command": "python long.py"}}), heard(889, [{"type": "tool_result", "tool_use_id": "c1"}], toolUseResult={"backgroundTaskId": "b1"}),
+                answer(880, "2", {"type": "text", "text": "SECRET"}, "end_turn")]
+        s = self.reading("b.jsonl", rows, "claude"); self.assertEqual([a[2:] for a in activity.current(s, t)], [["run", "long.py"]])
+        s = self.reading("b.jsonl", rows + [heard(400, "<task-notification>\n<task-id>b1</task-id>")], "claude"); self.assertEqual([[t - r[0], r[1], r[2]] for r in s["runs"]], [[890, 490, "long.py"]])
+        self.assertEqual([t - s["acts"][-1][0], t - s["acts"][-1][1], *s["acts"][-1][2:4]], [880, 400, "run", "long.py"]); self.assertEqual(s["bg"], {}); self.assertNotIn("SECRET", str(s))
+
+    def test_who_is_doing_what(self):
+        ago = lambda s: (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z"); event = lambda s, kind: {"timestamp": ago(s), "type": "event_msg", "payload": {"type": kind}}
+        call = lambda s, key, given: {"timestamp": ago(s), "type": "response_item", "payload": {"type": "custom_tool_call", "call_id": key, "name": "exec", "input": given}}
+        head = meta("s-m", ago(1500), REPO, ""); head["payload"]["source"] = "app"; helper = meta("s-h", ago(900), REPO, "roof_tiles"); helper["payload"]["source"]["subagent"]["thread_spawn"]["parent_thread_id"] = "s-m"
+        logs = [write(ROOT / "codex/2026/main.jsonl", lines(head, event(1500, "task_started"), total(ago(1000), 500, 0, 1), event(600, "task_complete"))), write(ROOT / "codex/2026/help.jsonl", lines(helper, event(900, "task_started"), total(ago(800), 70, 0, 1), call(100, "1", "python tools/check.py SECRET")))]
+        def view(**more): live.floor.__init__(); return self.app.get("/api/live", params={"hours": 1} | more).json()
+        try:
+            for f in logs: os.utime(f)
+            importer.run(); lanes = view()["lanes"]; mine = {l["name"]: l for l in lanes if l["group"] == "s-m"}
+            self.assertEqual((mine["Codex"]["now"][0], mine["Roof tiles"]["now"][:2], mine["Roof tiles"]["lead"]), ("helpers", ["run", "check.py"], False)); self.assertEqual(sum(n for _, n in mine["Roof tiles"]["spent"]), 70); self.assertNotIn("SECRET", str(lanes))
+            self.assertEqual([t["state"] for t in self.app.get("/api/now").json()["turns"] if t["id"] == "s-m"], ["working"])          # its helper is still at work
+            with open(logs[1], "a") as f: f.write(lines(event(1, "task_complete")))
+            mine = {l["name"]: l for l in view()["lanes"] if l["group"] == "s-m"}; self.assertEqual((mine["Codex"]["now"][0], mine["Roof tiles"]["now"]), ("yours", None))
+            importer.run(); self.assertEqual([t["state"] for t in self.app.get("/api/now").json()["turns"] if t["id"] == "s-m"], ["yours"])
+            self.assertEqual(self.rows("SELECT parent FROM sessions WHERE id = 's-h'"), [("s-m",)]); self.assertEqual([l["id"] for l in view(end=int(NOW.timestamp()) - 5 * 3600)["lanes"] if l["group"] == "s-m"], [])
+            time_spent = self.app.get("/api/time", params={"days": 3650}).json(); self.assertIn("check.py", [r["name"] for r in time_spent["runs"]]); self.assertEqual(self.app.get("/api/live", params={"hours": 99}).status_code, 422)
+        finally:
+            for f in logs: f.unlink()
+            with psycopg.connect(config.database()) as db: db.execute("DELETE FROM log_positions WHERE path = ANY(%s)", ([str(f) for f in logs],))
+            live.floor.__init__(); importer.run()
+
+    def test_recorded_verdicts(self):
+        path = REPO / "docs/tickets/C-003-x.md"; old, at = path.read_bytes(), path.stat().st_mtime_ns; folder = REPO / "Saved/agent_reviews/C-003"
+        try:
+            for n, said_ in ((90, "changes needed"), (60, "approve"), (50, "approve")): write(folder / str(100 - n) / "request.json", "{}", n + 4); write(folder / str(100 - n) / "verdict.json", json.dumps({"verdict": said_, "reviewer": "codex-review"}), n)
+            importer.run(); self.assertEqual(self.rows("SELECT outcome, extract(epoch FROM ended_at - started_at)::int FROM attempts WHERE ticket_id = 'C-003' ORDER BY ended_at"), [("changes needed", 240), ("approved", 240)])      # the second approval only repeats the first
+        finally:
+            import shutil; shutil.rmtree(folder); shutil.rmtree(folder.parent, ignore_errors=True); path.write_bytes(old); os.utime(path, ns=(at, at)); importer.run()
 
     def test_notifications(self):
         turn = lambda state: [{"id": "a", "tool": "codex", "state": state}]; loop = {"key": "loop:C-1", "kind": "loop", "about": "C-1", "title": "A thing", "level": 3, "amount": 2}; limit = {"key": "limit:x", "kind": "limit", "about": "x", "title": "codex", "level": 1, "amount": 81}

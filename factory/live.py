@@ -1,0 +1,80 @@
+"""Who is doing what at this moment, or at any moment that the logs still tell. The importer writes to the database once a minute; this
+reads on in the logs whenever a page asks, and keeps what it read in memory only."""
+import re, threading, time
+from pathlib import Path
+from . import activity, config, sessions
+
+FRESH = 1.5                                                               # seconds between two looks at the logs
+LISTED = 10                                                               # seconds between two searches for new logs
+
+
+class Floor:
+    def __init__(self): self.logs, self.paths, self.read_at, self.listed_at, self.lock = {}, [], 0, 0, threading.Lock()
+
+    def load(self, db):
+        """Starts from what the importer has read, so that no log is read twice."""
+        self.logs = {r["path"]: (r["position"], r["state"]) for r in db.execute("SELECT path, position, state FROM log_positions")}
+
+    def refresh(self, db):
+        with self.lock:
+            now = time.time()
+            if now - self.read_at < FRESH: return
+            if not self.logs: self.load(db)
+            if now - self.listed_at > LISTED: self.paths = list(sessions.every_log()); self.listed_at = now
+            for tool, path in self.paths:
+                known = self.logs.get(str(path))
+                try:
+                    if known and path.stat().st_size == known[0]: continue
+                    position, state, _ = sessions.read_log(path, known, tool); self.logs[str(path)] = (position, state)
+                except OSError: continue                                  # locked or gone just now: next time
+            self.read_at = time.time()
+
+    def lanes(self, db, start, end, now):
+        """One lane for each job between two moments: the agents that people talk to, and below each the helpers it started. Helpers with
+        the same name and ticket share a lane, so that a third review stands beside the first two."""
+        with self.lock: logs = [(Path(p), s) for p, (_, s) in self.logs.items() if "at" in s and config.REPO.name in s.get("cwd", "")]
+        known = {r["id"]: r for r in db.execute("SELECT id, tool, ticket_id, parent, agent, work, folder FROM sessions WHERE last_active >= to_timestamp(%s) - interval '1 day'", (start,))}
+        launched = [(t, sessions.key_of(p, s)) for p, s in logs for t in s.get("launched", ())]; people = {}
+        for path, s in logs:
+            key = sessions.key_of(path, s); going = activity.current(s, now) if end >= now else []
+            acts = [a for a in s.get("acts", ()) if a[1] > start and a[0] < end] + going
+            row = known.get(key) or {}; people[key] = {"id": key, "tool": s["tool"], "acts": acts, "going": going, "state": s,
+                "parent": row.get("parent") or sessions.parent_of(path, s) or (sessions.launcher(activity.seconds(s["at"]), launched) if s.get("by_hand") else None),
+                "ticket": row.get("ticket_id") or ticket_in(s.get("cwd", "")), "folder": row.get("folder"), "agent": row.get("agent") or s.get("agent") or s.get("title") or s["tool"], "work": row.get("work", "unknown")}
+
+        def lead(p):
+            seen = set()
+            while p["parent"] in people and p["id"] not in seen: seen.add(p["id"]); p = people[p["parent"]]
+            return p
+        lanes = {}; busy = {lead(p)["id"] for p in people.values() if p["going"] and p["parent"]}
+        for p in people.values():
+            top = lead(p); first = p is top and not p["parent"] and p["agent"] == p["tool"] and p["work"] in ("coordinate", "unknown")
+            if not p["acts"] and not (first and p["id"] in busy): continue
+            name = p["tool"].title() if first else named(p); key = p["id"] if first else (top["id"], name, p["ticket"])
+            l = lanes.setdefault(key, {"id": p["id"], "name": name, "tool": p["tool"], "lead": first, "group": top["id"], "ticket": p["ticket"], "folder": p["folder"], "jobs": 0, "acts": [], "runs": [], "spent": [], "now": None, "since": None})
+            l["jobs"] += 1; l["acts"] += p["acts"]; l["runs"] += [r for r in p["state"].get("runs", ()) if start <= r[0] < end]; l["spent"] += [t for t in p["state"].get("spent", ()) if start - 59 <= t[0] < end]
+            if p["going"]: l["now"], l["since"] = p["going"][-1][2:], p["going"][-1][0]
+            elif first and end >= now and not l["now"]: l["now"], l["since"] = ["helpers" if p["id"] in busy else "yours", ""], p["state"].get("upto")
+        groups = {l["group"] for l in lanes.values()}
+        for g in groups - {l["group"] for l in lanes.values() if l["lead"]}:       # its lead did nothing itself in this time
+            if g in people and people[g]["agent"] == people[g]["tool"]: p = people[g]; lanes[g] = {"id": g, "name": p["tool"].title(), "tool": p["tool"], "lead": True, "group": g, "ticket": None, "folder": None, "jobs": 1, "acts": [], "runs": [], "spent": [], "now": None, "since": None}
+        for l in lanes.values(): l["acts"].sort(); l["spent"].sort(); l["runs"].sort()
+        begins = {}
+        for l in lanes.values(): begins[l["group"]] = min(begins.get(l["group"], end), l["acts"][0][0] if l["acts"] else end)
+        order = sorted(lanes.values(), key=lambda l: (begins[l["group"]], l["group"], not l["lead"], l["acts"][0][0] if l["acts"] else end)); count = {}
+        for l in order:                                                    # two conversations with Codex: Codex and Codex 2
+            if l["lead"]: n = count[l["tool"]] = count.get(l["tool"], 0) + 1; l["name"] += " %d" % n if n > 1 else ""
+        return order
+
+
+def ticket_in(cwd):
+    m = re.search(re.escape(config.TREES.name) + r"[\\/]([A-Z]+-\d+)(?:[\\/]|$)", cwd); return m and m[1]
+
+
+def named(p):
+    """school_live -> School live. A helper without a name of its own is called after its work."""
+    if p["agent"] == p["tool"]: return {"review": "Review", "build": "Build"}.get(p["work"], "Helper")
+    words = re.sub(r"_+|(?<=[a-z])-(?=[a-z])", " ", re.sub(r"(?<=[a-z])(\d{2,3})$", r" \1", p["agent"])).strip(); return words[:1].upper() + words[1:]
+
+
+floor = Floor()

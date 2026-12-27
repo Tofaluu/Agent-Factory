@@ -25,7 +25,7 @@ def write(path, text, at):
 
 def build():
     if HOME.exists(): shutil.rmtree(HOME, onexc=lambda again, path, _: (os.chmod(path, 0o700), again(path)))   # git's own files are read-only
-    rng = random.Random(7); better_from = NOW - dt.timedelta(days=7); commits, causes = [], {}; jobs = REPO / "Saved/agent_jobs"; minutes = lambda n: dt.timedelta(minutes=n); logs = 0
+    rng = random.Random(7); better_from = NOW - dt.timedelta(days=7); commits, causes = [], {}; jobs = REPO / "Saved/agent_jobs"; minutes = lambda n: dt.timedelta(minutes=n); seconds = lambda n: dt.timedelta(seconds=n); logs = 0
     codex = lambda name, at, cwd, agent, steps, end=None: write(HOME / "codex" / (name + ".jsonl"), "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in [
         {"timestamp": iso(at), "type": "session_meta", "payload": {"id": name, "timestamp": iso(at), "cwd": str(cwd), "source": {"subagent": {"thread_spawn": {"agent_path": "/root/" + agent}}} if agent else "app"}}, *steps, *([end] if end else [])]), at)
     iso = lambda t: t.isoformat().replace("+00:00", "Z")
@@ -34,6 +34,40 @@ def build():
     def claude(name, at, end, cwd, new, reused, out):
         line = lambda t, **more: json.dumps({"timestamp": iso(t), "cwd": str(cwd)} | more, separators=(",", ":")) + "\n"
         write(HOME / "claude" / (NAME + "-made-up") / (name + ".jsonl"), line(at, type="user") + line(end, type="assistant", message={"id": name, "model": "claude", "stop_reason": "end_turn", "usage": {"input_tokens": new, "cache_read_input_tokens": reused, "output_tokens": out}}), end)
+    def acts(begin, end, running=False):
+        """What an agent did between two moments, as the log tells it: thinking, writing a file, running a script."""
+        at = begin; yield "start", at, 0, ""
+        while True:
+            think, kind = rng.randint(15, 100), rng.choice(("write", "write", "run")); took = rng.randint(20, 150) if kind == "run" else 1; write_for = rng.randint(20, 90) if kind == "write" else 0
+            if at + seconds(think + write_for + took) > end: break
+            at += seconds(think); yield "thought", at, 0, ""
+            at += seconds(write_for); yield kind, at, took, rng.choice(("booking.py", "fares.py", "piers.sql", "Timetable.tsx", "SeatMap.tsx")) if kind == "write" else rng.choice(("test_booking.py", "test_booking.py", "check.py", "test_search_speed.py"))
+            at += seconds(took)
+        if running: yield "run", at, None, "check.py"
+        else: yield "end", end, 0, ""
+    def codex_acts(begin, end, running=False):
+        item = lambda at, kind, **more: {"timestamp": iso(at), "type": "response_item", "payload": {"type": kind} | more}
+        for n, (what, at, took, name) in enumerate(acts(begin, end, running)):
+            if what in ("start", "end"): yield {"timestamp": iso(at), "type": "event_msg", "payload": {"type": "task_started" if what == "start" else "task_complete"}}
+            elif what == "thought": yield item(at, "reasoning")
+            else:
+                yield item(at, "custom_tool_call", name="apply_patch" if what == "write" else "exec", call_id=str(n), input="*** Begin Patch\n*** Update File: src/%s\n" % name if what == "write" else "python tools/" + name)
+                if took is not None: yield item(at + seconds(took), "custom_tool_call_output", call_id=str(n))
+    def claude_acts(begin, end, running=False):
+        for n, (what, at, took, name) in enumerate(acts(begin, end, running)):
+            said = lambda *parts, stop=None: {"type": "assistant", "timestamp": iso(at), "message": {"id": "%s-%d" % (begin, n), "model": "claude", "stop_reason": stop, "content": list(parts), "usage": {"input_tokens": rng.randint(200, 4000), "output_tokens": 300}}}
+            if what == "start": yield {"type": "user", "timestamp": iso(at), "message": {"content": "Go on."}}
+            elif what in ("thought", "end"): yield said({"type": "text", "text": "."}, stop="end_turn" if what == "end" else None)
+            else:
+                yield said({"type": "tool_use", "id": str(at), "name": "Edit" if what == "write" else "Bash", "input": {"file_path": "src/" + name} if what == "write" else {"command": "python tools/" + name}})
+                if took is not None: yield {"type": "user", "timestamp": iso(at + seconds(took)), "message": {"content": [{"type": "tool_result", "tool_use_id": str(at)}]}}
+    def codex_log(name, begin, end, cwd, agent, parent, new, running=False):
+        steps = list(codex_acts(begin, end, running)); marks = [s["timestamp"] for s in steps]
+        for i, m in enumerate(marks[1:], 1): steps.append(used(dt.datetime.fromisoformat(m), new * i // len(marks), new * i, new * i // 200))
+        source = {"source": {"subagent": {"thread_spawn": {"agent_path": "/root/" + agent, "parent_thread_id": parent}}}} if agent else {"source": "app"}
+        write(HOME / "codex" / (name + ".jsonl"), "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in [{"timestamp": iso(begin), "type": "session_meta", "payload": {"id": name, "timestamp": iso(begin), "cwd": str(cwd)} | source}, *sorted(steps, key=lambda s: s["timestamp"])]), end)
+    def claude_log(path, spans, cwd, running=False):
+        write(HOME / "claude" / (NAME + "-made-up") / path, "".join(json.dumps(r | {"cwd": str(cwd)}, separators=(",", ":")) + "\n" for k, (a, b) in enumerate(spans) for r in claude_acts(a, b, running and k == len(spans) - 1)), spans[-1][1])
     over = lambda at: {"timestamp": iso(at), "type": "event_msg", "payload": {"type": "task_complete"}}
     for i, title in enumerate(TITLES):
         tid = "F-%03d" % (i + 1); at = NOW - dt.timedelta(days=18 - i * 0.42, hours=rng.random() * 5); late = at > better_from; left = len(TITLES) - i; folder = REPO.parent / (NAME + "-wt") / tid
@@ -64,9 +98,13 @@ def build():
             else: commits.append((min(at, NOW - minutes(30)), tid, "Merge"))
         write(REPO / ("docs/tickets/%s-%s.md" % (tid, title.lower().replace(" ", "-").replace("'", ""))), "# %s %s\n\n- **Status:** %s\n- **Assigned:** %s  **Reviewer:** %s\n" % (tid, title, status, worker, "codex" if worker == "claude" else "claude"), NOW - dt.timedelta(days=19))
     running = "F-%03d" % (len(TITLES) - 2); write(jobs / (running + "-codex-" + NOW.strftime("%Y%m%dT%H%M%SZ")) / "prompt.txt", "Build it.", NOW - minutes(9)); folder = REPO.parent / (NAME + "-wt") / running
-    codex("now", NOW - minutes(9), folder, "builder", [used(NOW - minutes(1), 88000, 910000, 7000)])
+    lead = NOW - minutes(114); codex_log("crew", lead, NOW - seconds(5), REPO, "", None, 420000, True)
+    for k, (agent, begin, end, new) in enumerate((("timetable_model", 108, 71, 160000), ("search_page", 104, 80, 90000), ("pier_photos", 101, 92, 30000), ("fare_rules", 63, 24, 210000), ("seat_map", 58, 0, 340000), ("refund_page", 31, 0, 150000))):
+        codex_log("crew%d" % k, NOW - minutes(begin), NOW - minutes(end) - seconds(9), folder if agent == "refund_page" else REPO, agent, "crew", new, not end)
     days = [NOW - dt.timedelta(days=d) for d in range(15, -1, -1)]; codex("long", days[0], REPO, "", [used(d - minutes(4), (k + 1) * 610000, (k + 1) ** 2 * 5400000, (k + 1) * 52000, limit((k - 11) * 14) if k > 11 else {}) for k, d in enumerate(days)])
-    claude("chat", NOW - minutes(200), NOW - minutes(6), REPO, 240000, 5200000, 21000)
+    claude_log("chat.jsonl", [(NOW - minutes(a), NOW - minutes(b)) for a, b in ((117, 95), (88, 60), (52, 33), (12, 0))], REPO, True)
+    for k, (title, spans) in enumerate((("Review the fare rules", ((94, 86), (59, 53), (22, 13))), ("Find slow queries", ((80, 62),)))):
+        claude_log("chat/subagents/agent-%d.jsonl" % k, [(NOW - minutes(a), NOW - minutes(b)) for a, b in spans], REPO); write(HOME / "claude" / (NAME + "-made-up") / ("chat/subagents/agent-%d.meta.json" % k), json.dumps({"description": title}), NOW)
     write(REPO / "STATE.md", "# State\nWave: Bookings\n\n**Status** Search and payment are live on the test pier. Refunds are next.\n**Remaining** Refunds, storm warnings.\n**Blockers** The owner decides which piers get the new prices.\n", NOW - minutes(50))
     write(HOME / "data/suggested_causes.json", json.dumps({"findings": causes, "not_findings": []}), NOW)
     write(HOME / "data/your-changes.json", json.dumps([{"day": str(better_from.astimezone().date()), "text": "Tickets list their tests before work starts"}]), NOW)

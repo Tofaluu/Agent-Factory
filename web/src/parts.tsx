@@ -43,6 +43,15 @@ export function Bars({ rows }: { rows: { key: string; label: ReactNode; size: nu
   </li>)}</ul>
 }
 
+/** One bar a row, made of parts that share a scale. The numbers stand beside it. */
+export function Stacks({ rows }: { rows: { key: string; label: ReactNode; text: ReactNode; parts: { name: string; tone: string; size: number; text: string }[] }[] }) {
+  const most = Math.max(1, ...rows.map(r => r.parts.reduce((n, p) => n + p.size, 0)))
+  return <ul className="stacks">{rows.map(r => <li key={r.key}><span className="name">{r.label}</span><span className="value">{r.text}</span>
+    <span className="track" aria-hidden="true">{r.parts.filter(p => p.size > 0).map(p => <i key={p.name} className={p.tone} style={{ width: (100 * p.size) / most + '%' }} title={`${p.name} ${p.text}`} />)}</span></li>)}</ul>
+}
+
+export const Legend = ({ of }: { of: [string, string][] }) => <ul className="key">{of.map(([tone, name]) => <li key={name}><i className={'dot ' + tone} />{name}</li>)}</ul>
+
 export interface Column { key: string; label: string; parts: { name: string; tone: string; size: number }[] }
 const tidy = (n: number) => { const p = 10 ** Math.floor(Math.log10(n)); return ([1, 1.5, 2, 3, 4, 5, 6, 8, 10].find(s => s * p >= n) ?? 10) * p }
 

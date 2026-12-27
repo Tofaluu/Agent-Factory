@@ -9,8 +9,8 @@ export async function ask<T>(path: string, options?: RequestInit): Promise<T> {
 
 export const put = <T,>(path: string, what?: unknown, method = 'PUT') => ask<T>(path, { method, headers: { 'content-type': 'application/json', 'x-dashboard': '1' }, body: what === undefined ? undefined : JSON.stringify(what) })
 
-/** Reads a path now and every 15 seconds; no path, no reading. While refreshing, or if a refresh fails, the last good answer stays. */
-export function useData<T>(path: string | null) {
+/** Reads a path now and every few seconds; no path, no reading. While refreshing, or if a refresh fails, the last good answer stays. */
+export function useData<T>(path: string | null, every = 15000) {
   const [got, setGot] = useState<{ path: string; text: string; data: T } | null>(null)
   const [error, setError] = useState<{ path: string; message: string } | null>(null)
   const [turn, setTurn] = useState(0)
@@ -23,9 +23,9 @@ export function useData<T>(path: string | null) {
         data => { if (!current) return; const text = JSON.stringify(data); setError(null); setGot(old => (old?.path === path && old.text === text ? old : { path, text, data })) },
         (e: Error) => { if (current) setError({ path, message: e.message }) })
     }
-    read(); const timer = setInterval(read, 15000); document.addEventListener('visibilitychange', read)
+    read(); const timer = setInterval(read, every); document.addEventListener('visibilitychange', read)
     return () => { current = false; clearInterval(timer); document.removeEventListener('visibilitychange', read) }
-  }, [path, turn])
+  }, [path, turn, every])
   return { data: got && got.path === path ? got.data : null, error: error && error.path === path ? error.message : '', again: useCallback(() => setTurn(n => n + 1), []) }
 }
 

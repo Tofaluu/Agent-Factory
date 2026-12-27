@@ -2,8 +2,7 @@
 
 - **Status:** open
 - **Kind:** medium  **Assigned:** claude  **Reviewer:** opus
-- **Way:** reviewed  **Pair:** B
-- **Depends on:** F-001, F-002
+- **Way:** reviewed
 
 ## What you will see
 

@@ -1,13 +1,12 @@
 # F-006 What happened since I last looked
 
 - **Status:** open
-- **Kind:** medium  **Assigned:** claude  **Reviewer:** none
-- **Way:** solo  **Pair:** B
-- **Depends on:** F-001, F-002
+- **Kind:** medium  **Assigned:** claude  **Reviewer:** opus
+- **Way:** reviewed
 
 ## What you will see
 
-When you come back, Now tells you in a few lines what changed while you were away.
+When you come back, Live tells you in a few lines what changed while you were away.
 
 ## How
 

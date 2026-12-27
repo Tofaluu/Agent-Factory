@@ -59,15 +59,41 @@ CREATE TABLE IF NOT EXISTS sessions (
   tool       text NOT NULL CHECK (tool IN ('codex', 'claude')),
   ticket_id  text REFERENCES tickets DEFERRABLE INITIALLY DEFERRED,
   attempt_id text REFERENCES attempts DEFERRABLE INITIALLY DEFERRED,
+  parent     text REFERENCES sessions DEFERRABLE INITIALLY DEFERRED,   -- the agent that started it
   agent      text NOT NULL,
   work       text NOT NULL CHECK (work IN ('build', 'review', 'coordinate', 'unknown')),
   model      text,
   started_at timestamptz NOT NULL,
   last_active timestamptz NOT NULL,        -- the last time it used tokens
   finished   boolean NOT NULL,             -- its log says that the turn is over
+  behind      timestamptz,                -- since when a command has been running in its background
   matched_by text NOT NULL,
   folder     text);                      -- where it worked, when that folder belongs to no ticket
 CREATE INDEX IF NOT EXISTS sessions_by_ticket ON sessions (ticket_id);
+
+-- What a session was doing from moment to moment. Inside a turn there are no gaps; between turns it waited for a person or a helper.
+CREATE TABLE IF NOT EXISTS activity (
+  session_id text NOT NULL REFERENCES sessions DEFERRABLE INITIALLY DEFERRED,
+  started_at timestamptz NOT NULL,
+  day        date NOT NULL,               -- on this PC's calendar
+  seconds    integer NOT NULL CHECK (seconds > 0),
+  kind       text NOT NULL CHECK (kind IN ('think', 'write', 'run', 'wait', 'you')),
+  name       text NOT NULL,               -- the file written or the script run, empty when unknown
+  place      text NOT NULL,               -- the folder it had last worked in
+  PRIMARY KEY (session_id, started_at));
+CREATE INDEX IF NOT EXISTS activity_by_day ON activity (day);
+
+-- Time with the ticket it went to, by the same rule as the tokens in "used".
+CREATE OR REPLACE VIEW worked AS SELECT a.*, s.tool, s.work, t.id AS ticket_id FROM activity a JOIN sessions s ON s.id = a.session_id LEFT JOIN tickets t ON t.id = coalesce(s.ticket_id, nullif(a.place, ''));
+
+-- Every command with a name, short ones too.
+CREATE TABLE IF NOT EXISTS runs (
+  session_id text NOT NULL REFERENCES sessions DEFERRABLE INITIALLY DEFERRED,
+  started_at timestamptz NOT NULL,
+  day        date NOT NULL,
+  seconds    integer NOT NULL CHECK (seconds >= 0),
+  name       text NOT NULL,
+  PRIMARY KEY (session_id, started_at, name));
 
 CREATE TABLE IF NOT EXISTS session_days (
   session_id text NOT NULL REFERENCES sessions DEFERRABLE INITIALLY DEFERRED,

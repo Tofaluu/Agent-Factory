@@ -9,6 +9,10 @@ export interface Ticket {
 }
 export interface Agent { tool: Tool; agent: string; work: string; model: string | null; ticket_id: string | null; folder: string | null; started_at: string; last_active: string }
 export interface Turn { id: string; tool: Tool; model: string | null; started_at: string; last_active: string; state: 'working' | 'yours' | 'silent' }
+export type Kind = 'think' | 'write' | 'run' | 'wait' | 'you'
+/** Moments are seconds since 1970. An act: start, end, kind, file or script. A run: start, seconds, name. Spent: minute, tokens. */
+export interface Lane { id: string; name: string; tool: Tool; lead: boolean; group: string; ticket: string | null; folder: string | null; jobs: number; acts: [number, number, Kind, string, string?][]; runs: [number, number, string][]; spent: [number, number][]; now: [string, string] | null; since: number | null }
+export interface Floor { start: number; end: number; now: boolean; lanes: Lane[] }
 export interface Limit { tool: Tool; minutes: number; used: number; resets_at: string; seen: string; runs_out: string | null }
 export interface Alert { key: string; kind: 'owner' | 'limit' | 'loop' | 'unmerged' | 'slow' | 'check' | 'conversation' | 'quiet'; about: string | null; title: string | null; level: number; detail: string | null; amount: number | null; at: string | null }
 export interface Now { tickets: Ticket[]; agents: Agent[]; turns: Turn[]; untracked: { name: string; sessions: number; last_active: string; agents: string[]; helpers: number }[]; limits: Limit[]; notify: boolean | null; attention: Alert[]; hidden: number; demo: boolean; note: Partial<Record<'Wave' | 'Status' | 'Remaining' | 'Blockers', string>>; note_at: string | null; imported_at: string | null; problem: string }
@@ -25,6 +29,7 @@ export type Tool = 'codex' | 'claude'
 export interface Story {
   ticket: Ticket; attempts: Attempt[]; commits: { sha: string; at: string; subject: string; is_merge: boolean }[]
   repeats: { topic: string; reviews: number }[]; tokens: (Tokens & { tool: Tool; work: string; sessions: number })[]
+  time: { kind: Kind; seconds: number }[]
 }
 export interface Patterns {
   weeks: { week: string; tickets: number; at_once: number }[]
@@ -34,6 +39,11 @@ export interface Patterns {
   builders: { builder: string; tickets: number; at_once: number }[]
   gaps: { reviews_in_prose: number; done_without_approval: number }[]
   checks: { suite: string; failures: number; runs: number; timeouts: number; usual_seconds: number | null }[]
+}
+export interface Times {
+  days: { day: string; kind: Kind; seconds: number }[]
+  runs: { name: string; times: number; seconds: number; usual: number; tickets: number }[]
+  tickets: { id: string; title: string; seconds: number; kinds: Partial<Record<Kind, number>> }[]
 }
 export interface Change { id: number; day: string; text: string }
 export interface Measure { key: 'at_once' | 'reviews' | 'hours' | 'tokens'; before: number | null; after: number | null; n_before: number; n_after: number; verdict: 'better' | 'worse' | 'unclear' | 'too few' }

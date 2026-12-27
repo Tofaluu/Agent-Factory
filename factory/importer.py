@@ -8,7 +8,7 @@ from . import config, schema, sessions, words
 from .rows import Rows
 
 UTC = dt.timezone.utc
-TABLES = ("tickets", "attempts", "findings", "check_results", "commits", "sessions", "session_days", "limits", "notes")
+TABLES = ("tickets", "attempts", "findings", "check_results", "commits", "sessions", "session_days", "activity", "runs", "limits", "notes")
 JOB = re.compile(r"([A-Z]+-\d+)-(.+?)(?:-\d{8}\w*)?$")                      # C-042-agy-20261213T015337Z, and some named by hand
 
 
@@ -71,21 +71,43 @@ def jobs(rows, tid, folders):
                         f("reviewer-result") if text else f("reviewer-prompt"))
 
 
+def recorded_verdicts(rows, tid):
+    """The project's own record of verdicts, which has the exact time but not the words. One that a result file already tells is left out, and so is
+    an approval right after an approval: that repeats it for a moved base."""
+    known = [a for a in rows.get("attempts").values() if a["ticket_id"] == tid and a["role"] == "review" and a["outcome"] in ("approved", "changes needed") and a["ended_at"]]; found = []
+    for folder in (config.REPO / "Saved/agent_reviews" / tid).glob("*"):
+        try: record = json.loads(read(folder / "verdict.json") or "{}")
+        except ValueError: continue                                                        # being written right now
+        if record.get("verdict") in ("approve", "changes needed"): found.append((changed(folder / "verdict.json"), changed(folder / "request.json"), folder, record))
+    for end, start, folder, record in sorted(found, key=lambda f: f[0]):
+        said = "approved" if record["verdict"] == "approve" else "changes needed"
+        same = min((a for a in known if a["outcome"] == said and abs((a["ended_at"] - end).total_seconds()) < 4 * 3600), key=lambda a: abs(a["ended_at"] - end), default=None)
+        if same: known.remove(same); continue
+        before = max((a for a in rows.get("attempts").values() if a["ticket_id"] == tid and a["role"] == "review" and a["outcome"] in ("approved", "changes needed") and a["ended_at"] and a["ended_at"] < end), key=lambda a: a["ended_at"], default=None)
+        if said == "approved" and before and before["outcome"] == "approved": continue
+        attempt(rows, "verdict/%s/%s" % (tid, folder.name), tid, "review", "", said, start, end, record.get("reviewer"), source=folder / "verdict.json")
+
+
 def written_reviews(rows, tid, text):
-    """Reviews in the ticket's own text that no result file holds: work done from an app leaves no files. Only their date is known, so each is placed at the
-    end of that day, before the merge if there was one."""
-    on_file = [(a["day"], a["outcome"]) for a in rows.get("attempts").values() if a["ticket_id"] == tid and a["role"] == "review" and a["outcome"]]
+    """Reviews in the ticket's own text that no result file holds: work done from an app leaves no files. If the verdict was recorded, its time is known.
+    Otherwise only the date is, so each is placed at the end of that day, before the merge if there was one."""
+    recorded = {key: a for key, a in rows.get("attempts").items() if key.startswith("verdict/%s/" % tid)}
+    on_file = [(a["day"], a["outcome"]) for key, a in rows.get("attempts").items() if a["ticket_id"] == tid and a["role"] == "review" and a["outcome"] and key not in recorded]
     source = rows.get("tickets")[tid]["source"]; missing = []
     for who, day, body in words.written_reviews(text):
         said, day = words.verdict(body), dt.date.fromisoformat(day)
+        if same := min((k for k, a in recorded.items() if a["outcome"] == said and abs((a["day"] - day).days) < 2), key=lambda k: (abs((recorded[k]["day"] - day).days), recorded[k]["ended_at"]), default=None):
+            a = recorded.pop(same); del rows.get("attempts")[same]; attempt(rows, written_key(tid, who, day, body), tid, "review", body, said, a["started_at"], a["ended_at"], a["actor"] or who, source=source); continue
         same = next((f for f in on_file if f[1] == said and abs((f[0] - day).days) < 2), None)           # agents write the date of another time zone now and then
         if same: on_file.remove(same)
         elif said: missing.append((who, day, body, said))
     merges = [c["at"].astimezone() for c in rows.get("commits").values() if c["ticket_id"] == tid and c["is_merge"]]
     for i, (who, day, body, said) in enumerate(missing):
         at = min([dt.datetime.combine(day, dt.time(23)).astimezone(), changed(Path(source))] + [m for m in merges if m.date() == day]) - dt.timedelta(seconds=len(missing) - i)
-        key = "%s/written/%s" % (tid, hashlib.sha256((who + str(day) + words.plain(body)[:200]).encode()).hexdigest()[:10])          # stays the same when other reviews are added
-        attempt(rows, key, tid, "review", body, said, at, at, who, source=source, day_only=True)
+        attempt(rows, written_key(tid, who, day, body), tid, "review", body, said, at, at, who, source=source, day_only=True)
+
+
+def written_key(tid, who, day, body): return "%s/written/%s" % (tid, hashlib.sha256((who + str(day) + words.plain(body)[:200]).encode()).hexdigest()[:10])          # stays the same when other reviews are added
 
 
 def git(rows, tickets):
@@ -128,7 +150,7 @@ def collect(positions, yours):
     for job in sorted((config.REPO / "Saved/agent_jobs").iterdir()):
         if (m := JOB.match(job.name)) and job.is_dir(): folders.setdefault(m[1], []).append(job)
     texts = {tid: ticket(rows, tid, path) for tid, path in tickets.items()}; worked = git(rows, tickets)
-    for tid, text in texts.items(): jobs(rows, tid, folders.get(tid, [])); written_reviews(rows, tid, text)
+    for tid, text in texts.items(): jobs(rows, tid, folders.get(tid, [])); recorded_verdicts(rows, tid); written_reviews(rows, tid, text)
     orchestrator_note(rows); suggestions(rows, yours)
     return rows, sessions.collect(rows, positions, tickets, worked)
 

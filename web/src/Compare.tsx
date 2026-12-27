@@ -5,10 +5,10 @@ import type { Change, Compared, Measure } from './types'
 import { causeWords, compact, percent, plural, shortDay } from './words'
 
 const names: Record<Measure['key'], { is: string; hint: string }> = {
-  at_once: { is: 'Passed the first review', hint: 'Tickets first reviewed in the period' },
-  reviews: { is: 'Reviews for each ticket', hint: 'Average for tickets merged in the period' },
-  hours: { is: 'First commit to merge', hint: 'Half of the merged tickets were faster than this' },
-  tokens: { is: 'New input for each ticket', hint: 'The middle one of merged tickets whose sessions are known' },
+  at_once: { is: 'Passed the first review', hint: '' },
+  reviews: { is: 'Reviews for each ticket', hint: 'average' },
+  hours: { is: 'First commit to merge', hint: 'half were faster' },
+  tokens: { is: 'New tokens for each ticket', hint: 'half used fewer' },
 }
 const found: Record<Measure['key'], [string, string]> = {
   at_once: ['More tickets pass at once', 'Fewer tickets pass at once'], reviews: ['Tickets need fewer reviews', 'Tickets need more reviews'],
@@ -49,12 +49,12 @@ export function ComparePage() {
       {error && <Waiting error={error} />}
       {data.first_day && bf < data.first_day && <p className="quiet">The records start on {shortDay(data.first_day)}, so the first period is not complete.</p>}
       <div className="scroll"><table className="compare"><thead><tr><th scope="col">Tickets</th><th scope="col">{period(bf, bt)}</th><th scope="col">{period(af, at)}</th><th scope="col">Verdict</th></tr></thead>
-        <tbody>{data.measures.map(m => <tr key={m.key}><th scope="row">{names[m.key].is}<small>{names[m.key].hint}</small></th>
+        <tbody>{data.measures.map(m => <tr key={m.key}><th scope="row">{names[m.key].is}{names[m.key].hint && <small>{names[m.key].hint}</small>}</th>
           <td data-label={period(bf, bt)}><b>{say(m.key, m.before)}</b><small>{plural(m.n_before, 'ticket')}</small></td><td data-label={period(af, at)}><b>{say(m.key, m.after)}</b><small>{plural(m.n_after, 'ticket')}</small></td>
           <td><span className={'tag ' + verdicts[m.verdict][1]}>{verdicts[m.verdict][0]}</span></td></tr>)}
-          <tr><th scope="row">Tickets merged</th><td data-label={period(bf, bt)}><b>{data.finished[0]}</b></td><td data-label={period(af, at)}><b>{data.finished[1]}</b></td><td className="quiet">how much, not how well</td></tr>
-          <tr><th scope="row">All new input</th><td data-label={period(bf, bt)}><b>{compact(data.tokens[0])}</b></td><td data-label={period(af, at)}><b>{compact(data.tokens[1])}</b></td><td className="quiet">work without a ticket too</td></tr></tbody></table></div>
-      <p className="quiet">“Better” or “worse” means that chance alone would make a difference this large less than once in twenty times. It does not prove that your change caused it: the tickets were different too.</p>
+          <tr><th scope="row">Tickets merged</th><td data-label={period(bf, bt)}><b>{data.finished[0]}</b></td><td data-label={period(af, at)}><b>{data.finished[1]}</b></td><td /></tr>
+          <tr><th scope="row">All new tokens</th><td data-label={period(bf, bt)}><b>{compact(data.tokens[0])}</b></td><td data-label={period(af, at)}><b>{compact(data.tokens[1])}</b></td><td /></tr></tbody></table></div>
+      <p className="quiet">“Better” and “worse” are unlikely to be chance, but the tickets differ too.</p>
       <Causes data={data} spans={spans} />
     </>}
     <Changes list={list.data ?? []} again={list.again} show={id => choose({ mode: String(id) })} />
@@ -65,7 +65,6 @@ function Causes({ data, spans: [bf, bt, af, at] }: { data: Compared; spans: Span
   const rows = data.causes.filter(c => c.before + c.after > 0), sum = (k: 'before' | 'after') => rows.reduce((n, c) => n + c[k], 0), all = { before: sum('before'), after: sum('after') }
   if (!rows.length) return null
   return <><h2>Why work was sent back</h2>
-    <p className="quiet">Each reason’s part of the findings: {all.before} before, {all.after} after.</p>
     <p className="legend"><span><i className="was" />{period(bf, bt)}</span><span><i />{period(af, at)}</span></p>
     <ul className="bars pairs">{rows.map(c => <li key={c.cause}><span className="name">{c.cause === 'none' ? 'No reason yet' : causeWords[c.cause]}</span>
       <span className="track" aria-hidden="true">{(['before', 'after'] as const).map(k => <i key={k} className={k === 'before' ? 'was' : ''} style={{ width: percent(c[k], all[k]) }} />)}</span>
@@ -76,7 +75,7 @@ function Changes({ list, again, show }: { list: Change[]; again: () => void; sho
   const [text, setText] = useState(''), [at, setAt] = useState(day()), [error, setError] = useState('')
   const run = (doing: Promise<unknown>, then = () => {}) => doing.then(() => { setError(''); then(); again() }, (e: Error) => setError(e.message))
   return <section><h2>What you changed</h2>
-    <p className="quiet">Note a change in how the agents work, such as a new reviewer or a new rule. Then compare the time before and after it.</p>
+    <p className="quiet">Note a new rule or reviewer, then compare before and after.</p>
     <form className="filters" onSubmit={e => { e.preventDefault(); if (text.trim()) run(put<{ id: number }>('/api/changes', { day: at, text }, 'POST').then(made => show(made.id)), () => setText('')) }}>
       <label>Change<input value={text} maxLength={200} required placeholder="Reviews by another model" onChange={e => setText(e.target.value)} /></label>
       <label>Since<input type="date" value={at} max={day()} required onChange={e => setAt(e.target.value)} /></label>
