@@ -21,7 +21,7 @@ function Turn({ a, number, changed }: { a: Attempt; number: number; changed: () 
 export function StoryPage({ id }: { id: string }) {
   const { data, error, again } = useData<Story>('/api/tickets/' + encodeURIComponent(id))
   if (!data) return <Waiting error={error} />
-  const { ticket: t, attempts, commits, repeats, tokens, time } = data, spent = time.reduce((n, x) => n + x.seconds, 0), read = tokens.reduce((n, x) => n + x.new_input, 0), inReviews = tokens.reduce((n, x) => n + (x.work === 'review' ? x.new_input : 0), 0), reviews = attempts.filter(isVerdict), back = reviews.filter(isBad).length
+  const { ticket: t, attempts, commits, repeats, tokens, time, cost } = data, spent = time.reduce((n, x) => n + x.seconds, 0), read = tokens.reduce((n, x) => n + x.new_input, 0), inReviews = tokens.reduce((n, x) => n + (x.work === 'review' ? x.new_input : 0), 0), reviews = attempts.filter(isVerdict), back = reviews.filter(isBad).length
   const unknown = attempts.filter(a => !a.outcome && a.id !== t.running_id).length, first = commits[0], merges = commits.filter(c => c.is_merge), merged = merges.at(-1)
   const events = [...attempts.filter(worthShowing).map(a => ({ at: a.ended_at ?? a.started_at ?? '', item: <Turn key={a.id} a={a} number={reviews.indexOf(a) + 1} changed={again} /> })),
     ...(first ? [{ at: first.at, item: <li key="first"><h3>Work first recorded</h3><p className="by">{when(first.at)}, {first.subject}</p></li> }] : []),
@@ -39,6 +39,7 @@ export function StoryPage({ id }: { id: string }) {
       <button type="button" className={isBad(r) ? 'bad' : 'good'} aria-label={`Review ${i + 1}, ${isBad(r) ? 'sent back' : 'approved'}`} onClick={() => jump(i + 1)}>{i + 1}<svg viewBox="0 0 16 16" aria-hidden="true"><path d={isBad(r) ? 'M6 3 2.5 6.5 6 10M3 6.5h6.5a4 4 0 0 1 0 8H7' : 'm3 8.5 3.5 3.5L13 4.5'} /></svg></button></li>)}</ol>}
     {repeats.length > 0 && <section className="note"><h2>The same problem came back</h2>{repeats.slice(0, 4).map(r => <p key={r.topic}><b>{r.topic}</b>, in {r.reviews} of {plural(reviews.length, 'review')}</p>)}</section>}
     {(spent > 0 || read > 0) && <section><h2 className="with">What it took {spent > 0 && <Legend of={time.map(x => ['k-' + x.kind, kindWords[x.kind as Kind]])} />}</h2>
+      {cost && <p>{cost}</p>}
       <Stacks rows={[...(spent ? [{ key: 'time', label: 'Time', text: span(spent), parts: time.map(x => ({ name: kindWords[x.kind as Kind], tone: 'k-' + x.kind, size: x.seconds / spent, text: span(x.seconds) })) }] : [])]} />
       {read > 0 && <p>{compact(read)} new tokens{inReviews > 0 && `, ${percent(inReviews, read)} of them in reviews`}</p>}</section>}
     <h2>What happened</h2>

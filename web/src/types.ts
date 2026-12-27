@@ -29,7 +29,7 @@ export type Tool = 'codex' | 'claude'
 export interface Story {
   ticket: Ticket; attempts: Attempt[]; commits: { sha: string; at: string; subject: string; is_merge: boolean }[]
   repeats: { topic: string; reviews: number }[]; tokens: (Tokens & { tool: Tool; work: string; sessions: number })[]
-  time: { kind: Kind; seconds: number }[]
+  time: { kind: Kind; seconds: number }[]; cost: string | null
 }
 export interface Patterns {
   weeks: { week: string; tickets: number; at_once: number }[]

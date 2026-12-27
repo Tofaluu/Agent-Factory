@@ -330,6 +330,30 @@ class Dashboard(unittest.TestCase):
         say = lambda a, b, good="more": compare.verdict(a, b, compare.mean, good); low, high = [0] * 18 + [1] * 2, [1] * 18 + [0] * 2
         self.assertEqual([say(low, high), say(high, low), say(low, high, "less"), say(low, low), say(low[:7], high), say([0, 1] * 10, [0, 1] * 9 + [1, 1])], ["better", "worse", "worse", "unclear", "too few", "unclear"])
 
+    def test_was_it_expensive(self):
+        row = lambda n, new, done=True, reviews=1, seconds=60: {"id": "T-%d" % n, "done": done, "new_input": new, "reviews": reviews, "seconds": seconds}
+        others = [row(n, n * 100) for n in range(1, 11)]; build = lambda new: [{"work": "build", "new_input": new}]
+        say = lambda mine, tokens, them=others: compare.cost([*them, mine], mine["id"], tokens)
+        self.assertEqual(say(row(99, 950, reviews=5, seconds=900), [{"work": "review", "new_input": 300}, {"work": "build", "new_input": 350}, {"work": "review", "new_input": 300}]), "Used more new tokens than 9 of 10 finished tickets, mostly in reviews, with more reviews and time than usual.")
+        self.assertEqual(say(row(99, 5000), [{"work": w, "new_input": n} for w, n in (("build", 2000), ("review", 1500), ("unknown", 1500))]), "Used more new tokens than all other finished tickets, the largest part in building.")
+        self.assertEqual(say(row(99, 550, seconds=61), build(550)), "Used a usual amount of new tokens, with more time than usual.")
+        self.assertEqual(say(row(99, 150), build(150)), "Used fewer new tokens than 9 of 10 finished tickets.")
+        self.assertEqual(say(row(99, 5000, done=False), build(5000)), "So far, used more new tokens than all finished tickets, mostly in building."); self.assertEqual(say(row(99, 150, done=False), build(150)), "So far, used fewer new tokens than 9 of 10 finished tickets.")
+        unfinished, unknown = [row(n, 9, done=False) for n in range(20, 30)], [row(n, None) for n in range(30, 40)]
+        self.assertEqual((say(row(99, 5000), build(5000), others[:7] + unfinished + unknown), say(row(99, None), [])), (None, None)); self.assertIsNotNone(say(row(99, 5000), build(5000), others[:8]))
+        self.assertIsNone(self.story("C-001")["cost"])                                # one finished ticket is too few
+
+    def test_a_ticket_beside_eight_finished_ones(self):
+        files = [REPO / ("docs/tickets/C-0%d-x.md" % n) for n in range(11, 19)] + [ROOT / ("claude/x-Game-wt-C-0%d/old%d.jsonl" % (n, n)) for n in range(11, 19)]
+        try:
+            for n in range(11, 19): ticket("C-0%d" % n, "Old", "done"); write(files[n - 3], lines(said(stamp(100), "m1", n, 1, REPO.parent / ("Game-wt/C-0%d" % n))))
+            importer.run(); self.assertEqual(self.story("C-001")["cost"], "So far, used more new tokens than all finished tickets, mostly in other work.")
+            self.assertEqual(self.story("C-011")["cost"], None); self.assertIsNone(self.story("C-002")["cost"])          # seven others; and its own sessions are not known
+        finally:
+            for f in files: f.unlink(missing_ok=True)
+            with psycopg.connect(config.database()) as db: db.execute("DELETE FROM log_positions WHERE path LIKE '%old__.jsonl'")
+            importer.run()
+
     def test_pages_and_limits(self):
         for path in ("/api/patterns", "/api/costs?days=30", "/api/health"): self.assertEqual(self.app.get(path).status_code, 200, path)
         self.assertEqual((self.app.get("/api/tickets/X-9").status_code, self.app.get("/api/tickets/C%00").status_code, self.app.get("/api/costs?days=0").status_code), (404, 404, 422))

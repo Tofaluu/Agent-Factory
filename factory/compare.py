@@ -1,4 +1,4 @@
-"""Two periods side by side. It calls a difference better or worse only when chance would rarely make one as large."""
+"""Two periods side by side, and one ticket beside the finished ones. It calls a difference better or worse only when chance would rarely make one as large."""
 import random
 from statistics import mean, median
 
@@ -35,3 +35,29 @@ def measures(tickets, before, after):
         out.append({"key": key, "before": float(sum_up(a)) if a else None, "after": float(sum_up(b)) if b else None, "n_before": len(a), "n_after": len(b), "verdict": verdict(a, b, sum_up, good)})
     finished = [sum(inside(merged(t), span) for t in tickets) for span in (before, after)]
     return out, finished
+
+UNUSUAL = 8                                                               # more or less than this many of ten finished tickets is worth saying
+PARTS = {"review": "in reviews", "build": "in building", "coordinate": "in the main conversation", "unknown": "in other work"}
+
+
+def tenths(mine, others):
+    """More, and less, than how many of ten others. Rounded down, so 10 is all of them. Nothing when there is too little to compare."""
+    if not mine or len(others) < FEWEST: return None
+    return 10 * sum(o < mine for o in others) // len(others), 10 * sum(o > mine for o in others) // len(others)
+
+
+def cost(tickets, tid, tokens):
+    """One sentence on what a ticket took beside the finished ones, or None. tokens: its own, by kind of work."""
+    mine = next(t for t in tickets if t["id"] == tid); finished = [t for t in tickets if t["done"] and t["id"] != tid]
+    rank = lambda key: tenths(mine[key], [t[key] for t in finished if t[key]])
+    if not (place := rank("new_input")): return None
+    more, less = place; group = "finished tickets"; other = "other " if mine["done"] else ""
+    of = lambda n: "all %s%s" % (other, group) if n == 10 else "%d of 10 %s" % (n, group)
+    if more >= UNUSUAL:
+        work = {}
+        for u in tokens: work[u["work"]] = work.get(u["work"], 0) + u["new_input"]
+        part = max(work, key=work.get); say = "more new tokens than %s, %s %s" % (of(more), "mostly" if 2 * work[part] > mine["new_input"] else "the largest part", PARTS[part])
+    elif less >= UNUSUAL: say = "fewer new tokens than " + of(less)
+    else: say = "a usual amount of new tokens"
+    also = [name for key, name in (("reviews", "reviews"), ("seconds", "time")) if (r := rank(key)) and r[0] >= UNUSUAL]
+    return ("Used " if mine["done"] else "So far, used ") + say + (", with more %s than usual" % " and ".join(also) if also else "") + "."
