@@ -6,14 +6,13 @@ They are the builds of github.com/zonkyio/embedded-postgres-binaries. Nothing is
 import hashlib
 import io
 import logging
+import os
 import platform
 import shutil
 import sys
 import tarfile
-import tempfile
 import urllib.request
 import zipfile
-from pathlib import Path
 
 from . import config
 
@@ -75,8 +74,10 @@ def fetch(url):
 def unpack(package, to):
     """The package is a zip with a tar in it. Each start unpacks into a folder of its own, which gets its name
     last: half of one is never used, also when the dashboard and the demo both start for the first time."""
-    to.parent.mkdir(parents=True, exist_ok=True)
-    part = Path(tempfile.mkdtemp(prefix="unpacking-", dir=to.parent))
+    # Not tempfile.mkdtemp: only its owner may open that, and PostgreSQL gives up an administrator's rights before it starts.
+    part = to.with_name(f"unpacking-{os.getpid()}")
+    shutil.rmtree(part, ignore_errors=True)
+    part.mkdir(parents=True)
     with zipfile.ZipFile(io.BytesIO(package)) as outer:
         inner = next(name for name in outer.namelist() if name.endswith(".txz"))
         with outer.open(inner) as stream, tarfile.open(fileobj=io.BytesIO(stream.read()), mode="r:xz") as tar:

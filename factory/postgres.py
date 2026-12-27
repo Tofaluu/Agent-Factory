@@ -92,7 +92,9 @@ def tool(name, *args, check=True):
         out.seek(0)
         said = out.read().decode(errors="replace")
     if check and done.returncode:
-        raise RuntimeError(f"{name}: {said.strip()[-600:]}")
+        raise RuntimeError(
+            f"{name}: {said.strip()[-600:] or f'ended with code {done.returncode:#x} and no message'}"
+        )
     return done.returncode
 
 
