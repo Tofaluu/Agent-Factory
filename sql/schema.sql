@@ -86,15 +86,15 @@ CREATE INDEX IF NOT EXISTS activity_by_day ON activity (day);
 -- Time with the ticket it went to, by the same rule as the tokens in "used".
 CREATE OR REPLACE VIEW worked AS SELECT a.*, s.tool, s.work, t.id AS ticket_id FROM activity a JOIN sessions s ON s.id = a.session_id LEFT JOIN tickets t ON t.id = coalesce(s.ticket_id, nullif(a.place, ''));
 
--- Every command with a name, short ones too.
+-- Every command that runs something with a name, short ones too. How its time was shared among several scripts is not known.
 CREATE TABLE IF NOT EXISTS runs (
   session_id text NOT NULL REFERENCES sessions DEFERRABLE INITIALLY DEFERRED,
   started_at timestamptz NOT NULL,
   day        date NOT NULL,
+  number     integer NOT NULL,
   seconds    integer NOT NULL CHECK (seconds >= 0),
-  estimated  boolean NOT NULL,            -- it was one of several in a command, whose time was split
-  name       text NOT NULL,
-  PRIMARY KEY (session_id, started_at, name));
+  names      text[] NOT NULL,
+  PRIMARY KEY (session_id, number));
 
 CREATE TABLE IF NOT EXISTS session_days (
   session_id text NOT NULL REFERENCES sessions DEFERRABLE INITIALLY DEFERRED,

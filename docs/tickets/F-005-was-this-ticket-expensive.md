@@ -1,6 +1,6 @@
 # F-005 Was this ticket expensive?
 
-- **Status:** review
+- **Status:** done
 - **Kind:** medium  **Assigned:** claude  **Reviewer:** opus
 - **Way:** reviewed
 

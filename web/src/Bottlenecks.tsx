@@ -36,9 +36,11 @@ function Time({ days }: { days: number }) {
     <Stacks rows={sum.map(({ k, n }) => ({ key: k, label: <><i className={'dot k-' + k} />{kindWords[k]}</>, text: `${span(n)}, ${percent(n, all)}`, parts: [{ name: kindWords[k], tone: 'k-' + k, size: n, text: span(n) }] }))} />
     {days > 1 && <><h2>By day</h2><Columns columns={byDay([...new Set(data.days.map(d => d.day))], day => used.map(k => ({ name: kindWords[k], tone: 'k-' + k, size: (at.get(day + k) ?? 0) / 3600 })))} format={n => (n ? (n % 1 ? span(n * 3600) : n + ' h') : '0')} title="Time by day" /></>}
     <div className="two">
-      <section><h2>What took the most time</h2>{data.runs.length ? <><Bars rows={data.runs.slice(0, 10).map(r => ({ key: r.name, label: r.name || 'Code without a name', size: r.seconds, tone: 'k-run', text: `${r.about ? '~' : ''}${span(r.seconds)}, ${r.times}×` }))} />{data.runs.slice(0, 10).some(r => r.about) && <p className="quiet">~ partly estimated</p>}</> : <p>Nothing over a minute.</p>}</section>
+      <section><h2>Commands that took the most time</h2>{data.runs.length ? <Stacks rows={data.runs.map(r => ({ key: r.names.join(), label: <span title={r.names.join(', ')}>{r.names.slice(0, 3).join(', ')}{r.names.length > 3 && ` and ${r.names.length - 3} more`}</span>, text: `${span(r.seconds)}, ${r.times}×`, parts: [{ name: 'Running', tone: 'k-run', size: r.seconds, text: span(r.seconds) }] }))} /> : <p>Nothing over a minute.</p>}</section>
       <section><h2>Tickets that took the longest</h2>{data.tickets.length ? <Stacks rows={data.tickets.map(t => ({ key: t.id, label: <><a href={'#/t/' + t.id}>{t.id}</a> {t.title}</>, text: span(t.seconds), parts: kinds.map(k => ({ name: kindWords[k], tone: 'k-' + k, size: t.kinds[k] ?? 0, text: span(t.kinds[k] ?? 0) })) }))} /> : <p>No work on a ticket.</p>}</section>
     </div>
+    <h2>Run again and again</h2>
+    {data.often.length ? <Bars rows={data.often.map(r => ({ key: r.name, label: r.name, size: r.times, tone: 'k-run', text: `${r.times}×` }))} /> : <p>Nothing ran twice.</p>}
   </>
 }
 

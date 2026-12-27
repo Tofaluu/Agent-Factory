@@ -5,7 +5,7 @@ from . import activity, config
 
 
 FOLDER = re.compile(re.escape(config.TREES.name).encode() + rb"[\\/]+([A-Za-z0-9](?:[\w-]*\w)?)"); FILE = re.compile(rb"docs[\\/]+tickets[\\/]+([A-Z]+-\d+)-")
-READER = 21                                                                       # raise it when a log should be read again from its start
+READER = 22                                                                       # raise it when a log should be read again from its start
 
 
 STAMP = re.compile(rb'"timestamp":"([^"]+)"')
@@ -180,7 +180,7 @@ def every_log():
 def collect(rows, positions, tickets, worked):
     """A session belongs to a ticket if it ran in the ticket's worktree, or if its agent's name ends in the ticket's number and only one
     ticket with that number was being worked on. The rest is shared or not matched, and says so."""
-    numbers = {}; moved = {}; starts = {}; launched = []; by_hand = []; ran = {}
+    numbers = {}; moved = {}; starts = {}; launched = []; by_hand = []
     for t in tickets: numbers.setdefault(t.split("-")[1].lstrip("0"), set()).add(t)
     for key, a in rows.get("attempts").items():
         if a["started_at"] and not a["day_only"]: starts.setdefault(a["ticket_id"], []).append((a["started_at"], key, a["role"]))
@@ -219,25 +219,13 @@ def collect(rows, positions, tickets, worked):
         key = key_of(path, s); parent = parent_of(path, s); launched += [(t, key) for t in s.get("launched", ())]
         if s.get("by_hand"): by_hand.append((key, at.timestamp()))
         for start, end, kind, name, place in s.get("acts", ()): rows.put("activity", (key, start), session_id=key, started_at=moment(start), day=moment(start).astimezone().date(), seconds=end - start, kind=kind, name=name, place=place)
-        ran[key] = s.get("runs", ())
+        for i, (start, took, names) in enumerate(s.get("runs", ())): rows.put("runs", (key, i), session_id=key, number=i, started_at=moment(start), day=moment(start).astimezone().date(), seconds=took, names=sorted(names))
         rows.put("sessions", key, id=key, parent=parent, tool=tool, ticket_id=tid, attempt_id=attempt, agent=agent or ("codex" if tool == "codex" else "claude"), work=work,
                  model=s.get("model"), started_at=at, last_active=max(at, dt.datetime.fromisoformat(s.get("last", s["at"]).replace("Z", "+00:00"))), finished=bool(s.get("done")), behind=moment(max(b[2] for b in s["bg"].values())) if s.get("bg") else None, matched_by=how, folder=folder)
         for day, whole in s["days"].items():
             parts = s.get("parts", {}).get(day, {}) if not tid and not folder else {}
             for t, (new_input, reused, output) in [*parts.items(), ("", [n - sum(p[i] for p in parts.values()) for i, n in enumerate(whole)])]:
                 if new_input or reused or output: rows.put("session_days", (key, day, t), session_id=key, day=day, place=t, new_input=max(0, new_input), reused_input=max(0, reused), output=max(0, output))
-    alone = {}
-    for runs in ran.values():
-        for _, took, name in runs:
-            if took is not None and name != activity.TOGETHER: alone.setdefault(name, []).append(took)
-    for key, runs in ran.items():
-        several = {}
-        for start, took, name in runs:
-            if took is None: several.setdefault(start, []).append(name)
-            elif name != activity.TOGETHER: rows.put("runs", (key, start, name), session_id=key, started_at=moment(start), day=moment(start).astimezone().date(), seconds=took, name=name, estimated=False)
-        for start, whole, name in runs:
-            if name == activity.TOGETHER:
-                for n, took in activity.split(whole, several.pop(start, [""]), alone).items(): rows.put("runs", (key, start, n), session_id=key, started_at=moment(start), day=moment(start).astimezone().date(), seconds=took, name=n, estimated=True)
     for key, at in by_hand: rows.get("sessions")[key]["parent"] = started_by(rows, key, at, launched)
     for row in rows.get("sessions").values():
         if row["parent"] not in rows.get("sessions"): row["parent"] = None

@@ -51,10 +51,11 @@ function Details({ lane, at }: { lane: Lane; at: number }) {
 }
 
 const share = (lanes: Lane[], at: number) => kinds.map(k => [k, lanes.reduce((n, l) => n + l.acts.reduce((m, a) => m + (a[2] === k ? Math.max(0, Math.min(a[1], at) - a[0]) : 0), 0), 0)] as const).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1])
-function again(lanes: Lane[], at: number) {
-  const seen = new Map<string, { name: string; times: number; seconds: number; shared: boolean }>()
-  for (const l of lanes) for (const [t, s, name] of l.runs) if (t < at) { const r = seen.get(name) ?? { name, times: 0, seconds: 0, shared: false }; r.times++; if (s === null) r.shared = true; else r.seconds += Math.min(s, at - t); seen.set(name, r) }
-  return [...seen.values()].filter(r => r.times > 1).sort((a, b) => b.times - a.times || b.seconds - a.seconds)
+/** What ran more than once, without what takes no time worth a thought. */
+function again(lanes: Lane[], at: number, worth = 0) {
+  const seen = new Map<string, { name: string; times: number; seconds: number }>()
+  for (const l of lanes) for (const [t, s, names] of l.runs) if (t < at) for (const name of names) { const r = seen.get(name) ?? { name, times: 0, seconds: 0 }; r.times++; r.seconds += Math.min(s, at - t); seen.set(name, r) }
+  return [...seen.values()].filter(r => r.times > 1 && r.seconds >= worth).sort((a, b) => b.times - a.times || b.seconds - a.seconds)
 }
 /** Round moments to mark, at most seven. */
 function ticks(start: number, end: number) {
@@ -91,7 +92,7 @@ export function LivePage({ data, again: reload }: { data: Now; again: () => void
   const lanes = f.lanes, groups = [...new Set(lanes.map(l => l.group))], count = lanes.filter(l => working(l, moment, live)).length
   const waits = live ? lanes.filter(l => l.lead && (l.now?.[0] === 'yours' || l.now?.[0] === 'you')) : []
   const newest = waits.filter(l => !lanes.some(o => o.lead && o.tool === l.tool && o !== l && (o.now?.[0] !== 'yours' || (o.since ?? 0) > (l.since ?? 0)))).map(l => l.name.replace(/ \d+$/, ''))
-  const time = share(lanes, moment), tokens = lanes.map(l => ({ l, n: spent(l, moment) })).filter(x => x.n > 0).sort((a, b) => b.n - a.n), runs = again(lanes, moment)
+  const time = share(lanes, moment), tokens = lanes.map(l => ({ l, n: spent(l, moment) })).filter(x => x.n > 0).sort((a, b) => b.n - a.n), runs = again(lanes, moment, 60)
   const place = (100 * (moment - f.start)) / (f.end - f.start || 1)
   return <>
     <div className="top"><div><h1>{!lanes.length ? 'Nobody worked here' : count ? `${plural(count, 'agent')} working` : live ? 'Nobody is working' : 'Nobody was working'}</h1>
@@ -135,7 +136,7 @@ export function LivePage({ data, again: reload }: { data: Now; again: () => void
     {lanes.length > 0 && <div className="three">
       <Chart title="Where time goes" empty="Nothing yet" rows={time.map(([k, n]) => ({ key: k, name: kindWords[k], size: n, text: span(n), tone: 'k-' + k }))} />
       <Chart title="Most tokens" empty="Nothing yet" rows={tokens.slice(0, 5).map(({ l, n }) => ({ key: l.id, name: l.name + (l.ticket ? l.name.includes(l.ticket) ? '' : ' ' + l.ticket : l.about ? ', ' + l.about : ''), size: n, text: compact(n) }))} />
-      <Chart title="Done again and again" empty="Nothing ran twice" rows={runs.slice(0, 5).map(r => ({ key: r.name, name: r.name, size: r.times, text: `${r.times}×${r.seconds ? `, ${span(r.seconds)}${r.shared ? '+' : ''}` : ''}`, tone: 'k-run' }))} />
+      <Chart title="Run again and again" empty="Nothing worth a look" rows={runs.slice(0, 5).map(r => ({ key: r.name, name: r.name, size: r.times, text: `${r.times}×`, tone: 'k-run' }))} />
     </div>}
     {tip.text && <div className="hint" style={{ left: Math.min(tip.x + 12, innerWidth - 260), top: tip.y + 16 }}>{tip.text}</div>}
   </>

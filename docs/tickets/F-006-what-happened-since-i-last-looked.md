@@ -1,6 +1,6 @@
 # F-006 What happened since I last looked
 
-- **Status:** review
+- **Status:** done
 - **Kind:** medium  **Assigned:** claude  **Reviewer:** opus
 - **Way:** reviewed
 

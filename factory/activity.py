@@ -1,7 +1,7 @@
 """What an agent was doing, second by second: thinking, writing, running something, or waiting. Read from the times in the session logs.
 Kept are times, kinds and the names of files and scripts, never what was said.
 
-A session's state holds: acts [start, end, kind, name, folder it worked in] without gaps inside a turn; runs [start, seconds, name], one for each script. Of several in one command only the time of all is known: they have none, and TOGETHER has it;
+A session's state holds: acts [start, end, kind, name, folder it worked in] without gaps inside a turn; runs [start, seconds, names of the scripts], one for each command. How a command's time was shared among its scripts is not known, so nothing here says it;
 open, the calls without an answer yet; left, the commands Codex left running, by number, with start, name and when it was last heard of; bg, commands left running in the background, with start, name and until when to believe it; launched, when it started another agent from the command line."""
 import datetime as dt, re
 
@@ -13,7 +13,7 @@ OTHERS = [(re.compile(p, re.I), name) for p, name in ((r"\bnpm(?:\.cmd)? (?:run 
           (r"\bblender(?:\.exe)?[\"'`]*\s+(?:\S+\.blend\S*\s+)?(?:-b|--background|-P|--python)\b", "Blender"), (r"\bgit push\b", "git push"))]
 INLINE = re.compile(r"(?<![.\w-])python3?(?:\.exe)?[\"']?\s+(?:-\S+\s+)*-c?\s")                        # code given on the spot, which has no name
 GIVEN = re.compile(r"<<-?\s*[\"']?(\w+)[\"']?([^\n]*)\n.*?\n\s*\1\b|@'\r?\n.*?\n'@|@\"\r?\n.*?\n\"@", re.S)                       # a text inside a command: what it mentions was not run
-LAUNCH = re.compile(r"\bcodex(?:\.cmd|\.exe)?[\"']? (?:-\S+ )*exec\b"); TOGETHER = "Several in one command"
+LAUNCH = re.compile(r"\bcodex(?:\.cmd|\.exe)?[\"']? (?:-\S+ )*exec\b")
 LEFT = re.compile(r"\bcell ID (\w+)|\bsession_id\W{1,6}(\d+)|\bsession ID (\d+)"); ASKED = re.compile(r"\bcell_id\W{1,6}(\w+)|\bsession_id\D{0,3}(\d+)")
 PATCHED = re.compile(r"\*\*\* (?:Update|Add) File: ([^\n\\]+(?:\\(?!n)[^\n\\]+)*)"); POURED = re.compile(r"""(?:\bcat|\btee)\s*>+\s*["']?([^\s"'<>|;]+)["']?\s*<<""")
 
@@ -92,7 +92,7 @@ def called(state, at, key, kind, names, size, launched=False, again=None):
     if launched: state.setdefault("launched", []).append(at)
 
 
-def timed(state, start, name): return next((r for r in reversed(state.get("runs", ())) if r[0] == start and r[1] is not None and r[2] in (name, TOGETHER)), None)
+def ran(state, start, name): return next((r for r in reversed(state.get("runs", ())) if r[0] == start and label(r[2]) == name), None)
 
 
 def returned(state, at, key):
@@ -100,10 +100,8 @@ def returned(state, at, key):
     if key not in state.get("open", {}): return None
     start, kind, name, first, names = state["open"].pop(key); state["mark"] = at
     if kind == "run" and name:
-        runs = state.setdefault("runs", [])
-        if first and (old := timed(state, first, name)): old[1] = max(old[1], min(at - first, 7200))
-        elif len(names) < 2: runs.append([start, at - start, name])
-        else: runs += [[start, None, n] for n in names] + [[start, at - start, TOGETHER]]
+        if first and (old := ran(state, first, name)): old[1] = max(old[1], min(at - first, 7200))
+        else: state.setdefault("runs", []).append([start, at - start, [n for n in names if n]])
     if at - start >= SHORT or kind == "write": put(state, state["upto"], start, "think"); put(state, start, at, kind, name)
     return start, name
 
@@ -122,22 +120,9 @@ def asks_for(state, at, given):
     return next((k[:2] for k in known if at - k[2] <= 900), None)
 
 
-def split(whole, names, alone):
-    """An estimate of how a command's time went to its scripts: by how long each usually takes alone, and never more than it ever took
-    alone. alone: the seconds of each script's own runs. What is left over goes to those that are not known, or to code without a name."""
-    middle = lambda found: sorted(found)[len(found) // 2]; usual = middle([n for found in alone.values() for n in found] or [1]); known = {n: alone[n] for n in names if len(alone.get(n, ())) > 2}
-    weight = {n: max(1, middle(known[n]) if n in known else usual) for n in names}; out = {}; left = whole
-    while weight:
-        share = left / sum(weight.values()); full = [n for n in weight if n in known and weight[n] * share > max(known[n])]
-        if not full: out |= {n: round(w * share) for n, w in weight.items()}; left = 0; break
-        for n in full: out[n] = max(known[n]); left -= out[n]; del weight[n]
-    if left > 0: out[""] = out.get("", 0) + round(left)
-    return out
-
-
 def ran_behind(state, at, start, name):
     """A command in the background ended. It counts in full, and while nobody was at work in front of it, it is what the agent did."""
-    if name and (run := timed(state, start, name)): run[1] = at - start
+    if name and (run := ran(state, start, name)): run[1] = at - start
     if not state.get("turn"): put(state, state.get("upto", start), at, "run", name)
 
 

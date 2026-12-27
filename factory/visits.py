@@ -19,19 +19,27 @@ def picture(tickets, tokens, imported):
 def rested(old, now): return now - old["seen"]["at"] > AWAY
 
 
+def unread(old):
+    """Where the next note begins: where the last one did, if it had something to tell and was not read, or at the end of the last visit."""
+    return old["before"] if old.get("before") and told(old["before"], old["after"] or old["seen"], old["seen"]) else old["seen"]
+
+
 def visit(old, seen, done=False, now=None):
     """What to keep when the reader is here. before and after: around the time they were away. after waits for the first import
     since they came back, so that it has all of that time and little of this visit. done: they have read the note."""
     now = now or int(time.time()); new = {"seen": seen | {"at": now}, "before": None, "after": None, "back": now}
     if done or not old: return new
-    if rested(old, now): return new | {"before": old["seen"]}
+    if rested(old, now): return new | {"before": unread(old)}
     return new | {"before": old["before"], "after": old["after"] or (seen if old["before"] and seen["imported"] >= old["back"] else None), "back": old["back"]}
 
 
 def news(old, seen, now=None):
     """Each ticket once, under the most important thing that happened to it. None when nothing did."""
-    then, after = (None, None) if not old else (old["seen"], seen) if rested(old, now or int(time.time())) else (old["before"], old["after"] or seen)
-    if not then: return None
+    then, after = (None, None) if not old else (unread(old), seen) if rested(old, now or int(time.time())) else (old["before"], old["after"] or seen)
+    return told(then, after, seen) if then else None
+
+
+def told(then, after, seen):
     out = {"waiting": [], "merged": [], "sent_back": [], "started": []}
     for tid, (state, merged, back) in after["tickets"].items():
         if tid not in seen["tickets"]: continue

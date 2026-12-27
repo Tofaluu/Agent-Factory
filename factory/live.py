@@ -59,7 +59,7 @@ class Floor:
             name = p["tool"].title() if first else named(p); key = p["id"] if first else (top["id"], name, p["ticket"], p["about"])
             while key in lanes and p["acts"] and lanes[key]["acts"] and p["acts"][0][0] < lanes[key]["acts"][-1][1] and lanes[key]["acts"][0][0] < p["acts"][-1][1]: key = (key, "beside")          # both at once: two lanes
             l = lanes.setdefault(key, {"id": p["id"], "name": name, "tool": p["tool"], "lead": first, "group": top["id"], "ticket": p["ticket"], "folder": p["folder"], "about": p["about"], "jobs": 0, "acts": [], "runs": [], "spent": [], "now": None, "since": None})
-            l["jobs"] += 1; l["acts"] += p["acts"]; l["acts"].sort(); l["runs"] += [[r[0], r[1] and min(r[1], end - r[0]), r[2]] for r in p["state"].get("runs", ()) if start <= r[0] < end and r[2] not in ("", activity.TOGETHER)]; l["spent"] += [t for t in p["state"].get("spent", ()) if start - 59 <= t[0] < end]
+            l["jobs"] += 1; l["acts"] += p["acts"]; l["acts"].sort(); l["runs"] += [[r[0], min(r[1], end - r[0]), r[2]] for r in p["state"].get("runs", ()) if start <= r[0] < end]; l["spent"] += [t for t in p["state"].get("spent", ()) if start - 59 <= t[0] < end]
             if p["going"]: l["now"], l["since"] = p["going"][-1][2:], p["going"][-1][0]
             elif first and end >= now and not l["now"]: l["now"], l["since"] = ["helpers" if p["id"] in busy else "yours", ""], p["state"].get("upto")
         groups = {l["group"] for l in lanes.values()}
@@ -73,7 +73,7 @@ class Floor:
         for p in sorted(people.values(), key=lambda p: p["state"]["at"]):
             if lead(p) is p and not p["parent"] and p["agent"] == p["tool"] and activity.seconds(p["state"]["at"]) < end and p["state"].get("seen", 0) > end - 86400: talks.setdefault(p["tool"], []).append(p["id"])
         for l in order:
-            if l["lead"] and l["id"] in talks.get(l["tool"], ()) and (n := talks[l["tool"]].index(l["id"])): l["name"] += " %d" % (n + 1)
+            if l["lead"] and sum(o["lead"] and o["tool"] == l["tool"] for o in order) > 1 and l["id"] in talks.get(l["tool"], ()) and (n := talks[l["tool"]].index(l["id"])): l["name"] += " %d" % (n + 1)
         return order
 
 

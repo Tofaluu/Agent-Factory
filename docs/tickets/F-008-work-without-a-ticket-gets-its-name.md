@@ -1,6 +1,6 @@
 # F-008 Work without a ticket gets its name
 
-- **Status:** review
+- **Status:** done
 - **Kind:** hard  **Assigned:** claude  **Reviewer:** opus
 - **Way:** reviewed
 

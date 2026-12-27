@@ -2,8 +2,8 @@
 
 Wave: Sprint 1, see what the factory is doing
 
-### The live view is built
+### Sprint 1 is done
 
-**Status** Live, Tickets, Bottlenecks and Compare replace the six old pages. F-003, F-004 and F-007 are part of it.
-**Remaining** An independent review of the live view, then F-005, F-006 and F-008.
+**Status** Live, Tickets, Bottlenecks and Compare replace the six old pages. F-003 to F-008 are done.
+**Remaining** F-001 (more than one project) and F-002 (compare two ways of working), later.
 **Blockers** None.

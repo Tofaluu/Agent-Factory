@@ -138,7 +138,7 @@ def costs(days: int = Query(30, ge=1, le=3650)): return {part: ask("costs_" + pa
 
 
 @app.get("/api/time")
-def times(days: int = Query(7, ge=1, le=3650)): return {part: ask("time_" + part, days=days, today=dt.date.today()) for part in ("days", "runs", "tickets")}
+def times(days: int = Query(7, ge=1, le=3650)): return {part: ask("time_" + part, days=days, today=dt.date.today()) for part in ("days", "runs", "often", "tickets")}
 
 
 @app.get("/api/reasons")
