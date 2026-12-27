@@ -11,7 +11,19 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from factory import activity, claude_log, codex_log, conclusions, config, fetched, sessions, trouble, words
+from factory import (
+    activity,
+    claude_log,
+    codex_log,
+    commands,
+    conclusions,
+    config,
+    fetched,
+    sessions,
+    state,
+    trouble,
+    words,
+)
 from factory.state import step
 
 NOON = "2026-01-05T12:%02d:00Z"
@@ -238,7 +250,7 @@ class Trouble(unittest.TestCase):
 class Conclusions(unittest.TestCase):
     def command(self, name, seconds, failed=0, failed_seconds=0):
         return {
-            "names": [name],
+            "name": name,
             "times": 9,
             "seconds": seconds,
             "known": 9,
@@ -255,8 +267,53 @@ class Conclusions(unittest.TestCase):
         tickets = [{"id": "A-1", "seconds": 5000}, {"id": "A-2", "seconds": 7000}]
         found = conclusions.draw(commands, tickets)
         self.assertEqual([f["kind"] for f in found], ["slow", "again", "failing"])
-        self.assertEqual((found[1]["id"], found[2]["names"], found[2]["seconds"]), ("A-2", ["bad.py"], 1500))
+        self.assertEqual((found[1]["id"], found[2]["name"], found[2]["seconds"]), ("A-2", "bad.py", 1500))
         self.assertEqual(conclusions.draw([], []), [])
+
+    def test_a_script_is_found_in_all_its_commands_and_no_hour_counts_twice(self):
+        def row(names, seconds, failed=0):
+            return dict(names=names, times=1, seconds=seconds, known=1, failed=failed, failed_seconds=0)
+
+        rows = [
+            row(["check.py"], 100),
+            row(["check.py", "git push"], 300, 1),
+            row(["a.py", "check.py"], 200),
+            row(["wait.sh"], 350),
+            row(["git push"], 10),
+            row([], 999),
+        ]
+        found = commands.by_script(rows)
+        self.assertEqual(
+            [(c["name"], c["times"], c["seconds"], c["failed"], c["mixed"]) for c in found],
+            [
+                ("check.py", 3, 600, 1, True),
+                ("wait.sh", 1, 350, 0, False),
+                ("git push", 1, 10, 0, False),
+            ],
+        )
+
+    def test_a_helper_is_known_by_what_it_was_asked(self):
+        for text, said in (
+            ("Rate a software project honestly. You did not build it.", "Rate a software project honestly"),
+            (
+                "You are an independent code reviewer. You did not write it. Find real mistakes: x.",
+                "Find real mistakes",
+            ),
+            (
+                "You are the reviewer of ticket A-7 (gift cards) for the shop. Try hard.",
+                "Reviewer of ticket A-7 (gift cards) for the shop",
+            ),
+            (
+                "Build ticket F-6 in the git worktree C:\\Users\\me\\F-6 (branch F-6). Read README.md first.",
+                "Build ticket F-6 (branch F-6)",
+            ),
+            ("Read README.md first. It is an app. Fix the two lamps.", "Fix the two lamps"),
+            ("You are a blind judge. Folder: C:/x/y . Judge the packets now.", "Judge the packets now"),
+            ("", None),
+        ):
+            known = {}
+            state.tasked(known, text)
+            self.assertEqual(known.get("task"), said)
 
 
 class Fetching(unittest.TestCase):

@@ -166,7 +166,7 @@ def add(lane, worker, start, end):
     state = worker.state
     lane.jobs += 1
     lane.goal, lane.step, lane.round = worker.goal, step(state), worker.round
-    lane.note = state.get("note")
+    lane.note = state.get("note") or state.get("task")
     lane.acts = sorted(lane.acts + worker.acts)
     ran = [
         [at, min(took, end - at), names, bad]

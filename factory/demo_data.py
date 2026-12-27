@@ -209,7 +209,7 @@ class Harbour:
             says="I'll put the finished parts together and check them.",
         )
         write(HOME / "codex/crew.jsonl", lead.text(), NOW)
-        names = {"id": "crew", "thread_name": "Refunds and the new seat map"}
+        names = {"id": "crew", "thread_name": "Holidays and the new seat map"}
         write(HOME / "session_index.jsonl", json.dumps(names) + "\n", NOW)
         ticket = "F-%03d" % (len(TITLES) - 2)
         write(JOBS / f"{ticket}-codex-{NOW:%Y%m%dT%H%M%SZ}" / "prompt.txt", "Build it.", ago(9))
@@ -219,10 +219,16 @@ class Harbour:
             ("pier_photos", 101, 92, 30_000, "I'll shrink the pier photos so the page loads faster."),
             ("fare_rules", 63, 24, 210_000, "I'll work out the price for children and groups."),
             ("seat_map", 58, 0, 340_000, "I'll fix the seat map, which shows taken seats as free."),
-            ("refund_page", 31, 0, 150_000, "I'll build the page where people ask for their money back."),
+            (
+                "holiday_times",
+                31,
+                0,
+                150_000,
+                "I'll build the timetable for holidays, when fewer ferries sail.",
+            ),
         )
         for number, (agent, begin, end, tokens, says) in enumerate(helpers):
-            folder = REPO.parent / (NAME + "-wt") / ticket if agent == "refund_page" else REPO
+            folder = REPO.parent / (NAME + "-wt") / ticket if agent == "holiday_times" else REPO
             log = Codex("crew%d" % number, ago(begin), folder, agent, parent="crew", rng=self.rng)
             until = ago(end, seconds=9)
             if agent == "seat_map":

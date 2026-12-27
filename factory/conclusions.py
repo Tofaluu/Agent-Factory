@@ -7,15 +7,15 @@ OFTEN = 3  # failures
 
 def draw(commands, tickets):
     found = [slowest(commands), again(tickets)]
-    known = found[0]["names"] if found[0] else None
-    found.append(failing([c for c in commands if c["names"] != known]))
+    known = found[0]["name"] if found[0] else None
+    found.append(failing([c for c in commands if c["name"] != known]))
     return sorted((f for f in found if f), key=lambda f: -f["seconds"])
 
 
 def slowest(commands):
     """The command that took the most time, with its own failures."""
     top = max(commands, key=lambda c: c["seconds"], default=None)
-    return {"kind": "slow", **top} if top else None
+    return {"kind": "slow", **top} if top and top["seconds"] >= WORTH else None
 
 
 def failing(commands):

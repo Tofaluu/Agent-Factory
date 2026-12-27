@@ -88,8 +88,9 @@ export interface Trouble {
   name: string
   times: number
 }
-interface Command {
-  names: string[]
+export interface Command {
+  name: string
+  mixed: boolean // some of these commands ran other scripts too
   times: number
   seconds: number
   known: number
@@ -222,7 +223,7 @@ export interface Patterns {
 }
 export interface Times {
   days: { day: string; kind: Kind; seconds: number }[]
-  runs: { names: string[]; times: number; seconds: number; failed: number }[]
+  runs: Command[]
   tickets: { id: string; title: string; seconds: number; kinds: Partial<Record<Kind, number>> }[]
   projects: { id: string; seconds: number; kinds: Partial<Record<Kind, number>> }[]
 }

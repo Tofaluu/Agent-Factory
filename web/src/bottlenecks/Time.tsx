@@ -50,19 +50,19 @@ export function Time({ days, bare }: { days: number; bare: boolean }) {
           {data.runs.length ? (
             <Stacks
               rows={data.runs.map((r) => ({
-                key: r.names.join(),
-                label: (
-                  <span title={r.names.join(', ')}>
-                    {r.names.slice(0, 3).join(', ')}
-                    {r.names.length > 3 && ` and ${r.names.length - 3} more`}
-                  </span>
-                ),
+                key: r.name,
+                label: r.name,
                 text: `${span(r.seconds)}, ${r.times}×${r.failed ? `, ${r.failed} failed` : ''}`,
                 parts: [{ name: 'Running', tone: 'k-run', size: r.seconds, text: span(r.seconds) }],
               }))}
             />
           ) : (
             <p>Nothing over a minute.</p>
+          )}
+          {data.runs.some((r) => r.mixed) && (
+            <p className="quiet">
+              A command with several scripts counts once, for the one that takes the most.
+            </p>
           )}
         </section>
         {bare ? (

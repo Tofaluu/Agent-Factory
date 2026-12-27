@@ -63,7 +63,13 @@ export function Reviews() {
           />
           {open > 0 && (
             <p>
-              <a href="#/reasons">Choose a reason for {open} more</a>
+              {!reasons.length &&
+                'Not known yet. A reason that you choose also counts for problems of the same name. '}
+              <a href="#/reasons">
+                {reasons.length
+                  ? `Choose a reason for ${open} more`
+                  : `Choose reasons for ${plural(open, 'problem')}`}
+              </a>
             </p>
           )}
         </section>

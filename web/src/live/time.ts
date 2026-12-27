@@ -47,19 +47,26 @@ export interface Repeat {
 /** Commands that ran more than once and took at least so many seconds together, the longest first. A command with
  * several scripts counts as one: how its time was shared among them is not known. */
 export function repeats(lanes: Lane[], at: number, worth = 0): Repeat[] {
-  const seen = new Map<string, Repeat>()
-  for (const [start, seconds, names, failed] of lanes.flatMap((lane) => lane.runs)) {
-    if (start >= at || !names.length) continue
-    const name = names.join(', '),
-      sum = seen.get(name) ?? { name, times: 0, seconds: 0, failed: 0 }
-    sum.times++
-    sum.seconds += Math.min(seconds, at - start)
-    if (failed) sum.failed++
-    seen.set(name, sum)
+  const found: Repeat[] = []
+  let left = lanes
+    .flatMap((lane) => lane.runs)
+    .filter(([start, , names]) => start < at && names.length)
+    .map(([start, seconds, names, failed]) => ({ names, failed, seconds: Math.min(seconds, at - start) }))
+  while (left.length) {
+    const heavy = new Map<string, number>()
+    for (const { names, seconds } of left)
+      for (const name of new Set(names)) heavy.set(name, (heavy.get(name) ?? 0) + seconds)
+    const [name] = [...heavy].reduce((a, b) => (b[1] > a[1] ? b : a)),
+      its = left.filter((run) => run.names.includes(name))
+    left = left.filter((run) => !run.names.includes(name))
+    found.push({
+      name,
+      times: its.length,
+      seconds: its.reduce((sum, run) => sum + run.seconds, 0),
+      failed: its.filter((run) => run.failed).length,
+    })
   }
-  return [...seen.values()]
-    .filter((sum) => sum.times > 1 && sum.seconds >= worth)
-    .sort((a, b) => b.seconds - a.seconds)
+  return found.filter((sum) => sum.times > 1 && sum.seconds >= worth).sort((a, b) => b.seconds - a.seconds)
 }
 
 const CELLS = 360 // about two pixels each

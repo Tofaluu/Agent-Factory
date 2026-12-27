@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
 import { useData } from './data'
-import type { Conclusion } from './types'
+import type { Command, Conclusion } from './types'
 import { plural, span } from './words'
 
-const some = (names: string[]) =>
-  names.slice(0, 2).join(', ') + (names.length > 2 ? ` and ${names.length - 2} more` : '')
+/** A command that runs several scripts counts for the one that takes the most, so say "commands with". */
+const which = ({ name, mixed }: Command) => (mixed ? 'Commands with ' + name : name)
+const isCheck = (name: string) => /test|check|lint|build|verify|clippy|vet|tsc|ruff/i.test(name)
 
 /** What was measured, and what could be done about it. */
 function told(c: Conclusion): { what: ReactNode; next: string } {
@@ -24,22 +25,22 @@ function told(c: Conclusion): { what: ReactNode; next: string } {
       return {
         what: (
           <>
-            {some(c.names)} ran for {span(c.seconds)}
+            {which(c)} took {span(c.seconds)}
           </>
         ),
         next:
           `${plural(c.times, 'time')}` +
           (c.failed ? `, and ${c.failed} failed. ` : '. ') +
-          'Run only the part that changed.',
+          (isCheck(c.name) ? 'Run only the part that changed.' : 'Make it faster, or run it less often.'),
       }
     case 'failing':
       return {
         what: (
           <>
-            {some(c.names)} failed {c.failed} of {plural(c.known, 'time')}
+            {which(c)} failed {plural(c.failed, 'time')}
           </>
         ),
-        next: `Those runs took ${span(c.seconds)}. Fix it, or tell agents how to run it.`,
+        next: `Of ${c.known} with a known result. Those took ${span(c.seconds)}. Fix it, or tell agents how to run it.`,
       }
   }
 }

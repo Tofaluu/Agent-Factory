@@ -15,11 +15,17 @@ import psycopg
 from . import config, demo_answers, postgres
 from .demo_data import HOME, REPO, Harbour
 
-PORT = 8331
+PORT = int(os.environ.get("FACTORY_PORT", 8331))
 PAGE = "http://127.0.0.1:%d" % PORT
 
 
+TAKEN = "Port %d is taken. Is the demo running already? Set FACTORY_PORT to use another." % PORT
+
+
 def run():
+    if answers():
+        print(TAKEN)
+        return 1
     if not os.environ.get("FACTORY_DATABASE_URL") and postgres.must_fetch():
         print("Getting PostgreSQL, once. This can take a minute.", flush=True)
     started = postgres.start()
@@ -59,7 +65,7 @@ def serve():
 def show(web):
     while not answers():
         if web.poll() is not None:
-            print("The demo could not start. Is it running already, or is port %d taken?" % PORT)
+            print("The demo could not start. " + TAKEN)
             return 1
         time.sleep(0.3)
     if "--answers" in sys.argv:

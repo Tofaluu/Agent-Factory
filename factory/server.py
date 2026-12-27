@@ -19,7 +19,7 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import compare, conclusions, config, importer, live, notify, postgres, schema, visits
+from . import commands, compare, conclusions, config, importer, live, notify, postgres, schema, visits
 
 EVERY = 60  # seconds between imports
 SQL = {p.stem: p.read_text(encoding="utf-8") for p in (config.PACKAGE / "sql").glob("*.sql")}
@@ -252,16 +252,17 @@ def costs(days: int = Query(30, ge=1, le=3650)):
 
 @app.get("/api/time")
 def times(days: int = Query(7, ge=1, le=3650)):
-    return {
-        part: ask("time_" + part, days=days, today=dt.date.today())
-        for part in ("days", "runs", "tickets", "projects")
+    span = {"days": days, "today": dt.date.today()}
+    runs = [r for r in commands.by_script(ask("commands", **span)) if r["seconds"] >= 60]
+    return {"runs": runs[:10]} | {
+        part: ask("time_" + part, **span) for part in ("days", "tickets", "projects")
     }
 
 
 @app.get("/api/conclusions")
 def concluded(days: int = Query(7, ge=1, le=3650)):
     span = {"days": days, "today": dt.date.today()}
-    return conclusions.draw(ask("conclusions_commands", **span), ask("conclusions_tickets", **span))
+    return conclusions.draw(commands.by_script(ask("commands", **span)), ask("conclusions_tickets", **span))
 
 
 @app.get("/api/reasons")

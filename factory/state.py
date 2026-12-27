@@ -156,6 +156,29 @@ def noted(state, text):
         state["note"] = said[0].upper() + said[1:]
 
 
+ROLE = re.compile(r"You are (?:now )?(?:an? |the )?", re.I)
+PLACE = re.compile(
+    r"(?: (?:in|of|at|from|on)(?: [\w-]+){0,4})? [\"'`]?(?:[A-Za-z]:[\\/]|~?/\w+/|https?://)\S*"
+)
+NO_TASK = re.compile(
+    r"You\b|It\b|This\b|The\b|There\b|Read\b|\w+:|<", re.I
+)  # tells about the work, not what it is
+
+
+def tasked(state, text):
+    """What a helper was started for, from the beginning of its instructions: the first sentence that asks for something.
+    "You are an independent reviewer. Find real mistakes." is "Find real mistakes"."""
+    text = PLACE.sub("", re.sub(r"[*`#]", "", text[:2000]))
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text) if s.strip()]
+    role = next((ROLE.sub("", s, count=1) for s in sentences[:1] if ROLE.match(s)), "")
+    asked = next((s for s in sentences if not NO_TASK.match(s) and len(s.split()) > 2), "")
+    said = role if len(role.split()) > 5 or not asked else asked
+    if said:
+        found = {}
+        noted(found, said)
+        state["task"] = re.sub(r" \([^)]*$", "", found["note"])  # a bracket that lost its end with the path
+
+
 def step(state):
     """Where it is in its own plan: the present step, how many are done, how many there are."""
     plan = [s for s in state.get("plan", ()) if s[1] != "deleted"]

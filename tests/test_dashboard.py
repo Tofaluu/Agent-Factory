@@ -1559,7 +1559,7 @@ class Dashboard(unittest.TestCase):
                 [],
             )
             time_spent = self.app.get("/api/time", params={"days": 3650}).json()
-            self.assertIn("check.py", [n for r in time_spent["runs"] for n in r["names"]])
+            self.assertIn("check.py", [r["name"] for r in time_spent["runs"]])
             self.assertEqual(self.app.get("/api/live", params={"hours": 99}).status_code, 422)
         finally:
             for f in logs:

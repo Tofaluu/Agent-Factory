@@ -4,7 +4,7 @@ import json
 import re
 
 from . import activity
-from .state import TITLE, add, limit, local_day, noted, touch
+from .state import TITLE, add, limit, local_day, noted, tasked, touch
 
 QUIET = 1200  # seconds without a word, after which a turn is taken to be over
 WANTED = (b'"usage"', b'"quotaLimits"', b'"type":"user"', b'"aiTitle"')
@@ -138,6 +138,8 @@ def heard(entry, content, state):
         activity.end(state, last)  # it had stopped without a word
     text = next((str(p.get("text")) for p in parts if p.get("type") == "text"), "")
     told(state, at, text)
+    if entry.get("isSidechain") and "task" not in state:
+        tasked(state, text)
     state["heard"] = at
     by_a_person = not entry.get("isMeta") or (entry.get("origin") or {}).get("kind") == "coordinator"
     if text.startswith("[Request interrupted"):

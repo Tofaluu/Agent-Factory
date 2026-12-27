@@ -9,7 +9,7 @@ When several coding agents work at once, it is hard to see what is going on. Thi
 ![Replay of two hours of agents at work, then the time, token and review pages, with made-up data](docs/live.gif)
 
 - **Tells you what to fix first.** "F-038 took 3 h 13 min more after its first review. “No screen proof” came back in 5 reviews. Make it a rule in the ticket."
-- **Says what each agent is doing, in plain words.** "Seat map: fix the seat map, which shows taken seats as free." The agents write such sentences in their logs; no AI makes them up.
+- **Says what each agent is doing, in plain words.** "Seat map: fix the seat map, which shows taken seats as free." These are the agents' own words, or for a helper the first request in its instructions; no AI makes them up.
 - **Shows who is stuck.** The same test failed five times in a row, a command takes many times longer than usual, or there is no sign of life.
 - **Any project, no setup.** No hooks, no account, no change to your projects.
 - **Only watches.** It never starts, stops or changes an agent, uses no AI while running, and only your PC can open it.
@@ -19,7 +19,7 @@ When several coding agents work at once, it is hard to see what is going on. Thi
 With [uv](https://docs.astral.sh/uv/getting-started/installation/) on Windows, Linux or a Mac:
 
 ```
-uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.3.0/agent_factory_dashboard-0.3.0-py3-none-any.whl agent-factory
+uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.4.0/agent_factory_dashboard-0.4.0-py3-none-any.whl agent-factory
 ```
 
 It opens http://127.0.0.1:8321 and shows every project that Claude Code or Codex worked on. The first start took 42 seconds on the author's PC, and the first reading of 6 GB of logs 31 seconds.
@@ -32,7 +32,7 @@ The app keeps a private PostgreSQL database and needs no admin rights. If you ha
 | `follow <folder>` | follows only one project from the next start, `follow all` goes back |
 | `stop` | stops it, like the link at the bottom of every page |
 
-`factory/config.py` lists the settings. Tested on Windows and Linux; not yet on a Mac.
+If a port is taken, set `FACTORY_PORT`, also for the demo. `factory/config.py` lists the other settings. Tested on Windows and Linux; not yet on a Mac.
 
 ## Pages
 
@@ -100,10 +100,10 @@ Decisions worth knowing:
 - **It says when it does not know.** A session belongs to a ticket if it ran in that ticket's folder, if its agent's name carries the number of the one
   ticket being worked on at that time, or if nearly all its commands used that ticket's folder. A long conversation about several tickets is divided
   by the folder it last used, which is an estimate. Folders without a ticket are listed by name, or by their heading in `STATE.md` (`US-04 · Night` names US04-lamps), and the rest is shown as "not connected".
-- **Little is stored, and only on your PC.** From session logs it keeps numbers, times, folders, model and agent names, the names of the files written and the scripts run, and a few words on what the work is for: the title that Claude or Codex gave a conversation, what a helper was started with ("Review the lamps"), the steps of an agent's own to-do list, and the last sentence in which it said what it is doing. The rest of the conversation and the commands themselves are not kept.
+- **Little is stored, and only on your PC.** From session logs it keeps numbers, times, folders, model and agent names, the names of the files written and the scripts run, and a few words on what the work is for: the title that Claude or Codex gave a conversation, what a helper was started with ("Review the lamps") and the first request in its instructions, the steps of an agent's own to-do list, and the last sentence in which it said what it is doing. The rest of the conversation and the commands themselves are not kept.
 - **Thinking is what is left over.** The logs say when a command starts and ends. The rest of a turn, up to the next step, counts as thinking, and so do commands shorter than five seconds. The time before a file is written, or before a very long command, counts as writing.
 - **"Stuck" is a sign from the log, not a guess.** The same command failed three times in a row, or an agent that was thinking wrote nothing for ten minutes. A command that runs over ten minutes, three times longer than usual and clearly longer than ever before, is marked as slow. Codex does not say for every command whether it failed; those count as neither.
-- **A long command is followed.** Codex lets it run and asks for it again later. It counts until Codex last heard of it. Each script in a command is counted. With several in one command only the time of all together is known, so times are shown for whole commands.
+- **A long command is followed.** Codex lets it run and asks for it again later. It counts until Codex last heard of it. Each script in a command is counted. With several in one command only the time of all together is known, so each command counts once, for the script that takes the most in all its commands together. No hour counts twice.
 - **Suggested reasons are marked.** A model can read the findings once and suggest a reason for each (`suggested_causes.json` in the data folder, optional
   and not in this repository). Yours always win.
 - **One answer is enough.** When you give a finding a reason, others with the same name get it too, as long as all reasons for that name agree.

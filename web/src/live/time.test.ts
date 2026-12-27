@@ -42,7 +42,7 @@ test('time is added up by kind, up to the moment shown', () => {
   ])
 })
 
-test('repeats are ordered by time, not by count, and keep commands whole', () => {
+test('repeats are ordered by time, and a command with several scripts counts once', () => {
   const one = lane({
     runs: [
       [0, 5, ['push'], false],
@@ -54,7 +54,7 @@ test('repeats are ordered by time, not by count, and keep commands whole', () =>
     ],
   })
   expect(repeats([one], 9999)).toEqual([
-    { name: 'a.py, b.py', times: 2, seconds: 180, failed: 1 },
+    { name: 'a.py', times: 2, seconds: 180, failed: 1 },
     { name: 'push', times: 3, seconds: 15, failed: 0 },
   ])
 })

@@ -1,4 +1,4 @@
 -- Commands by the scripts in them: how long they took, and how much of that ended in an error. Not every log tells whether a command failed.
 SELECT names, count(*) AS times, sum(seconds)::bigint AS seconds, count(failed) AS known, count(*) FILTER (WHERE failed) AS failed,
   coalesce(sum(seconds) FILTER (WHERE failed), 0)::bigint AS failed_seconds
-FROM runs WHERE day > %(today)s::date - %(days)s AND cardinality(names) > 0 GROUP BY names HAVING sum(seconds) >= 300 ORDER BY seconds DESC
+FROM runs WHERE day > %(today)s::date - %(days)s AND cardinality(names) > 0 GROUP BY names

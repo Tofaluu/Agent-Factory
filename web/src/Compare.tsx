@@ -200,7 +200,7 @@ function Causes({ data, spans: [bf, bt, af, at] }: { data: Compared; spans: Span
   const rows = data.causes.filter((c) => c.before + c.after > 0),
     sum = (k: 'before' | 'after') => rows.reduce((n, c) => n + c[k], 0),
     all = { before: sum('before'), after: sum('after') }
-  if (!rows.length) return null
+  if (!rows.some((c) => c.cause !== 'none')) return null
   return (
     <>
       <h2>Why work was sent back</h2>

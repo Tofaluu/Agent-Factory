@@ -19,7 +19,7 @@ test('Live says who works, on what, and who is stuck', async ({ page }) => {
   await expect(now).toHaveCount(4)
   await expect(now.first()).toContainText('Fix the seat map, which shows taken seats as free')
   await expect(now.first()).toContainText('May be stuck: test_seat_map.py failed')
-  await expect(page.getByText('Refunds and the new seat map')).toBeVisible()
+  await expect(page.getByText('Holidays and the new seat map')).toBeVisible()
   await expect(page.getByText('Biggest bottleneck this week:')).toBeVisible()
 })
 
