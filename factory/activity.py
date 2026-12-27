@@ -98,13 +98,24 @@ def base(path):
     return "" if re.search(r"""[${}"'`*+<>|]|:$""", name) else name
 
 
+NEXT = re.compile(r"[;\n|&(){}`$]|\\n")  # between two commands
+QUOTE = re.compile(r"\"[^\"\n]*\"|'[^'\n]*'")
+
+
 def scripts(command):
     """The names of all that a command runs, in order. An empty one stands for code without a name beside them."""
     command = GIVEN.sub(lambda m: m[2] or "", command)
     found = [
-        (m.start(), n)
+        (m.start(), m.end(), n)
         for m in PYTHON.finditer(command)
         if re.fullmatch(r"\w[\w.-]*", n := m[1] or base(m[2]))
+    ]
+    # A script that starts another, such as "python lock.py 'the tests' python tests.py", only stands in front of it.
+    after = [*[start for start, _, _ in found[1:]], None][: len(found)]
+    found = [
+        (start, n)
+        for (start, end, n), then in zip(found, after, strict=True)
+        if then is None or NEXT.search(QUOTE.sub("", command[end:then]))
     ]
     for pattern, name in TOOLS:
         for m in pattern.finditer(command):
@@ -227,8 +238,9 @@ def called(state, at, key, kind, names, size, launched=False, again=None):
         put(state, state["upto"], state["mark"], "think")
         put(state, state["mark"], at, "write", name if kind == "write" else "")
     again = again if kind == "run" and not name else None
+    note = state.get("note") if state.pop("fresh", False) else None
     first, called_so = (again[0], again[1]) if again else (None, name)
-    state["open"][key] = [at, kind, called_so, first, [] if again else names, state.get("note")]
+    state["open"][key] = [at, kind, called_so, first, [] if again else names, note]
     state["mark"] = at
     if launched:
         state.setdefault("launched", []).append(at)

@@ -19,7 +19,7 @@ When several coding agents work at once, it is hard to see what is going on. Thi
 With [uv](https://docs.astral.sh/uv/getting-started/installation/) on Windows, Linux or a Mac:
 
 ```
-uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.10.0/agent_factory_dashboard-0.10.0-py3-none-any.whl agent-factory
+uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.11.0/agent_factory_dashboard-0.11.0-py3-none-any.whl agent-factory
 ```
 
 It opens http://127.0.0.1:8321 and shows every project that Claude Code or Codex worked on. The first start took 42 seconds on the author's PC, and the first reading of 6 GB of logs 31 seconds.

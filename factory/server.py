@@ -180,6 +180,7 @@ def now():
         "demo": config.DEMO,
         "imported_at": last,
         "problem": server.problem or github.watch.problem,
+        "unread": ask("unread")[0]["lines"],
         "reading_github": github.watch.first,
     }
 
@@ -306,7 +307,7 @@ def concluded(days: int = Query(7, ge=1, le=3650)):
             one["purpose"] = next((p for p in behind["purposes"] if p["name"]), None)
         elif one["kind"] == "failing":
             behind = command(one["name"], days)
-            one["error"] = next((e for e in behind["errors"] if e["name"]), None)
+            one["error"] = next(iter(behind["errors"]), None)
             one["by"] = max(behind["agents"], key=lambda a: a["failed"], default=None)
     return found
 

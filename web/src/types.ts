@@ -99,7 +99,7 @@ export interface Command {
   failed_seconds: number
   script: string
   chain: boolean // several scripts, and none of them explains the time
-  loop: boolean // waits in a loop
+  loop: number // how many of them also wait in a loop
   alone: number | null // seconds that the script takes by itself
   again: number // the same agent had just run it, and no edit was recorded since
   again_seconds: number
@@ -194,6 +194,7 @@ export interface Now {
   note_at: string | null
   imported_at: string | null
   problem: string
+  unread: number // lines in new logs that the app does not understand
   reading_github: boolean // for the first time
 }
 

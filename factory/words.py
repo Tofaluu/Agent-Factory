@@ -57,7 +57,7 @@ NOT_DONE = re.compile(
     r"|usage limits?|limit reached|trial has ended|shows the latest [\w ]*activity|excluded|does not receive|running|in progress|closed automatically|automatically closed|auto-closed|reviewer.s guide)\b"
 )
 CLEAN = re.compile(
-    r"\b(?:no|0|zero|without) (?:[\w-]+ ){0,3}(?:findings?|issues|problems|bugs|concerns|comments|suggestions)\b|\bno issue (?:was )?found\b|\b(?:didn.t|did not) find any\b"
+    r"\b(?:no|0|zero|without) (?:[\w-]+ ){0,3}(?:findings?|issues|problems|bugs|concerns|comments|suggestions)\b|\bno issue (?:was )?found\b|\bnothing (?:is )?blocking\b|\b(?:didn.t|did not) find any\b"
     r"|\blooks? (?:good|great)\b|\blgtm\b|\bcomments posted: 0\b|\bapproval recommended\b|\bsafe to merge\b|^\W*approved?\b|\bauto-approve\b|\bchanges approved\b|\bready to merge\b"
 )
 ASKS = re.compile(
@@ -100,6 +100,13 @@ def review_said(text, by_program, by_author=False):
             if asks or clean:
                 return "changes needed" if asks else "approved"
     return "no clear verdict" if verdicts or headed else None
+
+
+def optional(text):
+    """A remark that needs no answer, or a review that says so of all its remarks."""
+    return bool(
+        re.search(r"(?i)\bnothing (?:is )?blocking\b|^\W*\(?(?:optional|nit(?:pick)?)\b", (text or "")[:300])
+    )
 
 
 def bullets(text):

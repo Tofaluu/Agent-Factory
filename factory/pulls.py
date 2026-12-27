@@ -25,7 +25,8 @@ def fill(rows, attempt, worked):
         if tid in rows.get("tickets"):
             continue  # the project has a ticket file of that name
         ids.add(tid)
-        branches.setdefault(p["branch"], []).append((p["closed"] and when(p["closed"]), tid))
+        if not p.get("elsewhere"):  # a stranger's "main" is not the main that agents work on here
+            branches.setdefault(p["branch"], []).append((p["closed"] and when(p["closed"]), tid))
         pull(rows, attempt, tid, p)
         worked.setdefault(tid, []).extend(int(when(c["at"]).timestamp()) for c in p["commits"])
     closed_by = {number for p in pulls for number in p["issues"]}
@@ -134,6 +135,10 @@ def rounds(p, pushed):
     said += [{**c, "at": when(c["at"])} for c in p["comments"]]
     end = p["closed"] and when(p["closed"])
     said = sorted((s for s in said if not end or s["at"] <= end), key=lambda s: s["at"])
+    for s in said:  # answered, or let be: nothing was changed for it, and the work was merged all the same
+        let_be = p["state"] == "merged" and not any(later > s["at"] for later in changed)
+        if let_be and s["said"] == "changes needed" and s.get("state") != "CHANGES_REQUESTED":
+            s["said"] = "no clear verdict"
     standing = set()  # who asked for changes with GitHub's own button, and did not take it back
     for _, group in groupby(said, key=lambda s: sum(at <= s["at"] for at in pushed)):
         group = list(group)

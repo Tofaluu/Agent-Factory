@@ -203,6 +203,7 @@ def noted(state, text):
         return
     if aim or "note" not in state:
         state["note"] = said[0].upper() + said[1:]
+        state["fresh"] = True  # said just now, so the next command is what it was about
 
 
 ROLE = re.compile(r"You are (?:now )?(?:an? |the )?", re.I)

@@ -1,7 +1,7 @@
 import type { Attempt, Cause, State, Tool, Trouble } from './types'
 
-export const commandName = ({ loop, chain, script }: { loop: boolean; chain: boolean; script: string }) =>
-  loop ? 'Commands that wait in a loop' : chain ? `Chains with ${script}` : script
+export const commandName = ({ chain, script }: { chain: boolean; script: string }) =>
+  chain ? `Chains with ${script}` : script
 /** A file by its last folder and name. */
 export const shortTopic = (topic: string) => (isFile(topic) ? topic.split('/').slice(-2).join('/') : topic)
 export const commandPage = (name: string) => '#/command/' + encodeURIComponent(name)

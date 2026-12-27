@@ -143,6 +143,12 @@ function App() {
             be out of date.
           </p>
         )}
+        {(data?.unread ?? 0) >= 20 && (
+          <p className="warn">
+            {data!.unread.toLocaleString('en')} lines in this week’s logs could not be read, so some numbers
+            are too low. A newer version of this app may help.
+          </p>
+        )}
         <Safe key={route}>
           {data && !data.imported_at ? (
             <>

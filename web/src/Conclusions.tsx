@@ -14,6 +14,14 @@ function remedy(error: string, who: string) {
   return 'Open it to see the error.'
 }
 
+/** The error behind most of the lost time, and what helps against it. */
+function why({ error, failed, by }: Extract<Conclusion, { kind: 'failing' }>) {
+  if (!error?.name) return `${error?.times ?? failed} of them gave no reason. Let it print one.`
+  const one = by?.name && 2 * by.failed > failed ? by : null
+  const who = !one ? 'the agents' : one.name === one.tool ? toolWords[one.tool] : one.name!
+  return `${error.times} of them: ${error.name}. ${remedy(error.name, who)}`
+}
+
 /** What was measured, and what could be done about it. */
 function told(c: Conclusion): { what: ReactNode; next: string } {
   switch (c.kind) {
@@ -43,16 +51,15 @@ function told(c: Conclusion): { what: ReactNode; next: string } {
             : c.ticket && 4 * c.ticket.seconds >= c.seconds
               ? `${c.ticket.name} alone took ${span(c.ticket.seconds)}. `
               : '') +
-          (c.loop
-            ? 'Give the agent other work meanwhile, or shorten what it waits for.'
-            : c.chain
-              ? (c.alone ? `Alone, ${c.script} takes ${span(c.alone)}. ` : '') +
-                'Run the parts one by one to see which is slow.'
-              : c.again > 1 && 10 * c.again_seconds >= c.seconds
-                ? `${plural(c.again, 'run')} came without an edit since the last one.`
-                : isCheck(c.name)
-                  ? 'Run only the part that changed.'
-                  : 'Make it faster, or run it less often.'),
+          (c.loop ? `${c.loop} of them also waited in a loop. ` : '') +
+          (c.chain
+            ? (c.alone ? `Alone, ${c.script} takes ${span(c.alone)}. ` : '') +
+              'Run the parts one by one to see which is slow.'
+            : c.again > 1 && 10 * c.again_seconds >= c.seconds
+              ? `${plural(c.again, 'run')} came without an edit since the last one.`
+              : isCheck(c.name)
+                ? 'Run only the part that changed.'
+                : 'Make it faster, or run it less often.'),
       }
     case 'failing':
       return {
@@ -61,7 +68,7 @@ function told(c: Conclusion): { what: ReactNode; next: string } {
             {which(c)} failed {plural(c.failed, 'time')}
           </>
         ),
-        next: `Of ${c.known} with a known result. Those took ${span(c.seconds)}. ${c.error ? `${c.error.times} of them: ${c.error.name}. ${remedy(c.error.name ?? '', !c.by?.name || 2 * c.by.failed <= c.failed ? 'the agents' : c.by.name === c.by.tool ? toolWords[c.by.tool] : c.by.name)}` : 'The logs do not say why.'}`,
+        next: `Of ${c.known} with a known result. Those took ${span(c.seconds)}. ${why(c)}`,
       }
   }
 }

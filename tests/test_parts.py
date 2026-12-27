@@ -219,6 +219,35 @@ class Lines(unittest.TestCase):
         ):
             self.assertEqual(helpers.used(state, given), want, given)
 
+    def test_a_script_that_starts_another_stands_only_in_front_of_it(self):
+        for command, want in (
+            ("python tools/lock.py 'the full; check' python tools/check.py --all", ["check.py"]),
+            ("python lock.py python a.py; python b.py", ["a.py", "b.py"]),
+            ("python a.py && python b.py", ["a.py", "b.py"]),
+            ("python a.py\npython b.py", ["a.py", "b.py"]),
+            ("python lock.py 'x' cargo", ["lock.py"]),
+        ):
+            self.assertEqual(activity.scripts(command), want, command)
+
+    def test_a_remark_belongs_only_to_the_command_right_after_it(self):
+        state = {}
+        activity.begin(state, 1)
+        noted(state, "I'll run the tests.")
+        for n in (1, 2):
+            activity.called(state, n * 10, str(n), "run", ["a.py"], 10)
+            activity.returned(state, n * 10 + 5, str(n))
+        self.assertEqual([r[4].get("said") for r in state["runs"]], ["Run the tests", None])
+        self.assertEqual(state["note"], "Run the tests")  # still what the agent is doing
+
+    def test_errors_go_by_the_time_they_cost(self):
+        ran = [
+            dict(failed=True, error=e, seconds=s) for e, s in (("KeyError: a", 2), (None, 300), (None, 400))
+        ]
+        self.assertEqual(
+            [(e["name"], e["times"], e["seconds"]) for e in commands.errors(ran)],
+            [(None, 2, 700), ("KeyError", 1, 2)],
+        )
+
     def test_a_program_that_is_on_no_list_has_a_name_too(self):
         for command, want in (
             ("cd /x && Rscript --vanilla R/fit.R", ["Rscript fit.R"]),
@@ -420,12 +449,21 @@ class Conclusions(unittest.TestCase):
             [(c["name"], c["times"], c["seconds"], c["failed"], c["alone"]) for c in found],
             [
                 ("slow.py and more", 3, 2100, 0, None),
-                (LOOP, 1, 700, 0, None),
+                ("check.py and more", 1, 700, 0, 100),
                 ("check.py", 5, 520, 1, 100),
                 ("git push", 3, 15, 0, 5),
             ],
         )
         self.assertEqual(sum(c["seconds"] for c in found), sum(r["seconds"] for r in rows if r["names"]))
+        self.assertEqual([c["loop"] for c in found], [0, 1, 0, 0])
+        quick = [
+            row(["quick.py"], 3, 4),
+            row(["quick.py", "tests.py"], 2, 900),
+            row(["quick.py", "b.py"], 2, 700),
+        ]
+        self.assertEqual(
+            [c["name"] for c in commands.by_script(quick)], ["tests.py and more", "b.py and more", "quick.py"]
+        )
         ran = [
             dict(
                 names=n,
@@ -615,6 +653,39 @@ class FromGitHub(unittest.TestCase):
             rows, _, _ = self.fill([one])
             found = [a["outcome"] for a in rows.get("attempts").values() if a["role"] == "review"]
             self.assertEqual(found, [want])
+
+    def test_optional_remarks_and_those_let_be_send_nothing_back(self):
+        for text, want in (
+            ("**Nothing blocking.** The comments below are optional.", True),
+            ("\U0001f7e1 (optional) Convention: a name.", True),
+            ("nit: a space", True),
+            ("This is not optional.", False),
+        ):
+            self.assertEqual(words.optional(text), want, text)
+        self.assertEqual(
+            words.review_said("**Nothing blocking.** Optional comments below.", True), "approved"
+        )
+        bot = {
+            "at": "2026-05-01T09:00:00Z",
+            "by": "bot",
+            "state": "COMMENTED",
+            "said": "changes needed",
+            "text": "",
+            "asked": [],
+        }
+        yes = bot | {"by": "ann", "state": "APPROVED", "said": None}
+        for now, commits, want in (
+            ("merged", [commit("a", 8)], ["approved"]),
+            ("open", [commit("a", 8)], ["changes needed"]),
+            ("merged", [commit("a", 8), commit("b", 10)], ["changes needed"]),
+        ):
+            rows, _, _ = self.fill([pull(1, state=now, author="eve", commits=commits, reviews=[bot, yes])])
+            found = [a["outcome"] for a in rows.get("attempts").values() if a["role"] == "review"]
+            self.assertEqual(found, want)
+
+    def test_the_main_branch_of_a_stranger_is_not_ours(self):
+        _, _, branches = self.fill([pull(1, branch="main", elsewhere=True), pull(2, branch="lamps")])
+        self.assertEqual(list(branches), ["lamps"])
 
     def test_who_asked_for_changes_must_take_it_back(self):
         def said(by, state, hour):

@@ -1,9 +1,8 @@
 """Adds up the time of commands by script. One command often runs several scripts, and only the time of all together is
 known. It counts for one of them when that script, run alone, takes long enough to explain it. Else it is a chain, named
-after the script that takes part in the most of them, or a wait when it has a loop that waits. Of two at once, only one counts, so no hour
-counts twice."""
+after the script that takes part in the most of them and is not known to be too quick for it. A loop that waits is only told beside it: how
+long it waited is not known. Of two at once, only one counts, so no hour counts twice."""
 
-from collections import Counter
 from statistics import median
 
 from .activity import LOOP
@@ -40,20 +39,21 @@ def owners(rows):
         slowest = max(names, key=lambda n: alone.get(n, 0), default=None)
         if len(key) == 1:
             found[key] = key[0]
+        elif not names:
+            found |= {key: LOOP} if key else {}
         elif slowest and 2 * alone.get(slowest, 0) >= row["usual"]:
             found[key] = slowest
-        elif LOOP in key:
-            found[key] = LOOP
-        elif key:
-            chains.append((key, row["seconds"]))
+        else:
+            slow = [n for n in names if n not in alone]  # the others are known to be too quick
+            chains.append((key, slow or [slowest], row["seconds"]))
     while chains:
         heavy = {}
-        for key, seconds in chains:
-            for name in key:
+        for _, names, seconds in chains:
+            for name in names:
                 heavy[name] = heavy.get(name, 0) + seconds
         name = max(heavy, key=heavy.get)
-        found |= {key: name + CHAIN for key, _ in chains if name in key}
-        chains = [chain for chain in chains if name not in chain[0]]
+        found |= {key: name + CHAIN for key, names, _ in chains if name in names}
+        chains = [chain for chain in chains if name not in chain[1]]
     return found
 
 
@@ -69,13 +69,14 @@ def by_script(rows):
                 "name": name,
                 "script": script,
                 "chain": name != script,
-                "loop": name == LOOP,
+                "loop": 0,
                 "alone": alone.get(script),
             }
             | dict.fromkeys(SUMS, 0),
         )
         for key in SUMS:
             one[key] += row[key]
+        one["loop"] += row["times"] * (LOOP in row["names"])
     return sorted(found.values(), key=lambda one: -one["seconds"])
 
 
@@ -93,28 +94,35 @@ def of_script(rows, runs, name):
         "longest": max(took, default=0),
         "purposes": shares(its, lambda r: r["said"], ()),
         "errors": errors(its),
-        "together": shares(its, lambda r: ", ".join(r["names"]), ())
-        if whole["chain"] or whole["loop"]
-        else [],
+        "together": shares(its, lambda r: ", ".join(r["names"]), ()) if whole["chain"] else [],
         "tickets": shares(its, lambda r: r["ticket"] or r["folder"], ("ticket", "title")),
         "agents": shares(its, lambda r: (r["tool"], r["agent"]), ("tool", "agent")),
     }
 
 
 def purposes(rows, runs, names):
-    """For each of these scripts, what agents ran it for longest."""
+    """For each of these scripts, what agents ran it for longest, when that is a good part of it."""
     own, longest = owners(rows), {}
     for name in names:
         its = [r for r in runs if r["said"] and own.get(tuple(r["names"])) == name]
-        longest[name] = shares(its, lambda r: r["said"], ())[0] if its else None
+        top = shares(its, lambda r: r["said"], ())[0] if its else None
+        whole = sum(r["seconds"] for r in runs if own.get(tuple(r["names"])) == name)
+        longest[name] = (
+            top if top and 4 * top["seconds"] >= whole else None
+        )  # else it says little about the rest
     return longest
 
 
 def errors(runs):
-    """What the failed ones ended with, by the kind of error. None: it was not told."""
-    counts = Counter(r["error"] and r["error"].split(":")[0][:60] for r in runs if r["failed"])
-    last = {r["error"].split(":")[0][:60]: r["error"] for r in runs if r["failed"] and r["error"]}
-    return [{"name": name, "times": n, "example": last.get(name)} for name, n in counts.most_common()]
+    """What the failed ones ended with, by the kind of error, the most time first. None: it was not told."""
+    found = {}
+    for run in (r for r in runs if r["failed"]):
+        name = run["error"] and run["error"].split(":")[0][:60]
+        one = found.setdefault(name, {"name": name, "times": 0, "seconds": 0})
+        one["times"] += 1
+        one["seconds"] += run["seconds"]
+        one["example"] = run["error"]
+    return sorted(found.values(), key=lambda e: (-e["seconds"], -e["times"]))
 
 
 def shares(runs, key, also):

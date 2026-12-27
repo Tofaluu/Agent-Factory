@@ -13,7 +13,7 @@ from . import config, words
 
 EVERY = 300  # seconds between two looks
 MOST = 300  # pull requests, and as many issues, the first time
-FORM = 5  # of what is kept; another one is read anew
+FORM = 6  # of what is kept; another one is read anew
 FILE = config.DATA / "github.json"
 log = logging.getLogger("factory")
 
@@ -22,7 +22,7 @@ PULLS = """query($owner: String!, $name: String!, $size: Int!, $after: String) {
     page: pullRequests(first: $size, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        number title url state isDraft createdAt updatedAt closedAt headRefName author { login __typename }
+        number title url state isDraft createdAt updatedAt closedAt headRefName baseRefName isCrossRepository author { login __typename }
         viewerDidAuthor viewerCanUpdate
         timelineItems(last: 50, itemTypes: HEAD_REF_FORCE_PUSHED_EVENT) { nodes { ... on HeadRefForcePushedEvent {
           createdAt beforeCommit { additions deletions } afterCommit { additions deletions } } } }
@@ -154,6 +154,9 @@ def small_pull(p):
         "updated": p["updatedAt"],
         "closed": p["closedAt"],
         "branch": p["headRefName"],
+        "elsewhere": p["headRefName"] == p["baseRefName"]
+        or p["isCrossRepository"]
+        and not p["viewerDidAuthor"],
         "author": login(p["author"]),
         "mine": p["viewerDidAuthor"] or program(p["author"]) and p["viewerCanUpdate"],
         "forced": [
@@ -196,7 +199,9 @@ def small_commit(c):
 
 
 def small_review(r):
-    asked = [k for k in nodes(r["comments"]) if not k["replyTo"]]
+    asked = [k for k in nodes(r["comments"]) if not k["replyTo"] and not words.optional(k["body"])]
+    if words.optional(r["body"]):
+        asked = []
     return {
         "at": r["submittedAt"],
         "by": login(r["author"]),

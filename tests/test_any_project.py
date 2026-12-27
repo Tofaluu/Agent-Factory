@@ -197,6 +197,15 @@ class AnyProject(unittest.TestCase):
         )  # both at once, so two rows, but one group
         self.assertEqual(len({x["group"] for x in live["lanes"] if x["name"] == "Codex from a script"}), 1)
 
+    def test_lines_that_are_not_understood_are_told(self):
+        root = self.folder("shop")
+        rows = codex("s1", root / "shop", 100)
+        odd = {"timestamp": stamp(3), "type": "response_item", "payload": {"type": "function_call", "new": 1}}
+        write(root / "codex/a.jsonl", *rows)
+        self.assertEqual(self.ask(root=root)["now"]["unread"], 0)
+        write(root / "codex/b.jsonl", *codex("s2", root / "shop", 100), odd, odd)
+        self.assertEqual(self.ask(root=root)["now"]["unread"], 2)
+
     def test_one_folder_without_tickets(self):
         for name, tokens in (("shop", 155), ("My blog.v2", 60)):
             got = self.ask(self.root / name)
