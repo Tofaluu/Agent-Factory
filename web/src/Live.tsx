@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alerts } from './Attention'
+import { AwayNote } from './Away'
 import { useData } from './data'
 import { Usage } from './Side'
 import type { Floor, Kind, Lane, Now } from './types'
@@ -96,6 +97,7 @@ export function LivePage({ data, again: reload }: { data: Now; again: () => void
     <div className="top"><div><h1>{!lanes.length ? 'Nobody worked here' : count ? `${plural(count, 'agent')} working` : live ? 'Nobody is working' : 'Nobody was working'}</h1>
       {newest.length > 0 && <p className="yours">{newest.join(' and ')} {newest.length > 1 ? 'wait' : 'waits'} for you</p>}</div>
       {!until && <Usage limits={data.limits} />}</div>
+    {!until && data.away && <AwayNote away={data.away} tickets={data.tickets} changed={reload} />}
     {!until && <Alerts data={data} changed={reload} />}
 
     <div className="bar">

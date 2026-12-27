@@ -15,7 +15,9 @@ export interface Lane { id: string; name: string; tool: Tool; lead: boolean; gro
 export interface Floor { start: number; end: number; now: boolean; lanes: Lane[] }
 export interface Limit { tool: Tool; minutes: number; used: number; resets_at: string; seen: string; runs_out: string | null }
 export interface Alert { key: string; kind: 'owner' | 'limit' | 'loop' | 'unmerged' | 'slow' | 'check' | 'conversation' | 'quiet'; about: string | null; title: string | null; level: number; detail: string | null; amount: number | null; at: string | null }
-export interface Now { tickets: Ticket[]; agents: Agent[]; turns: Turn[]; untracked: { name: string; sessions: number; last_active: string; agents: string[]; helpers: number }[]; limits: Limit[]; notify: boolean | null; attention: Alert[]; hidden: number; demo: boolean; note: Partial<Record<'Wave' | 'Status' | 'Remaining' | 'Blockers', string>>; note_at: string | null; imported_at: string | null; problem: string }
+/** Since the last visit, in seconds since 1970: tickets by what happened to them. */
+export interface Away { since: number; tokens: number; waiting: string[]; merged: string[]; sent_back: string[]; started: string[] }
+export interface Now { tickets: Ticket[]; away: Away | null; agents: Agent[]; turns: Turn[]; untracked: { name: string; sessions: number; last_active: string; agents: string[]; helpers: number }[]; limits: Limit[]; notify: boolean | null; attention: Alert[]; hidden: number; demo: boolean; note: Partial<Record<'Wave' | 'Status' | 'Remaining' | 'Blockers', string>>; note_at: string | null; imported_at: string | null; problem: string }
 
 export interface Finding { id: string; name: string | null; summary: string; topic: string | null; cause: Cause | null; yours: boolean; suggested_from: 'claude' | 'same name' | null }
 export interface Open extends Finding { ticket_id: string; title: string; day: string }

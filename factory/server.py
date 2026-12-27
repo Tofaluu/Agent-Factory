@@ -1,5 +1,5 @@
 """The dashboard's web server. Only this PC can reach it. A page can change only what the reader wrote: reasons, noted
-changes and hidden alerts."""
+changes, hidden alerts and when they last looked."""
 import datetime as dt, json, logging, re, subprocess, threading, time
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -10,7 +10,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from . import compare, config, importer, live, notify, postgres, schema
+from . import compare, config, importer, live, notify, postgres, schema, visits
 
 EVERY = 60                                                                # seconds between imports
 SQL = {p.stem: p.read_text(encoding="utf-8") for p in (config.HERE / "sql").glob("*.sql")}
@@ -36,7 +36,7 @@ class Server:
         if notify.wanted(): notify.tell(happened)
 
 
-server = Server()
+server = Server(); visiting = threading.Lock()
 
 
 @asynccontextmanager
@@ -90,8 +90,26 @@ def now():
     """Every ticket and where it stands, the coordinator's newest note, and how fresh all this is."""
     with server.pool.connection() as db:
         notes = {n["name"]: n for n in db.execute("SELECT * FROM notes")}; last = db.execute("SELECT max(started_at) AS at FROM imports").fetchone()["at"]; hidden = db.execute("SELECT count(*) AS n FROM hidden_alerts").fetchone()["n"]
-    return {"tickets": ask("tickets", id=None), "agents": ask("agents"), "turns": ask("turns"), "untracked": ask("untracked"), "limits": ask("limits"), "notify": notify.wanted() if notify.possible() else None, "attention": ask("attention", today=dt.date.today()), "note": {k: n["text"] for k, n in notes.items()}, "note_at": notes.get("Status", {}).get("at"),
+    tickets = ask("tickets", id=None)
+    return {"tickets": tickets, "away": visits.news(visits.kept(), visits.picture(tickets, new_tokens(), last.timestamp())) if last else None, "agents": ask("agents"), "turns": ask("turns"), "untracked": ask("untracked"), "limits": ask("limits"), "notify": notify.wanted() if notify.possible() else None, "attention": ask("attention", today=dt.date.today()), "note": {k: n["text"] for k, n in notes.items()}, "note_at": notes.get("Status", {}).get("at"),
             "hidden": hidden, "demo": config.DEMO, "imported_at": last, "problem": server.problem}
+
+
+def new_tokens():
+    with server.pool.connection() as db: return db.execute("SELECT coalesce(sum(new_input), 0)::bigint AS n FROM session_days").fetchone()["n"]
+
+
+class Visit(BaseModel):
+    seen: bool = False
+
+
+@app.put("/api/visit")
+def visit(what: Visit):
+    """The reader is here. seen: and has read what happened while they were away."""
+    with server.pool.connection() as db: last = db.execute("SELECT max(started_at) AS at FROM imports").fetchone()["at"]
+    if last:                                                              # before the first import there is nothing to have seen
+        with visiting: keep(visits.FILE, visits.visit(visits.kept(), visits.picture(ask("tickets", id=None), new_tokens(), last.timestamp()), what.seen))
+    return {"ok": bool(last)}
 
 
 @app.get("/api/live")

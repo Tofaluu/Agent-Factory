@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { AllPage } from './All'
 import { BottlenecksPage } from './Bottlenecks'
 import { ComparePage } from './Compare'
-import { put, useData, useRoute } from './data'
+import { put, useData, useRoute, useVisit } from './data'
 import { LivePage } from './Live'
 import { Waiting } from './parts'
 import { ReasonsPage } from './Reasons'
@@ -21,6 +21,7 @@ function App() {
   useEffect(() => { if (before.current !== route) { before.current = route; scrollTo(0, 0); main.current?.focus({ preventScroll: true }) } }, [route])
   useEffect(() => { const timer = setInterval(() => tick(n => n + 1), 30000); return () => clearInterval(timer) }, [])          // keeps "5 minutes ago" true
   const [stopped, setStopped] = useState(false), stop = () => put('/api/stop', undefined, 'POST').then(() => setStopped(true), () => setStopped(true))
+  useVisit(data?.imported_at)
   const old = data?.imported_at && Date.now() - Date.parse(data.imported_at) > 5 * 60000
   if (stopped) return <main><h1>The dashboard has stopped</h1><p className="big">You can close this tab. Start it again with the Agent factory shortcut on your desktop.</p></main>
   return <>

@@ -13,7 +13,7 @@ Set it up once (below), then double-click **Agent factory** on the desktop. It s
 
 | Page | What it is for |
 |---|---|
-| Live | One row for each agent, with its helpers below it, a few seconds behind. Colours show thinking, writing, running and waiting. Click an agent for its last steps. Step back in time or press **Replay** to see it again. Below: where time goes, who used the most tokens, what was run repeatedly |
+| Live | One row for each agent, with its helpers below it, a few seconds behind. Colours show thinking, writing, running and waiting. Click an agent for its last steps. Step back in time or press **Replay** to see it again. After two hours away it says what happened since. Below: where time goes, who used the most tokens, what was run repeatedly |
 | Tickets | What needs you, what is under way and what is done. Each ticket has its own page with every review, what it asked for, and the time and tokens it took |
 | Bottlenecks | The same three questions over days: **Time**, **Tokens** and **Reviews** (why work is sent back, which problems return, which checks fail) |
 | Compare | Two periods side by side, such as before and after a new rule. It says "better" or "worse" only when chance is an unlikely cause, and "too few tickets" when it cannot say |
@@ -44,6 +44,7 @@ Codex's and Claude's session logs ───────────────�
 - `factory/live.py` reads on in the logs between two imports, in memory, whenever the Live page asks.
 - `factory/rows.py` compares everything with the database and changes only what differs, in one transaction (`COPY` and `MERGE`).
 - `sql/` holds the schema and one file for each question a page asks.
+- `factory/visits.py` compares now with your last visit, which is kept in `.data/last-visit.json`.
 - `factory/notify.py` decides what is worth a notification and shows it.
 - `factory/server.py` is the API, `factory/__main__.py` starts and stops it, `factory/postgres.py` runs a private database.
 - `web/src/` is the React and TypeScript page.
