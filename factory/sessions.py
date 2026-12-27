@@ -224,13 +224,19 @@ def same(cwd): return os.path.normcase(tidy(str(cwd))).replace("\\", "/")       
 
 
 TOPS = [top for repo in ({config.REPO, config.REPO.resolve()} if config.REPO else ()) for top in (repo, repo.with_name(repo.name + "-wt"))]          # a log may name a link or what it leads to
-def at_top(cwd): return any(same(cwd) == same(top) for top in TOPS[::2])
+@functools.lru_cache(maxsize=None)
+def real(cwd):
+    try: return str(Path(cwd).resolve()) if Path(cwd).is_absolute() else cwd
+    except (OSError, RuntimeError): return cwd
+
+
+def at_top(cwd): return any(same(at) == same(top) for at in (cwd, real(cwd)) for top in TOPS[::2])
 
 
 @functools.lru_cache(maxsize=None)
 def ours(cwd, root=None):
     """Does a session in this folder belong to what is followed? The project's own folder, one inside it, or one of its worktrees."""
-    return config.REPO is None or any((same(cwd) + "/").startswith(same(top) + "/") for top in TOPS) or at_top(root or root_of(cwd))
+    return config.REPO is None or any((same(at) + "/").startswith(same(top) + "/") for at in (cwd, real(cwd)) for top in TOPS) or at_top(root or root_of(cwd))
 
 
 @functools.lru_cache(maxsize=None)
