@@ -14,7 +14,7 @@ from pathlib import Path
 
 import psycopg
 
-from . import config, schema, sessions, words
+from . import config, pulls, schema, sessions, words
 from .rows import Rows
 
 UTC = dt.UTC
@@ -440,8 +440,9 @@ def collect(positions, yours):
         written_reviews(rows, tid, text)
     if config.REPO:
         orchestrator_note(rows)
+    from_github, branches = pulls.fill(rows, attempt, worked)
     suggestions(rows, yours)
-    moved = sessions.collect(rows, positions, tickets, worked)
+    moved = sessions.collect(rows, positions, {*tickets, *from_github}, worked, branches)
     if tickets:
         folder_names(rows, tickets)
     return rows, moved

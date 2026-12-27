@@ -11,7 +11,7 @@ When several coding agents work at once, it is hard to see what is going on. Thi
 - **Tells you what to fix first.** "F-038 took 3 h 13 min more after its first review. “No screen proof” came back in 5 reviews. Make it a rule in the ticket."
 - **Says what each agent is doing, in plain words.** "Seat map: fix the seat map, which shows taken seats as free." These are the agents' own words, or for a helper the first request in its instructions; no AI makes them up.
 - **Shows who is stuck.** The same test failed five times in a row, a command takes many times longer than usual, or there is no sign of life.
-- **Any project, no setup.** No hooks, no account, no change to your projects.
+- **Any project, no setup.** No hooks, no account, no change to your projects. It can also read your GitHub pull requests, if you turn that on.
 - **Only watches.** It never starts, stops or changes an agent, uses no AI while running, and only your PC can open it.
 
 ## Start
@@ -19,7 +19,7 @@ When several coding agents work at once, it is hard to see what is going on. Thi
 With [uv](https://docs.astral.sh/uv/getting-started/installation/) on Windows, Linux or a Mac:
 
 ```
-uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.4.0/agent_factory_dashboard-0.4.0-py3-none-any.whl agent-factory
+uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.5.0/agent_factory_dashboard-0.5.0-py3-none-any.whl agent-factory
 ```
 
 It opens http://127.0.0.1:8321 and shows every project that Claude Code or Codex worked on. The first start took 42 seconds on the author's PC, and the first reading of 6 GB of logs 31 seconds.
@@ -30,6 +30,7 @@ The app keeps a private PostgreSQL database and needs no admin rights. If you ha
 |---|---|
 | `demo` | shows an invented project, without touching your records |
 | `follow <folder>` | follows only one project from the next start, `follow all` goes back |
+| `github on` | also reads the pull requests and issues of that project, `github off` ends that |
 | `stop` | stops it, like the link at the bottom of every page |
 
 If a port is taken, set `FACTORY_PORT`, also for the demo. `factory/config.py` lists the other settings. Tested on Windows and Linux; not yet on a Mac.
@@ -43,7 +44,20 @@ If a port is taken, set `FACTORY_PORT`, also for the demo. `factory/config.py` l
 | Bottlenecks | The most expensive problems first, with what to do about them. Then **Time**, **Tokens** and **Reviews** \* (why work is sent back, which problems return, which checks fail) |
 | Compare \* | Two periods side by side, such as before and after a new rule. It says "likely better" or "likely worse" only when chance is an unlikely cause, and "too few tickets" when it cannot say |
 
-\* Only for one project that you follow and that has tickets: Markdown files in `docs/tickets/` named like `C-012-title.md`, with a status line such as `- **Status:** open`. Job folders in `Saved/agent_jobs/` and a `STATE.md` add
+\* Only for one project that you follow and that has tickets: GitHub pull requests and issues, or Markdown files.
+
+**GitHub.** With [gh](https://cli.github.com) installed and signed in:
+
+```
+agent-factory follow C:/code/shop
+agent-factory github on
+```
+
+Every pull request becomes a ticket, with its reviews, review comments, automatic checks and merge, and so does every issue that none closes. An agent's time and tokens go to the pull request of the branch it worked on. A comment of a review bot that was followed by new commits counts as sent back.
+It is off until you turn it on. Then the app asks GitHub every five minutes, through `gh` and its sign-in, which the app never sees, and it only reads. The first time it reads the newest 300 pull requests and 300 issues. It keeps their titles, names, times, branches and results, and the first sentence of each review comment, only on your PC. Nothing from your logs is sent.
+`github off` ends it and deletes what was read. In `settings.json`, `"github": "owner/name"` names another repository than the one your project pushes to.
+
+**Markdown files** in `docs/tickets/` named like `C-012-title.md`, with a status line such as `- **Status:** open`. Job folders in `Saved/agent_jobs/` and a `STATE.md` add
 more detail but are optional. If your project keeps these elsewhere, write a `settings.json` in the data folder with only what differs:
 
 ```json
@@ -75,7 +89,7 @@ It has no dollar costs, no search and no conversation text, and it reads only Cl
 ## How it works
 
 ```
-Optional: tickets, job folders, git, STATE.md    ┐
+Optional: GitHub, or tickets, job folders, git   ┐
 Codex's and Claude's session logs ───────────────┴─> importer ─> PostgreSQL ─> SQL ─> FastAPI ─> React
                                                      every minute                      this PC only
 ```
@@ -86,6 +100,7 @@ Codex's and Claude's session logs ───────────────�
 | `activity.py`, `state.py` | Turn the times into thinking, writing, running and waiting. `Session` lists everything that is kept |
 | `sessions.py`, `projects.py` | Find the ticket or project of each session |
 | `importer.py`, `words.py`, `rows.py` | Read tickets, reviews and git, then change only what differs, in one transaction (`COPY` and `MERGE`) |
+| `github.py`, `pulls.py` | Ask GitHub, and turn pull requests into tickets, reviews and checks |
 | `live.py`, `lanes.py`, `trouble.py` | The Live page: read on between two imports, build the rows, notice who is stuck |
 | `conclusions.py`, `compare.py`, `sql/` | The answers: one SQL file for each question |
 | `server.py`, `postgres.py`, `fetched.py` | The API and the private database |
@@ -100,7 +115,7 @@ Decisions worth knowing:
 - **It says when it does not know.** A session belongs to a ticket if it ran in that ticket's folder, if its agent's name carries the number of the one
   ticket being worked on at that time, or if nearly all its commands used that ticket's folder. A long conversation about several tickets is divided
   by the folder it last used, which is an estimate. Folders without a ticket are listed by name, or by their heading in `STATE.md` (`US-04 · Night` names US04-lamps), and the rest is shown as "not connected".
-- **Little is stored, and only on your PC.** From session logs it keeps numbers, times, folders, model and agent names, the names of the files written and the scripts run, and a few words on what the work is for: the title that Claude or Codex gave a conversation, what a helper was started with ("Review the lamps") and the first request in its instructions, the steps of an agent's own to-do list, and the last sentence in which it said what it is doing. The rest of the conversation and the commands themselves are not kept.
+- **Little is stored, and only on your PC.** From session logs it keeps numbers, times, folders, model and agent names, the names of the files written and the scripts run, and a few words on what the work is for: the title that Claude or Codex gave a conversation, what a helper was started with ("Review the lamps") and the first request in its instructions, the steps of an agent's own to-do list, and the last sentence in which it said what it is doing. With GitHub on, also the names of branches. The rest of the conversation and the commands themselves are not kept.
 - **Thinking is what is left over.** The logs say when a command starts and ends. The rest of a turn, up to the next step, counts as thinking, and so do commands shorter than five seconds. The time before a file is written, or before a very long command, counts as writing.
 - **"Stuck" is a sign from the log, not a guess.** The same command failed three times in a row, or an agent that was thinking wrote nothing for ten minutes. A command that runs over ten minutes, three times longer than usual and clearly longer than ever before, is marked as slow. Codex does not say for every command whether it failed; those count as neither.
 - **A long command is followed.** Codex lets it run and asks for it again later. It counts until Codex last heard of it. Each script in a command is counted. With several in one command only the time of all together is known, so each command counts once, for the script that takes the most in all its commands together. No hour counts twice.

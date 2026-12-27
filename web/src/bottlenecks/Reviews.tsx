@@ -2,7 +2,7 @@ import { useData } from '../data'
 import { List } from '../Conclusions'
 import { Bars, Stacks, Waiting } from '../parts'
 import type { Cause, Patterns } from '../types'
-import { causeWords, percent, plural, shortDay } from '../words'
+import { causeWords, isFile, percent, plural, shortDay } from '../words'
 
 /** What usually helps against each reason. */
 const advice: Record<Cause, string> = {
@@ -39,7 +39,11 @@ export function Reviews() {
           widest && {
             key: 'topic',
             what: `“${widest.topic}” kept coming back on ${plural(widest.on.length, 'ticket')}`,
-            next: widest.on.length > 1 ? 'Make it a rule for every ticket.' : 'Make it a rule in the ticket.',
+            next: isFile(widest.topic)
+              ? 'Tell agents what goes wrong in this file.'
+              : widest.on.length > 1
+                ? 'Make it a rule for every ticket.'
+                : 'Make it a rule in the ticket.',
           },
           most && {
             key: 'cause',
@@ -63,8 +67,7 @@ export function Reviews() {
           />
           {open > 0 && (
             <p>
-              {!reasons.length &&
-                'Not known yet. A reason that you choose also counts for problems of the same name. '}
+              {!reasons.length && 'Not known yet. '}
               <a href="#/reasons">
                 {reasons.length
                   ? `Choose a reason for ${open} more`

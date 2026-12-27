@@ -5,6 +5,7 @@ import type { Attempt, Kind, Story } from './types'
 import {
   ago,
   compact,
+  isFile,
   kindWords,
   lasted,
   percent,
@@ -46,9 +47,11 @@ function Turn({ a, number, changed }: { a: Attempt; number: number; changed: () 
       {a.findings.length > 0 && !open && (
         <p className="topics">
           <button type="button" className="plain" aria-expanded={false} onClick={() => setOpen(true)}>
-            {a.findings
-              .map((f) => f.topic ?? f.name?.replaceAll('-', ' ') ?? f.summary.slice(0, 60))
-              .join(', ')}
+            {[
+              ...new Set(
+                a.findings.map((f) => f.topic ?? f.name?.replaceAll('-', ' ') ?? f.summary.slice(0, 60)),
+              ),
+            ].join(', ')}
           </button>
         </p>
       )}
@@ -127,6 +130,11 @@ export function StoryPage({ id }: { id: string }) {
         {by.length
           ? by.map(([name, n]) => (by.length > 1 ? `${name} (${n})` : name)).join(', ')
           : t.reviewer?.replace(/^-$/, '') || 'nobody yet'}
+        {t.link && (
+          <>
+            . <a href={t.link}>Open on GitHub</a>
+          </>
+        )}
       </p>
       <h1>{t.title}</h1>
       <p className="big">
@@ -170,7 +178,9 @@ export function StoryPage({ id }: { id: string }) {
       )}
       {repeats.length > 0 && (
         <section className="note">
-          <h2>The same problem came back</h2>
+          <h2>
+            {isFile(repeats[0]?.topic ?? '') ? 'The same files came back' : 'The same problem came back'}
+          </h2>
           {repeats.slice(0, 4).map((r) => (
             <p key={r.topic}>
               <b>{r.topic}</b>, in {r.reviews} of {plural(reviews.length, 'review')}

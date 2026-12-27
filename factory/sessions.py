@@ -7,6 +7,7 @@ from pathlib import Path
 from . import logs
 from .logs import by_script, key_of, launcher_of, moment, parent_of, unused
 from .projects import at_top, called, inside_tree, ours, root_of, ticket_in, tidy
+from .state import BRANCH
 from .words import work_of
 
 NEAR = 120  # seconds between a job's start and its session's
@@ -24,8 +25,9 @@ class Matcher:
     """A session belongs to a ticket if it ran in the ticket's worktree, or if its agent's name ends in the ticket's
     number and only one ticket with that number was being worked on. The rest is shared or not matched, and says so."""
 
-    def __init__(self, tickets, attempts, worked):
+    def __init__(self, tickets, attempts, worked, branches=None):
         self.tickets, self.worked, self.numbers, self.starts = tickets, worked, {}, {}
+        self.branches = branches or {}
         for ticket in tickets:
             self.numbers.setdefault(ticket.split("-")[1].lstrip("0"), set()).add(ticket)
         for key, attempt in attempts.items():
@@ -45,6 +47,8 @@ class Matcher:
             place, how = found
             known = place in self.tickets
             return Match(how, place if known else None, None if known else place, work=work_from(agent))
+        if self.branches and not talked_to and len(only := self.pulls(state)) == 1:
+            return Match("worked on the branch of its pull request", only.pop(), work=work_from(agent))
         if number := re.search(r"[a-z](\d{2,3})(?:final)?$", agent):
             return self.by_number(number[1].lstrip("0"), at, agent)
         if talked_to and codex:
@@ -52,6 +56,22 @@ class Matcher:
         if talked_to and at_top(cwd):
             return Match("ran in the main folder, many tickets", work="coordinate")
         return Match()
+
+    def place(self, name, at):
+        """The ticket or folder of a place. A branch stands for its first pull request that was not closed yet; a
+        branch without one, such as main, for nothing."""
+        if not name.startswith(BRANCH):
+            return name if name in self.tickets or not re.match(r"PR-\d+$", name) else ""
+        for closed, ticket in self.branches.get(name.removeprefix(BRANCH), ()):
+            if not closed or closed >= at:
+                return ticket
+        return ""
+
+    def pulls(self, state):
+        """All tickets that its work belongs to."""
+        return {
+            t for act in state.get("acts", ()) if (t := self.place(act[4], moment(act[0]))) in self.tickets
+        }
 
     def in_worktree(self, ticket, at, agent):
         found = Match("ran in the ticket's folder", ticket, work=work_from(agent))
@@ -70,9 +90,9 @@ class Matcher:
         return Match("could be " + ", ".join(sorted(close or alike))) if alike else Match()
 
 
-def collect(rows, positions, tickets, worked):
+def collect(rows, positions, tickets, worked, branches=None):
     """Reads what is new in all logs and fills the tables about sessions. Returns the logs that moved on."""
-    matcher = Matcher(tickets, rows.get("attempts"), worked)
+    matcher = Matcher(tickets, rows.get("attempts"), worked, branches)
     names, moved, launched, scripts = logs.thread_names(), {}, [], []
     for tool, path, state in every_state(positions, moved):
         put_limits(rows, tool, state)
@@ -88,8 +108,8 @@ def collect(rows, positions, tickets, worked):
         if by_script(path, state):
             scripts.append((key, at.timestamp()))
         put_session(rows, key, path, state, at, agent or tool, found, names.get(key))
-        put_activity(rows, key, state, places=bool(tickets))
-        put_tokens(rows, key, state, shared=not found.ticket and not found.folder)
+        put_activity(rows, key, state, matcher.place if tickets else None)
+        put_tokens(rows, key, state, matcher.place, shared=not found.ticket and not found.folder)
     sessions = rows.get("sessions")
     for key, at in scripts:
         sessions[key]["parent"] = started_by(rows, key, at, launched)
@@ -167,7 +187,7 @@ def put_session(rows, key, path, state, at, agent, found, thread_name):
     )
 
 
-def put_activity(rows, key, state, places):
+def put_activity(rows, key, state, place_of):
     for start, end, kind, name, place in state.get("acts", ()):
         rows.put(
             "activity",
@@ -178,7 +198,7 @@ def put_activity(rows, key, state, places):
             seconds=end - start,
             kind=kind,
             name=name,
-            place=place if places else "",
+            place=place_of(place, moment(start)) if place_of else "",
         )
     for number, (start, took, names, *failed) in enumerate(state.get("runs", ())):
         rows.put(
@@ -194,10 +214,13 @@ def put_activity(rows, key, state, places):
         )
 
 
-def put_tokens(rows, key, state, shared):
+def put_tokens(rows, key, state, place_of, shared):
     """A conversation about several tickets is divided by the folder it last worked in."""
     for day, whole in state["days"].items():
-        parts = dict(state.get("parts", {}).get(day, {})) if shared else {}
+        parts, morning = {}, dt.datetime.fromisoformat(day).astimezone()
+        for name, some in state.get("parts", {}).get(day, {}).items() if shared else ():
+            if place := place_of(name, morning):
+                parts[place] = [a + b for a, b in zip(parts.get(place, (0, 0, 0)), some, strict=True)]
         parts[""] = [n - sum(part[i] for part in parts.values()) for i, n in enumerate(whole)]
         for place, (new_input, reused, output) in parts.items():
             if new_input or reused or output:

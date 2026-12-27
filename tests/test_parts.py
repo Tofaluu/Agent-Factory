@@ -19,11 +19,15 @@ from factory import (
     conclusions,
     config,
     fetched,
+    github,
+    importer,
+    pulls,
     sessions,
     state,
     trouble,
     words,
 )
+from factory.rows import Rows
 from factory.state import step
 
 NOON = "2026-01-05T12:%02d:00Z"
@@ -314,6 +318,163 @@ class Conclusions(unittest.TestCase):
             known = {}
             state.tasked(known, text)
             self.assertEqual(known.get("task"), said)
+
+
+def pull(number, **more):
+    return {
+        "number": number, "title": "Fix the lamps", "url": "https://github.com/a/b/pull/%d" % number,
+        "state": "merged", "created": "2026-05-01T08:00:00Z", "updated": "2026-05-01T12:00:00Z",
+        "closed": "2026-05-01T12:00:00Z", "branch": "codex/lamps", "author": "ann",
+        "merge": ["fff", "2026-05-01T12:00:00Z"], "issues": [], "commits": [], "reviews": [], "comments": [],
+    } | more  # fmt: skip
+
+
+def commit(sha, hour, checks=()):
+    at = "2026-05-01T%02d:00:00Z" % hour
+    return {"sha": sha, "at": at, "subject": sha, "names": ["Ann"], "checks": list(checks)}
+
+
+def review(hour, state, by="bot", asked=(), said=None):
+    at = "2026-05-01T%02d:00:00Z" % hour
+    return {"at": at, "by": by, "state": state, "said": said, "text": "", "asked": list(asked)}
+
+
+class FromGitHub(unittest.TestCase):
+    def fill(self, pulls_, issues=()):
+        rows, worked = Rows(), {}
+        kept = {"pulls": {p["number"]: p for p in pulls_}, "issues": {i["number"]: i for i in issues}}
+        with (
+            mock.patch.object(github, "wanted", return_value=True),
+            mock.patch.object(github, "kept", return_value=kept),
+        ):
+            ids, branches = pulls.fill(rows, importer.attempt, worked)
+        return rows, ids, branches
+
+    def test_reviews_builds_and_checks_of_a_pull_request(self):
+        slow = ["lint", "TIMED_OUT", "2026-05-01T09:00:00Z", "2026-05-01T09:10:00Z"]
+        good = ["unit", "SUCCESS", "2026-05-01T09:00:00Z", "2026-05-01T09:01:00Z"]
+        rows, ids, branches = self.fill(
+            [
+                pull(
+                    12,
+                    commits=[commit("a1", 9, [slow, good]), commit("a2", 11)],
+                    reviews=[
+                        review(10, "COMMENTED", asked=[["src/lamp.py", "The lamp stays on."]]),
+                        review(10, "COMMENTED", "bot2", asked=[["src/lamp.py", "No test."]]),
+                        review(10, "COMMENTED", "ann", asked=[["src/lamp.py", "My own note."]]),
+                        review(12, "APPROVED", "bob"),
+                    ],
+                )
+            ]
+        )
+        self.assertEqual(ids, {"PR-12"})
+        self.assertEqual(rows.get("tickets")["PR-12"]["assigned"], "codex")  # as the branch says
+        said = [(a["role"], a["outcome"], a["actor"]) for a in rows.get("attempts").values()]
+        self.assertEqual(
+            said,
+            [
+                ("check", "failed", "GitHub"),
+                ("build", "handed over", "codex"),
+                ("review", "changes needed", "bot, bot2"),  # one round, and commits followed
+                ("build", "handed over", "codex"),
+                ("review", "approved", "bob"),
+            ],
+        )
+        found = [(f["suggested_topic"], f["summary"]) for f in rows.get("findings").values()]
+        self.assertEqual(found, [("lamp.py", "The lamp stays on."), ("lamp.py", "No test.")])
+        checks = {c["suite"]: (c["passed"], c["reason"]) for c in rows.get("check_results").values()}
+        self.assertEqual(checks, {"lint": (False, "timed out"), "unit": (True, None)})
+        self.assertEqual([c["is_merge"] for c in rows.get("commits").values()], [False, False, True])
+
+    def test_an_issue_counts_only_without_a_pull_request(self):
+        def issue(number, state, reason=None):
+            url, at = "https://github.com/a/b/issues/%d" % number, "2026-05-01T08:00:00Z"
+            return {
+                "number": number,
+                "title": "x",
+                "url": url,
+                "state": state,
+                "stateReason": reason,
+                "updated": at,
+            }
+
+        issues = [issue(1, "OPEN"), issue(2, "OPEN"), issue(3, "CLOSED", "NOT_PLANNED")]
+        rows, ids, _ = self.fill([pull(5, issues=[2], state="open", closed=None, merge=None)], issues)
+        self.assertEqual(
+            {t["id"]: t["status"] for t in rows.get("tickets").values()},
+            {"PR-5": "review", "ISSUE-1": "open", "ISSUE-3": "shelved, not planned"},
+        )
+
+    def test_a_branch_that_is_used_again_belongs_to_the_next_pull_request(self):
+        _, ids, branches = self.fill([pull(1), pull(2, state="open", closed=None, merge=None)])
+        matcher = sessions.Matcher(ids, {}, {}, branches)
+        at = pulls.when
+        self.assertEqual(matcher.place("branch codex/lamps", at("2026-05-01T10:00:00Z")), "PR-1")
+        self.assertEqual(matcher.place("branch codex/lamps", at("2026-05-03T10:00:00Z")), "PR-2")
+        self.assertEqual(matcher.place("branch main", at("2026-05-01T10:00:00Z")), "")
+        self.assertEqual(matcher.place("PR-9", at("2026-05-01T10:00:00Z")), "")
+
+    def test_the_words_of_review_bots(self):
+        badge = "**<sub><sub>![P2 Badge](https://x/y)</sub></sub>  Keep the `<body>` open**\n\nMore words."
+        for text, short in (
+            (badge, "Keep the `<body>` open"),
+            (
+                "_⚠️ Potential issue_ | _🟠 Major_\n\n**Lock the file first.**\n\n<details>x</details>",
+                "Lock the file first.",
+            ),
+            ("[P3] Test it. Twice.", "Test it."),
+            ("", ""),
+        ):
+            self.assertEqual(words.comment(text), short)
+        for text, said in (
+            ("LGTM!", "approved"),
+            ("Thanks.\n\nA.\n\nApproved by nobody", None),
+            ("## Review\n\n**Verdict:** No findings at or above medium severity.", "approved"),
+            ("## Review\n\n**Verdict:** 2 medium findings.", "changes needed"),
+            ("When is this released?", None),
+        ):
+            self.assertEqual(github.first_word(text), said, text)
+
+    def test_only_what_changed_is_read_again(self):
+        def page(numbers, more, at="1"):
+            nodes = [{"number": n, "updatedAt": at} for n in numbers]
+            return {"nodes": nodes, "pageInfo": {"hasNextPage": more, "endCursor": "c"}}
+
+        end = page([], False)
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(github, "FILE", Path(folder) / "github.json"),
+            mock.patch.object(config, "DATA", Path(folder)),
+            mock.patch.object(github, "repository", return_value="a/b"),
+            mock.patch.object(github, "small_pull", dict),
+            mock.patch.object(github, "ask") as ask,
+        ):
+            ask.side_effect = [
+                page([4, 3], True),
+                github.Trouble("GitHub did not answer"),
+                github.Trouble("x"),
+            ]
+            with self.assertRaises(github.Trouble):
+                github.look()
+            ask.side_effect = [page([4, 3], True), page([2, 1], False), end]  # it had not reached the end
+            github.look()
+            self.assertEqual(set(github.kept()["pulls"]), {"1", "2", "3", "4"})
+            ask.side_effect = [page([4, 3], True), end]
+            github.look()
+            ask.side_effect = [page([4, 3], True, "2"), page([2, 1], True), end]
+            github.look()
+
+    def test_it_can_only_ask(self):
+        for query in (github.PULLS, github.ISSUES):
+            self.assertTrue(query.startswith("query("))
+        with (
+            mock.patch.object(github.shutil, "which", return_value="gh"),
+            mock.patch.object(github, "run") as run,
+        ):
+            run.return_value = mock.Mock(stdout="", stderr="To get started, run: gh auth login", returncode=4)
+            with self.assertRaisesRegex(github.Trouble, "gh auth login"):
+                github.ask(github.ISSUES, "a/b", 5)
+        self.assertFalse(github.wanted())  # off unless it is turned on
 
 
 class Fetching(unittest.TestCase):

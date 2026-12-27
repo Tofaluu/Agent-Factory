@@ -71,6 +71,11 @@ class Session(TypedDict, total=False):
     report: str
     plan: list[list[str]]  # its own list of steps: text, status
     note: str  # what it last said it is doing in this turn
+    task: str  # what a helper of Claude was asked to do
+
+    # Only when pull requests are read
+    head: str  # the branch of its folder
+    branch: str  # the branch it works on
 
 
 FOLDER = (
@@ -96,12 +101,42 @@ def add(state, day, new, reused, output):
             spent[-1][1] += new
         else:
             spent.append([minute, new])
-    if on := state.get("on"):
-        places.append(state.setdefault("parts", {}).setdefault(day, {}).setdefault(on[0], [0, 0, 0]))
+    if place := place_now(state):
+        places.append(state.setdefault("parts", {}).setdefault(day, {}).setdefault(place, [0, 0, 0]))
     for d in places:
         d[0] += new
         d[1] += reused
         d[2] += output
+
+
+BRANCH = "branch "  # what a place begins with that is a branch, not a folder
+NEW_BRANCH = re.compile(
+    r"\bgit (?:-C \S+ )?(?:checkout -[bB]|switch(?: -[cC])?|worktree add\b[^&|;\n]*? -[bB]) ([\w./-]+)"
+)
+PULL = re.compile(r"\bgh pr (?:checkout|diff|review) #?(\d+)\b")
+
+
+def place_now(state):
+    """The ticket's folder it works in, or else its branch, when pull requests are read."""
+    if on := state.get("on"):
+        return on[0]
+    return BRANCH + state["branch"] if state.get("branch") else ""
+
+
+def on_branch(state, head):
+    """The branch of its folder, as the log tells it. Only a change counts: work in another folder has its own."""
+    if config.PLACES["github"] and head and head != state.get("head"):
+        state["head"] = state["branch"] = head
+
+
+def branched(state, command):
+    """A command that begins a branch, or that opens one pull request to review it."""
+    if not config.PLACES["github"]:
+        return
+    if made := NEW_BRANCH.findall(command):
+        state["branch"] = made[-1]
+    if len(numbers := set(PULL.findall(command))) == 1:
+        state["on"] = ["PR-" + numbers.pop(), 0]
 
 
 def touch(state, line):

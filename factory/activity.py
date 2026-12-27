@@ -8,6 +8,7 @@ import datetime as dt
 import re
 
 from . import config
+from .state import place_now
 
 SHORT = 5  # seconds; a shorter command counts as part of the thinking around it
 LONG = 600  # characters; whoever gives a longer command was writing it
@@ -128,7 +129,7 @@ def claude_call(name, given):
 
 
 def put(state, start, end, kind, name=""):
-    place = (state.get("on") or [""])[0]
+    place = place_now(state)
     acts = state.setdefault("acts", [])
     start = max(start, state.get("upto", 0))
     if end <= start:

@@ -19,7 +19,7 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import commands, compare, conclusions, config, importer, live, notify, postgres, schema, visits
+from . import commands, compare, conclusions, config, github, importer, live, notify, postgres, schema, visits
 
 EVERY = 60  # seconds between imports
 SQL = {p.stem: p.read_text(encoding="utf-8") for p in (config.PACKAGE / "sql").glob("*.sql")}
@@ -97,6 +97,8 @@ async def life(app):
                 )
     worker = threading.Thread(target=server.keep_importing, daemon=True)
     worker.start()
+    if github.wanted():
+        threading.Thread(target=github.keep_looking, args=(server.stop,), daemon=True).start()
     yield
     server.stop.set()
     worker.join(20)
@@ -174,7 +176,7 @@ def now():
         "project": config.REPO.name if config.REPO else None,
         "demo": config.DEMO,
         "imported_at": last,
-        "problem": server.problem,
+        "problem": server.problem or github.watch.problem,
     }
 
 

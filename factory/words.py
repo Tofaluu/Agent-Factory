@@ -68,6 +68,21 @@ def findings(text):
     return out
 
 
+def comment(text):
+    """The first sentence of a review comment, without the badges, folded parts and code that review bots put around it."""
+    text = re.sub(r"(?s)<!--.*?-->|<details.*?</details>|```.*?```", " ", text)
+    text = re.sub(
+        r"!\[[^\]]*\]\([^)]*\)|</?(?:sub|sup|img|details|summary|br|b|i|a|p|div|span|h\d)\b[^>]*>", "", text
+    )
+    text = re.sub(r"(?m)^\s*_[^_\n]+_(?: *\| *_[^_\n]+_)*\s*$", "", text)  # "_Potential issue_ | _Major_"
+    lines = [
+        plain(re.sub(r"^[\s>#*-]+", "", line)) for line in text.splitlines() if re.search(r"\w{3}", line)
+    ]
+    first = re.split(r"(?<=[.!?])\s", lines[0])[0] if lines else ""
+    first = re.sub(r"^\[P\d\] ", "", first)
+    return first if len(first) <= 200 else first[:200].rsplit(" ", 1)[0] + "…"
+
+
 def same_review(text):
     """What identifies a review, to notice when it is filed twice."""
     whole = plain(re.sub(r"\A\s*(?:green|red)\s*\n", "", text))

@@ -4,6 +4,7 @@ python -m factory           starts the dashboard if it is not running, then open
 python -m factory stop      stops it, database included
 python -m factory demo      shows a made-up project instead of yours
 python -m factory follow <folder>   follows one project; "follow all" goes back to every project on this PC
+python -m factory github on   also reads the followed project's pull requests and issues; "github off" ends that
 python -m factory serve     what the first one starts in the background"""
 
 import ctypes
@@ -183,6 +184,16 @@ def follow():
     return 0
 
 
+def from_github():
+    from . import github
+
+    said = sys.argv[2:3]
+    if said not in (["on"], ["off"]):
+        print("GitHub is %s. Say: github on, or github off" % ("read" if github.wanted() else "not read"))
+        return 0
+    return github.switch(said == ["on"])
+
+
 def demo():
     from . import demo
 
@@ -190,7 +201,14 @@ def demo():
 
 
 def main():
-    commands = {"start": start, "stop": stop, "serve": serve, "demo": demo, "follow": follow}
+    commands = {
+        "start": start,
+        "stop": stop,
+        "serve": serve,
+        "demo": demo,
+        "follow": follow,
+        "github": from_github,
+    }
     what = next((a for a in sys.argv[1:] if not a.startswith("-")), "start")
     if what not in commands:
         print(__doc__)

@@ -4,7 +4,7 @@ import json
 import re
 
 from . import activity
-from .state import TITLE, add, limit, local_day, noted, tasked, touch
+from .state import TITLE, add, branched, limit, local_day, noted, on_branch, tasked, touch
 
 QUIET = 1200  # seconds without a word, after which a turn is taken to be over
 WANTED = (b'"usage"', b'"quotaLimits"', b'"type":"user"', b'"aiTitle"')
@@ -37,6 +37,7 @@ def who(entry, state):
         state.update(at=entry["timestamp"], cwd=entry.get("cwd") or "")
     if entry.get("cwd") and not state.get("cwd"):
         state["cwd"] = entry["cwd"]
+    on_branch(state, entry.get("gitBranch"))
     if entry.get("type") == "ai-title" and entry.get("aiTitle"):
         state["goal"] = str(entry["aiTitle"])[:TITLE]
     hit = entry.get("quotaLimits")
@@ -98,6 +99,7 @@ def called(part, state, at):
     state.get("bg", {}).pop(str(given.get("task_id")), None)
     kind, names = activity.claude_call(name, given)
     size = sum(len(str(value)) for value in given.values())
+    branched(state, str(given.get("command") or ""))
     launched = activity.launches(str(given.get("command") or ""))
     activity.called(state, at, part["id"], kind, names, size, launched=launched)
 

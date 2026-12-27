@@ -1,5 +1,7 @@
 import type { Attempt, Cause, State, Trouble } from './types'
 
+/** Comments on GitHub are grouped by the file they are about. */
+export const isFile = (topic: string) => /\.\w+$/.test(topic)
 export const stateWords: Record<State, string> = {
   'needs you': 'Needs you',
   running: 'Running',

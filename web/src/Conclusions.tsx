@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { useData } from './data'
 import type { Command, Conclusion } from './types'
-import { plural, span } from './words'
+import { isFile, plural, span } from './words'
 
 /** A command that runs several scripts counts for the one that takes the most, so say "commands with". */
 const which = ({ name, mixed }: Command) => (mixed ? 'Commands with ' + name : name)
@@ -18,7 +18,7 @@ function told(c: Conclusion): { what: ReactNode; next: string } {
           </>
         ),
         next: c.topic
-          ? `${plural(c.reviews, 'review')}, and “${c.topic}” came back in ${c.came_back}. Make it a rule in the ticket.`
+          ? `${plural(c.reviews, 'review')}, and “${c.topic}” came back in ${c.came_back}. ${isFile(c.topic) ? 'Tell agents what goes wrong in this file.' : 'Make it a rule in the ticket.'}`
           : `${plural(c.reviews, 'review')}. Split the ticket, or say what done means.`,
       }
     case 'slow':

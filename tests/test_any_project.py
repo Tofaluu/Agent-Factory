@@ -23,7 +23,8 @@ def stamp(minutes):
 ASK = """
 import json
 from fastapi.testclient import TestClient
-from factory import importer, server
+from factory import github, importer, server
+github.keep_looking = lambda stop: None  # no test asks the real GitHub
 server.EVERY = 3600; importer.run()
 with TestClient(server.app, base_url="http://127.0.0.1") as app: print(json.dumps({p: app.get("/api/" + p).json() for p in ("now", "live?hours=2", "time?days=7", "costs?days=7", "patterns")}))
 """
@@ -345,6 +346,36 @@ class AnyProject(unittest.TestCase):
             {f["folder"]: (f["new_input"], f["sessions"]) for f in got["costs?days=7"]["folders"]},
             {"shop": (300, 1), "shop-web": (10, 1), "fix1": (9, 1), "Unknown folder": (2, 1)},
         )
+
+    def test_time_and_tokens_go_to_the_pull_request_of_the_branch(self):
+        root = self.folder("shop")
+        one = {
+            "number": 7,
+            "title": "Lamps",
+            "url": "https://github.com/a/shop/pull/7",
+            "state": "open",
+            "issues": [],
+        }
+        one |= {"created": stamp(40), "updated": stamp(5), "closed": None, "branch": "lamps", "author": "ann"}
+        one |= {"merge": None, "commits": [], "comments": [], "reviews": []}
+        (root / "data").mkdir()
+        (root / "data/settings.json").write_text('{"github": "a/shop"}')
+        (root / "data/github.json").write_text(
+            json.dumps({"repo": "a/shop", "pulls": {"7": one}, "issues": {}})
+        )
+        for name, branch, tokens in (("s1", "lamps", 100), ("s2", "main", 30)):
+            rows = codex(name, root / "shop", tokens, script=name == "s1")
+            rows[0]["payload"]["git"] = {"branch": branch}
+            write(root / f"codex/{name}.jsonl", *rows)
+        mixed = [r | {"gitBranch": "main"} for r in claude(root / "shop", 5)]
+        later = json.loads(json.dumps(mixed[1])) | {"gitBranch": "lamps", "timestamp": stamp(10)}
+        later["message"] |= {"id": "m2", "usage": {"input_tokens": 60, "output_tokens": 1}}
+        write(root / "claude/x/me.jsonl", *mixed, later)
+        got = self.ask(root / "shop", root=root)
+        self.assertEqual([(t["id"], t["link"]) for t in got["now"]["tickets"]], [("PR-7", one["url"])])
+        self.assertEqual({t["id"]: t["new_input"] for t in got["costs?days=7"]["tickets"]}, {"PR-7": 160})
+        self.assertEqual(sum(w["new_input"] for w in got["costs?days=7"]["work"]), 195)
+        self.assertGreaterEqual(got["time?days=7"]["tickets"][0]["seconds"], 180)
 
     def test_no_logs(self):
         root = self.folder()

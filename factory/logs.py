@@ -13,6 +13,7 @@ from .projects import ours, root_of, tidy
 
 VERSION = 31  # raise it when every log should be read again from its start
 READER = " ".join([str(VERSION), config.REPO.as_posix() if config.REPO else "*", *config.PLACES["launchers"]])
+READER += " with branches" if config.PLACES["github"] else ""
 LINE = {"codex": codex_log.read, "claude": claude_log.read}
 
 

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { CODE, ONLINE } from '../online'
 import { Reviews } from './Reviews'
 import { Time } from './Time'
 import { Tokens } from './Tokens'
@@ -46,6 +47,12 @@ export function BottlenecksPage({ tab, bare }: { tab: string; bare: boolean }) {
         <Reviews />
       ) : (
         <Time days={days} bare={bare} />
+      )}
+      {bare && !ONLINE && (
+        <p className="quiet">
+          To see reviews and pull requests too, follow one project and turn GitHub on:{' '}
+          <a href={CODE + '#pages'}>how</a>
+        </p>
       )}
     </>
   )

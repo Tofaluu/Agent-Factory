@@ -1,11 +1,14 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { put } from './data'
 import type { Cause, Finding, Ticket } from './types'
 import { ago, causeWords, plural, stateTone, stateWords } from './words'
 
 export function Rows({ tickets }: { tickets: Ticket[] }) {
   return (
-    <ul className="rows">
+    <ul
+      className="rows"
+      style={{ '--id': Math.max(...tickets.map((t) => t.id.length)) + 1 + 'ch' } as CSSProperties}
+    >
       {tickets.map((t) => (
         <li key={t.id}>
           <a href={'#/t/' + t.id}>

@@ -24,6 +24,7 @@ export type Cause =
 export interface Ticket {
   id: string
   title: string
+  link: string | null // on GitHub
   status: string
   main_status: string | null
   assigned: string | null

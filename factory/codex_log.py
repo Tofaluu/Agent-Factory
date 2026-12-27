@@ -4,7 +4,7 @@ import json
 import re
 
 from . import activity
-from .state import TITLE, add, limit, local_day, noted, touch
+from .state import TITLE, add, branched, limit, local_day, noted, on_branch, touch
 
 STAMP = re.compile(rb'"timestamp":"([^"]+)"')
 CODE = re.compile(r'"?exit_code"?\W{1,3}(-?\d+)')
@@ -62,6 +62,7 @@ def begins(head, state):
         line=0,
         own=head.get("subagent_history_start_ordinal") or 0,
     )
+    on_branch(state, (head.get("git") or {}).get("branch"))
 
 
 def counted(entry, state, copied):
@@ -99,6 +100,7 @@ def said(line, state):
 
 def called(call, state, at):
     given = str(call.get("input") or call.get("arguments") or "")
+    branched(state, given)
     kind, names = activity.codex_call(call["name"], given)
     activity.called(
         state,
