@@ -27,6 +27,8 @@ export interface Ticket {
   link: string | null // on GitHub
   status: string
   main_status: string | null
+  about: string | null // what it is for, in its own words
+  waits: string | null // what it says about standing still
   assigned: string | null
   reviewer: string | null
   state: State

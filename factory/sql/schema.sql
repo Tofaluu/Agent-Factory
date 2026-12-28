@@ -6,6 +6,8 @@ CREATE TABLE IF NOT EXISTS tickets (
   title        text NOT NULL,
   status       text NOT NULL,
   main_status  text,                       -- what the main branch says, when a worktree has a newer copy
+  about        text,                       -- what it is for, in its own words
+  waits        text,                       -- what it says about standing still
   assigned     text,
   mine         boolean NOT NULL,           -- false for a pull request of somebody else
   reviewer     text,

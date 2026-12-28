@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { put } from './data'
 import { messageFor } from './messages'
 import type { Alert, Now } from './types'
-import { ago, compact, plural, shortDay, toolWords, when } from './words'
+import { ago, compact, plural, shortDay, toolWords, upper, when } from './words'
 
 const Ticket = ({ id }: { id: string }) => <a href={'#/t/' + id}>{id}</a>
 
@@ -16,7 +16,11 @@ function words(a: Alert) {
             <Ticket id={id} /> is waiting for you
           </>
         ),
-        why: a.title,
+        why: (
+          <>
+            {a.title}. <b>{a.detail ? upper(a.detail) : 'It does not say what for.'}</b>
+          </>
+        ),
       }
     case 'loop':
       return {
@@ -100,7 +104,7 @@ function words(a: Alert) {
 }
 
 /** Copies a text ready to paste to an agent. The words change for a moment, so that the reader sees it worked. */
-function Copy({ to, text }: { to: string; text: string }) {
+export function Copy({ to, text }: { to: string; text: string }) {
   const [said, setSaid] = useState('')
   const copy = () =>
     navigator.clipboard

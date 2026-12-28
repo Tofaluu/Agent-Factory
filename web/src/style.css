@@ -154,6 +154,15 @@ a {
 .note.you h2 {
   color: var(--you);
 }
+.goal {
+  font-size: 17px;
+}
+.rows .about {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 .note .quiet {
   color: inherit;
 }

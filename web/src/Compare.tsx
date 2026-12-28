@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { put, useData } from './data'
+import { put, recent, useData } from './data'
 import { Waiting } from './parts'
 import type { Change, Compared, Measure } from './types'
 import { causeWords, compact, percent, plural, shortDay } from './words'
@@ -51,6 +51,16 @@ const period = (a: string, b: string) => (a === b ? shortDay(a) : `${shortDay(a)
 
 let kept: { mode: string; own: Spans } = { mode: 'week', own: week() } // still there after looking at another page
 
+const pathOf = ([bf, bt, af, at]: Spans) =>
+  `/api/compare?before_from=${bf}&before_to=${bt}&after_from=${af}&after_to=${at}`
+
+/** What this page reads first. */
+export function comparePaths() {
+  const list = recent('/api/changes')?.data as Change[] | undefined,
+    change = list?.find((c) => String(c.id) === kept.mode)
+  return ['/api/changes', pathOf(change ? around(change.day) : kept.mode === 'own' ? kept.own : week())]
+}
+
 export function ComparePage() {
   const [pick, setPick] = useState(kept),
     choose = (part: Partial<typeof kept>) => setPick((kept = { ...pick, ...part }))
@@ -59,9 +69,7 @@ export function ComparePage() {
   const spans = change ? around(change.day) : pick.mode === 'own' ? pick.own : week(),
     [bf, bt, af, at] = spans,
     valid = spans.every(Boolean) && bf <= bt && af <= at
-  const { data, error } = useData<Compared>(
-    valid ? `/api/compare?before_from=${bf}&before_to=${bt}&after_from=${af}&after_to=${at}` : null,
-  )
+  const { data, error } = useData<Compared>(valid ? pathOf(spans) : null)
   const clear = data?.measures.filter((m) => m.verdict === 'better' || m.verdict === 'worse') ?? [],
     few = data?.measures.every((m) => m.verdict === 'too few')
   const better = clear.filter((m) => m.verdict === 'better').length,

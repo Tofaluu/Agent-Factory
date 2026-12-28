@@ -338,10 +338,43 @@ class AnyWorkflow(unittest.TestCase):
             ("cancelled", "shelved"),
             ("blocked, waits for a human", "blocked: needs owner"),
             ("in progress", "in progress"),
+            ("blocked (owner decision)", "blocked: needs owner"),
+            ("blocked: needs orchestrator (the owner dropped the card)", "blocked: needs orchestrator"),
         ):
             self.assertTrue(words.status(text).startswith(starts), text)
         for text in ("- **Status:** open", "status: open", "* Status: open", "**Status**: open"):
             self.assertEqual(words.field("# T\n" + text + "\n", "Status"), "open", text)
+
+    def test_what_a_ticket_waits_for(self):
+        for status, said in (
+            (
+                "blocked: needs owner (red or blue (dark)? Both work). See C-2 (merged)",
+                "red or blue (dark)? Both work",
+            ),
+            ("blocked, waits for a human", "waits for a human"),
+            ("blocked: needs owner", None),
+            ("needs a decision: red or blue?", "red or blue?"),
+            ("on hold until May", "until May"),
+            ("blocked: needs owner (never closed", "never closed"),
+            ("done (merged)", None),
+            ("in progress (round 2)", None),
+        ):
+            self.assertEqual(words.waits(status), said, status)
+
+    def test_what_a_ticket_is_for(self):
+        fields = "# C-1 Lamps\n\n- **Status:** open (soon, I hope)\n- **Assigned:** codex\n\n"
+        for text, said in (
+            (fields + "Some words that stand first.\n\n## Goal\n\nLamps light\nthe **whole** pier.\n\nMore.", "Lamps light the whole pier."),
+            (fields + "The lamps go on at dusk.", "The lamps go on at dusk."),
+            (fields + '## Intention\n\nThe owner: "it is dark".\nSo add lamps.', 'The owner: "it is dark". So add lamps.'),
+            ("<!-- Tell us what it does here -->\n## Summary\n\n- Adds [lamps](http://x) to `pier.py`\n- Tests them\n\n## Test", "Adds lamps to `pier.py` Tests them"),
+            (fields, None),
+            ("", None),
+            (None, None),
+        ):  # fmt: skip
+            self.assertEqual(words.about(text), said)
+        long = words.about("One sentence of some length stands here. " * 20)
+        self.assertTrue(200 < len(long) <= 360 and long.endswith("here."), long)
 
     def test_the_places_of_the_records_can_be_changed(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(config, "DATA", Path(folder)):

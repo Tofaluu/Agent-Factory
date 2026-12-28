@@ -1,7 +1,8 @@
 """Asks GitHub for the pull requests and issues of the followed project, when settings.json says "github": true.
 
 It uses GitHub's own program gh and its sign-in, which this app never sees. It only reads. What is kept, in github.json
-in the data folder: titles, names, times, branches, results, and the first sentence of each review comment."""
+in the data folder: titles, names, times, branches, results, the first
+paragraph of each description and the first sentence of each review comment."""
 
 import json
 import logging
@@ -13,7 +14,7 @@ from . import config, words
 
 EVERY = 300  # seconds between two looks
 MOST = 300  # pull requests, and as many issues, the first time
-FORM = 6  # of what is kept; another one is read anew
+FORM = 7  # of what is kept; another one is read anew
 FILE = config.DATA / "github.json"
 log = logging.getLogger("factory")
 
@@ -22,7 +23,7 @@ PULLS = """query($owner: String!, $name: String!, $size: Int!, $after: String) {
     page: pullRequests(first: $size, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        number title url state isDraft createdAt updatedAt closedAt headRefName baseRefName isCrossRepository author { login __typename }
+        number title url body state isDraft createdAt updatedAt closedAt headRefName baseRefName isCrossRepository author { login __typename }
         viewerDidAuthor viewerCanUpdate
         timelineItems(last: 50, itemTypes: HEAD_REF_FORCE_PUSHED_EVENT) { nodes { ... on HeadRefForcePushedEvent {
           createdAt beforeCommit { additions deletions } afterCommit { additions deletions } } } }
@@ -40,7 +41,7 @@ ISSUES = """query($owner: String!, $name: String!, $size: Int!, $after: String) 
   repository(owner: $owner, name: $name) {
     page: issues(first: $size, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
       pageInfo { hasNextPage endCursor }
-      nodes { number title url state stateReason createdAt updatedAt closedAt } } } }"""
+      nodes { number title url body state stateReason createdAt updatedAt closedAt } } } }"""
 
 
 class Trouble(Exception):
@@ -149,6 +150,7 @@ def small_pull(p):
         "number": p["number"],
         "title": p["title"],
         "url": p["url"],
+        "about": words.about(p.get("body")),
         "state": "draft" if p["isDraft"] and p["state"] == "OPEN" else p["state"].lower(),
         "created": p["createdAt"],
         "updated": p["updatedAt"],
@@ -215,6 +217,12 @@ def small_review(r):
     }
 
 
+def small_issue(issue):
+    return {key: said for key, said in issue.items() if key != "body"} | {
+        "about": words.about(issue.get("body"))
+    }
+
+
 def kept():
     try:
         known = json.loads(FILE.read_text(encoding="utf-8"))
@@ -232,7 +240,7 @@ def look():
     watch.first = not known.get("whole")
     for part, query, size, small in (
         ("pulls", PULLS, 20, small_pull),
-        ("issues", ISSUES, 100, lambda issue: issue),
+        ("issues", ISSUES, 100, small_issue),
     ):
         # Until the first reading reached its end, what is known says nothing about what is older.
         whole = known.get("whole", {}).get(part)

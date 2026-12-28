@@ -11,7 +11,7 @@ usual AS (SELECT role, percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch
     WHERE NOT day_only AND ended_at > started_at GROUP BY role),
 week AS (SELECT sum(new_input + reused_input) AS input FROM session_days WHERE day > %(today)s::date - 7),
 alerts AS (
-  SELECT 'owner' AS kind, u.id AS about, u.title, 1::bigint AS level, NULL::text AS detail, NULL::bigint AS amount, seen.at
+  SELECT 'owner' AS kind, u.id AS about, u.title, 1::bigint AS level, t.waits AS detail, NULL::bigint AS amount, seen.at
     FROM unfinished u JOIN tickets t USING (id) LEFT JOIN seen ON seen.ticket_id = u.id WHERE t.status LIKE 'blocked: needs owner%%'
   UNION ALL
   SELECT 'loop', u.id, u.title, count(*), max(topics.topic), max(topics.reviews), max(v.ended_at)

@@ -49,6 +49,35 @@ test('Replay goes back in time and returns to now', async ({ page }) => {
   await expect(page.getByText('May be stuck')).toBeVisible()
 })
 
+test('a page is shown whole, not piece by piece', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.locator('.right-now')).toBeVisible()
+  await page.evaluate(() => {
+    const seen: string[] = ((window as unknown as { seen: string[] }).seen = [])
+    new MutationObserver(() => {
+      const main = document.querySelector('main')!
+      if (main.innerText.includes('Loading')) seen.push(location.hash + ' was loading')
+      if (
+        main.querySelector('h1')?.textContent?.includes('of agent time') &&
+        !main.querySelector('.conclusions')
+      )
+        seen.push('time without its conclusions')
+    }).observe(document.querySelector('main')!, { childList: true, subtree: true })
+  })
+  for (const [name, heading] of [
+    ['Bottlenecks', /of agent time/],
+    ['Cost', /at API prices/],
+    ['Reviews', /passed the first review/],
+    ['Compare', /./],
+    ['Tickets', /./],
+    ['Live', /agents working/],
+  ] as const) {
+    await page.getByRole('link', { name, exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading)
+  }
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([])
+})
+
 test('earlier hours can be shown', async ({ page }) => {
   await page.goto('./')
   await page.getByRole('button', { name: 'Earlier' }).click()
@@ -135,4 +164,15 @@ test('the search answers while typing, and "/" opens it', async ({ page }) => {
   await expect(page.getByRole('searchbox')).toHaveValue('seat')
   await page.getByRole('searchbox').fill('zzzz')
   await expect(page.getByText('Nothing has these words')).toBeVisible()
+})
+
+test('a ticket says what it is for and what it needs', async ({ page }) => {
+  await page.goto('./#/all')
+  const row = page.getByRole('link', { name: /Printable timetable/ })
+  await expect(row).toContainText('hang the timetable on the wall')
+  await expect(row).toContainText('Needs from you: one page for all piers')
+  await row.click()
+  await expect(page.getByRole('heading', { name: 'What it needs from you' })).toBeVisible()
+  await expect(page.getByText('One page for all piers, or a page for each pier?')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Copy a message for/ })).toBeVisible()
 })

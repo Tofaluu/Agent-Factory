@@ -673,6 +673,8 @@ class Dashboard(unittest.TestCase):
             write(job / "result.txt", "changes needed\n- Late again.\n", 50)
             write(log, lines(meta("s-n", stamp(9), REPO, "x"), total(stamp(8), 70, 0, 1)))
             importer.run()
+            asks = next(a for a in self.app.get("/api/now").json()["attention"] if a["about"] == "C-003")
+            self.assertEqual((asks["kind"], asks["detail"]), ("owner", "which?"))
             self.assertIsNone(away())
             leave(1.9)
             self.assertIsNone(away())

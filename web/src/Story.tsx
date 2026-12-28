@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useData } from './data'
-import { Legend, Problem, Stacks, Waiting } from './parts'
+import { Copy } from './Attention'
+import { explain } from './messages'
+import { Legend, Problem, Stacks, Waiting, Words } from './parts'
 import type { Attempt, Kind, Story } from './types'
 import {
   ago,
@@ -17,6 +19,7 @@ import {
   stateWords,
   toolWords,
   took,
+  upper,
   when,
 } from './words'
 
@@ -155,6 +158,25 @@ export function StoryPage({ id }: { id: string }) {
             : 'No review result is recorded.'}
         {merged && first && ` First recorded ${when(first.at)}, merged ${when(merged.at)}.`}
       </p>
+      {t.about && (
+        <p className="goal">
+          <Words text={t.about} />
+        </p>
+      )}
+      {t.state === 'needs you' ? (
+        <section className="note you">
+          <h2>What it needs from you</h2>
+          <p>{t.waits ? <Words text={upper(t.waits)} /> : 'The ticket does not say. Ask the agent.'}</p>
+          <Copy {...explain(t)} />
+        </section>
+      ) : (
+        t.waits &&
+        t.state !== 'done' && (
+          <p>
+            <b>Why it stands still:</b> <Words text={t.waits} />
+          </p>
+        )
+      )}
       {t.state === 'running' && (
         <p>
           A {t.running_role} by {t.running_actor ?? 'an agent'} started {ago(t.running_since)} and has not

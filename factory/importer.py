@@ -75,6 +75,8 @@ def ticket(rows, tid, on_main):
         title=title or tid,
         status=words.status(words.field(text, "Status")) or "unknown",
         main_status=main_says or None,
+        about=words.about(text),
+        waits=words.waits(words.field(text, "Status")),
         assigned=words.field(text, "Assigned") or None,
         mine=True,
         reviewer=words.field(text, "Reviewer") or None,

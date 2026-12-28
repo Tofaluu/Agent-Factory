@@ -1,12 +1,27 @@
 import type { Alert, Ticket } from './types'
 import { plural, toolWords } from './words'
 
+const workerOf = (t?: Ticket) =>
+  /claude/i.test(t?.assigned ?? '') ? 'Claude' : /codex/i.test(t?.assigned ?? '') ? 'Codex' : 'the agent'
+
+/** Asks the agent to explain a ticket that waits for the reader. */
+export const explain = (t: Pick<Ticket, 'id' | 'title' | 'waits' | 'assigned'>) => ({
+  to: workerOf(t as Ticket),
+  text: `${t.id} (${t.title}) is marked as waiting for me${t.waits ? `: “${t.waits}”` : ', but it does not say what for'}. Read the ticket and tell me in a few plain sentences:
+1. What this ticket is for and what is already done.
+2. What exactly you need from me, with the options.
+3. Which option you recommend, and why.
+If it does not need me any more, say so and correct its status. Do not start on it yet.`,
+})
+
 /** What to paste to an agent about an alert, and to whom. Fixed texts filled in from the records: no AI writes them. */
 export function messageFor(a: Alert, tickets: Ticket[]): { to: string; text: string } | null {
   const id = a.about ?? '',
-    worker = tickets.find((t) => t.id === id)?.assigned ?? '',
-    to = /claude/i.test(worker) ? 'Claude' : /codex/i.test(worker) ? 'Codex' : 'the agent'
+    ticket = tickets.find((t) => t.id === id),
+    to = workerOf(ticket)
   switch (a.kind) {
+    case 'owner':
+      return ticket ? explain(ticket) : null
     case 'loop':
       return {
         to,

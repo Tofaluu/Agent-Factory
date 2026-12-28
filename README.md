@@ -19,7 +19,7 @@ When several coding agents work at once, it is hard to see what is going on. Thi
 With [uv](https://docs.astral.sh/uv/getting-started/installation/) on Windows, Linux or a Mac:
 
 ```
-uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.12.0/agent_factory_dashboard-0.12.0-py3-none-any.whl agent-factory
+uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.13.0/agent_factory_dashboard-0.13.0-py3-none-any.whl agent-factory
 ```
 
 It opens http://127.0.0.1:8321 and shows every project that Claude Code or Codex worked on. The first start took 42 seconds on the author's PC, and the first reading of 6 GB of logs 31 seconds.
@@ -55,7 +55,7 @@ agent-factory github on
 ```
 
 Every pull request becomes a ticket, with its reviews, review comments, automatic checks and merge, and so does every issue that none closes. An agent's time and tokens go to the pull request of the branch it worked on. A comment of a review bot that was followed by new commits counts as sent back.
-It is off until you turn it on. Then the app asks GitHub every five minutes, through `gh` and its sign-in, which the app never sees, and it only reads. The first time it reads the newest 300 pull requests and 300 issues. Results that review bots write as plain comments are understood too, and those that are not are counted on the Reviews page. It keeps their titles, names, times, branches and results, and the first sentence of each review comment, only on your PC. Nothing from your logs is sent.
+It is off until you turn it on. Then the app asks GitHub every five minutes, through `gh` and its sign-in, which the app never sees, and it only reads. The first time it reads the newest 300 pull requests and 300 issues. Results that review bots write as plain comments are understood too, and those that are not are counted on the Reviews page. It keeps their titles, names, times, branches and results, the first paragraph of each description and the first sentence of each review comment, only on your PC. Nothing from your logs is sent.
 `github off` ends it and deletes what was read. In `settings.json`, `"github": "owner/name"` names another repository than the one your project pushes to.
 
 **Markdown files** in `docs/tickets/` named like `C-012-title.md`, with a status line such as `- **Status:** open`. Job folders in `Saved/agent_jobs/` and a `STATE.md` add

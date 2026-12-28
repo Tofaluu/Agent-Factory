@@ -119,3 +119,6 @@ export function took(a: Attempt) {
   const minutes = Math.round((Date.parse(a.ended_at) - Date.parse(a.started_at)) / 60000)
   return minutes > 0 && minutes < 1440 ? `, took ${minutes} min` : ''
 }
+
+/** The first letter as a capital. */
+export const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)

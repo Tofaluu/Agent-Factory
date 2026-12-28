@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { load, recent } from '../data'
 import { CODE, ONLINE } from '../online'
 import { chooseDays, chosenDays } from './days'
 import { Reviews } from './Reviews'
@@ -18,7 +19,18 @@ const tabs = [
   ] as const
 
 export function BottlenecksPage({ tab, bare }: { tab: string; bare: boolean }) {
-  const [days, setDays] = useState(chosenDays)
+  const [days, setDays] = useState(chosenDays),
+    last = useRef(days)
+  const paths = (n: number) =>
+      (tab === '/tokens' ? ['costs'] : tab === '/reviews' ? ['patterns'] : ['time', 'conclusions'])
+        .map((name) => `/api/${name}?days=${n}`)
+        .filter((path) => !recent(path)),
+    ahead = (n: number) => Promise.all(paths(n).map((path) => load(path))).catch(() => {}),
+    /** The numbers change when the new ones are there. */
+    choose = (n: number) => {
+      last.current = n
+      ahead(n).then(() => last.current === n && setDays(chooseDays(n)))
+    }
   return (
     <>
       <div className="bar tabs">
@@ -33,7 +45,13 @@ export function BottlenecksPage({ tab, bare }: { tab: string; bare: boolean }) {
         </nav>
         <div className="pick" role="group" aria-label="How much time to show">
           {ranges.map(([n, name]) => (
-            <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(chooseDays(n))}>
+            <button
+              key={n}
+              type="button"
+              aria-pressed={days === n}
+              onClick={() => choose(n)}
+              onPointerEnter={() => ahead(n)}
+            >
               {name}
             </button>
           ))}

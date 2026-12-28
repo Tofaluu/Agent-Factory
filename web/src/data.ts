@@ -23,7 +23,50 @@ export const put = <T>(path: string, what?: unknown, method = 'PUT') =>
     method,
     headers: { 'content-type': 'application/json', 'x-dashboard': '1' },
     body: what === undefined ? undefined : JSON.stringify(what),
+  }).then((done) => {
+    changes++
+    answers.clear()
+    going.clear()
+    return done
   })
+
+interface Got {
+  text: string
+  data: unknown
+  at: number
+}
+const answers = new Map<string, Got>(),
+  going = new Map<string, Promise<unknown>>(),
+  MANY = 80
+let changes = 0 // an answer that was asked for before a change is not kept
+
+/** An answer from a moment ago, so that a page that was open before comes back at once. What agents do now is old sooner. */
+export function recent(path: string) {
+  const got = answers.get(path),
+    lasts = path.startsWith('/api/live') ? 20000 : 5 * 60000
+  return got && Date.now() - got.at < lasts ? got : null
+}
+
+/** Asks once, also when several parts of a page want the same. */
+export function load<T>(path: string): Promise<T> {
+  const same = going.get(path)
+  if (same) return same as Promise<T>
+  const before = changes,
+    asked = ask<T>(path)
+      .then((data) => {
+        if (before === changes) {
+          answers.delete(path)
+          answers.set(path, { text: JSON.stringify(data), data, at: Date.now() })
+          if (answers.size > MANY) answers.delete(answers.keys().next().value!)
+        }
+        return data
+      })
+      .finally(() => {
+        if (going.get(path) === asked) going.delete(path)
+      })
+  going.set(path, asked)
+  return asked
+}
 
 /** Reads a path now and every few seconds; no path, no reading. While refreshing, or if a refresh fails, the last good answer stays. */
 export function useData<T>(path: string | null, every = 15000) {
@@ -35,7 +78,7 @@ export function useData<T>(path: string | null, every = 15000) {
     let current = true
     const read = () => {
       if (document.hidden) return
-      ask<T>(path).then(
+      load<T>(path).then(
         (data) => {
           if (!current) return
           const text = JSON.stringify(data)
@@ -56,8 +99,9 @@ export function useData<T>(path: string | null, every = 15000) {
       document.removeEventListener('visibilitychange', read)
     }
   }, [path, turn, every])
+  const have = got && got.path === path ? got : path ? recent(path) : null
   return {
-    data: got && got.path === path ? got.data : null,
+    data: have ? (have.data as T) : null,
     error: error && error.path === path ? error.message : '',
     again: useCallback(() => setTurn((n) => n + 1), []),
   }

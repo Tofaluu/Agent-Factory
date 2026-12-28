@@ -28,13 +28,73 @@ SENT_BACK = (
 def status(text):
     """A ticket's status in the words that this app uses. Others stay as they are."""
     said = text.lower()
+    head = said.partition("(")[0]  # "needs orchestrator (the owner said ...)" waits for no owner
+    if not re.search(r"\w\W+\w", head):
+        head = said
     if re.match(r"(completed?|closed|merged|shipped|resolved|finished)\b", said):
         return "done, " + text
     if re.match(r"(cancell?ed|abandoned|dropped|won.?t (?:do|fix)|wontfix)\b", said):
         return "shelved, " + text
-    if re.match(r"(blocked\b.*\b(owner|human|decision)|needs (?:a )?(decision|owner|human))\b", said):
+    if re.match(r"(blocked\b.*\b(owner|human|decision)|needs (?:a )?(decision|owner|human))\b", head):
         return "blocked: needs owner, " + text if not said.startswith("blocked: needs owner") else text
     return text
+
+
+STANDS_STILL = re.compile(
+    r"(?i)(?:blocked|needs|waiting|waits|on hold|paused|shelved|superseded|cancell?ed|abandoned|dropped)\b"
+)
+
+
+def waits(text):
+    """What a ticket that stands still says about it: the words in brackets after its status, or what follows it."""
+    if not STANDS_STILL.match(text):
+        return None
+    start = text.find("(")
+    if start < 0:
+        rest = re.sub(r"(?i)^(?:(?:on )?(?!needs)\w+\W*)?(?:needs (?:a |an |the )?\w+\W*)?", "", text)
+        return plain(rest) or None
+    depth = 0
+    for end in range(start, len(text)):
+        depth += {"(": 1, ")": -1}.get(text[end], 0)
+        if not depth:
+            break
+    return plain(text[start + 1 : end if not depth else None]) or None
+
+
+GOAL = re.compile(
+    r"(?mi)^#{1,6} *(?:\d+[.)] *)?(?:intention|goal|summary|description|purpose|overview|objective|problem|context|background|motivation|about|what|why|tl;?dr)\b[^\n]*$"
+)
+
+
+FIELD = re.compile(
+    r"\s*(?:#|\||[-*>\s]*(?:\*\*[A-Z][\w ]{1,20}(?::\*\*|\*\*:)|(?i:status|assigned|reviewer|kind|priority|depends on):\s))"
+)  # a heading, a table or a line such as "- **Status:** open", which say nothing about the goal
+
+
+def about(text):
+    """What a ticket or pull request is for, in its own words: the first paragraph of its goal, or else its first paragraph."""
+    text = re.sub(
+        r"(?s)\A---\n.*?\n---\n|<!--.*?-->|```.*?```|<[^>\n]+>|!\[[^\]]*\]\([^)]*\)", "", text or ""
+    )
+    m = GOAL.search(text)
+    for part in re.split(r"\n\s*\n", text[m.end() :] if m else text):
+        lines = [
+            re.sub(r"^\s*(?:>|[-*+]|\d+[.)])\s+(?:\[[ xX]\] )?", "", line)
+            for line in part.splitlines()
+            if not FIELD.match(line)
+        ]
+        said = plain(" ".join(lines))
+        if len(re.findall(r"\w+", said)) > 3:
+            return shorter(said, 360)
+    return None
+
+
+def shorter(text, most):
+    """Cut after a sentence where one ends in time, or else between two words."""
+    if len(text) <= most:
+        return text
+    ends = [m.end() for m in re.finditer(r"[.!?](?= )", text[:most])]
+    return text[: ends[-1]] if ends and ends[-1] > most / 3 else text[:most].rsplit(" ", 1)[0] + "…"
 
 
 def verdict(text):

@@ -14,6 +14,7 @@ import { Safe } from './Safe'
 import { SessionPage } from './SessionPage'
 import { StoryPage } from './Story'
 import { CODE, ONLINE } from './online'
+import { useAhead, useReady } from './ready'
 import { Theme } from './Theme'
 import './style.css'
 import type { Now } from './types'
@@ -29,7 +30,9 @@ const pages = [
 
 function App() {
   const asked = useRoute(),
-    route = renamed[asked] ?? asked,
+    next = renamed[asked] ?? asked,
+    ready = useReady(next),
+    route = ready ?? next,
     { data, error, again } = useData<Now>('/api/now'),
     main = useRef<HTMLElement>(null),
     before = useRef(route),
@@ -82,6 +85,7 @@ function App() {
         () => setStopped(true),
       )
   useVisit(data?.imported_at)
+  useAhead()
   const bare = !!data?.imported_at && !data.tickets.length // only session logs: nothing to list or compare by ticket
   const old = data?.imported_at && Date.now() - Date.parse(data.imported_at) > 5 * 60000
   if (stopped)
@@ -155,6 +159,8 @@ function App() {
               <h1>Reading the records for the first time</h1>
               <p className="big">This can take a minute. The page fills in by itself.</p>
             </>
+          ) : !ready ? (
+            <Waiting error={error} />
           ) : ticket ? (
             <StoryPage key={ticket} id={ticket} />
           ) : command ? (

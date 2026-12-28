@@ -15,6 +15,12 @@ export function Rows({ tickets }: { tickets: Ticket[] }) {
             <b>{t.id}</b>
             <span>
               {t.title}
+              {t.state === 'needs you' && t.about && <small className="about">{t.about}</small>}
+              {t.waits && ['needs you', 'blocked', 'quiet'].includes(t.state) && (
+                <small>
+                  <b>{t.state === 'needs you' ? 'Needs from you:' : 'Waits:'}</b> {t.waits}
+                </small>
+              )}
               {t.disagrees && t.state !== 'done' && t.state !== 'not started' && (
                 <small>
                   Its own branch says “{t.status.split(' (')[0]}”, main says “{t.main_status?.split(' (')[0]}”

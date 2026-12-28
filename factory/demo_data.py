@@ -23,6 +23,16 @@ Price rules by season|Discount codes|Login without a password|Delete my account|
 Contrast in dark mode|Printable timetable|Lost and found|Snack orders|Weather at the pier|Holiday timetable|Two trips in one booking|Seat map for the new ferry""".replace(
     "\n", "|"
 ).split("|")
+GOALS = {  # what some of them are for; the others say nothing, as happens
+    "Seat map for the new ferry": "The new ferry has two decks. Passengers choose a seat on either one, and see which seats are taken.",
+    "Two trips in one booking": "Somebody who goes out and comes back on the same day pays once and gets one email with both tickets.",
+    "Holiday timetable": "On public holidays the boats leave at other times. The timetable shows them without anybody changing it by hand.",
+    "Weather at the pier": "Show wind and rain at the pier for the hours of the trip, so that people dress for it.",
+    "Snack orders": "Passengers order coffee and sandwiches with their ticket, and the crew sees what to prepare for each trip.",
+    "Lost and found": "The crew writes down what was found on board. A passenger can look for it by day and by boat.",
+    "Printable timetable": "The harbour offices hang the timetable on the wall. It must fit on paper and be readable from two steps away.",
+    "Price rules by season": "Summer weekends cost more than winter weekdays. The office sets the seasons itself, without a programmer.",
+}
 PROBLEMS = [
     (
         "missing-test",
@@ -94,14 +104,15 @@ class Harbour:
         if left <= 3:
             status = "open"
         elif left == ASKS:
-            status = "blocked: needs owner (which piers get the new prices?)"
+            status = "blocked: needs owner (one page for all piers, or a page for each pier? Both are ready to print)"
         else:
             status = self.work_on(tid, worker, at, left)
         name = title.lower().replace(" ", "-").replace("'", "")
         reviewer = "codex" if worker == "claude" else "claude"
         write(
             REPO / f"docs/tickets/{tid}-{name}.md",
-            f"# {tid} {title}\n\n- **Status:** {status}\n- **Assigned:** {worker}  **Reviewer:** {reviewer}\n",
+            f"# {tid} {title}\n\n- **Status:** {status}\n- **Assigned:** {worker}  **Reviewer:** {reviewer}\n"
+            + (f"\n## Goal\n\n{GOALS[title]}\n" if title in GOALS else ""),
             ago(days=19),
         )
 
@@ -288,7 +299,7 @@ class Harbour:
             "# State\nWave: Bookings\n\n"
             "**Status** Search and payment are live on the test pier. Refunds are next.\n"
             "**Remaining** Refunds, storm warnings.\n"
-            "**Blockers** The owner decides which piers get the new prices.\n",
+            "**Blockers** The owner decides whether the timetable gets one page or a page for each pier.\n",
             ago(50),
         )
         causes = {"findings": self.causes, "not_findings": []}

@@ -46,6 +46,8 @@ def put_ticket(rows, tid, it, status, builder, mine):
         title=it["title"].replace("`", "") or tid,
         status=status,
         main_status=None,
+        about=it.get("about"),
+        waits=None,
         assigned=builder,
         mine=mine,
         reviewer=None,
