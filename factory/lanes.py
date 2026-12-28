@@ -120,7 +120,7 @@ def workers(logs, known, start, end, now):
             worker.about = projects[roots[id(state)]]  # several projects at once: say which
         if script and not parent and not worker.ticket:
             # Nobody talks to these, and who started them is not known: one group for each project.
-            worker.agent = state["tool"].title() + " from a script"
+            worker.agent = config.NAMES[state["tool"]] + " from a script"
             first = scripts.setdefault((worker.agent, worker.about), key)
             worker.parent = first if first != key else None
     return people
@@ -155,7 +155,7 @@ def fill(people, usual, start, end, now):
             continue
         # Agents that nobody is seen to lead stand together by their ticket: its builds and its reviews.
         group = "ticket " + top.ticket if top.ticket and not top.talks else top.id
-        name = worker.tool.title() if lead else named(worker)
+        name = config.NAMES[worker.tool] if lead else named(worker)
         key = worker.id if lead else (group, name, worker.ticket, worker.about)
         while key in lanes and lanes[key].meets(worker):
             key = (key, "beside")
@@ -199,7 +199,14 @@ def add_absent_leads(lanes, people):
         if group in people and people[group].unnamed:
             lead = people[group]
             lanes[group] = Lane(
-                group, lead.tool.title(), lead.tool, True, group, about=lead.about, goal=lead.goal, jobs=1
+                group,
+                config.NAMES[lead.tool],
+                lead.tool,
+                True,
+                group,
+                about=lead.about,
+                goal=lead.goal,
+                jobs=1,
             )
 
 

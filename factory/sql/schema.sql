@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS commits (
 -- One agent's conversation. ticket_id is empty when the work was shared or could not be matched; matched_by says why.
 CREATE TABLE IF NOT EXISTS sessions (
   id         text PRIMARY KEY,
-  tool       text NOT NULL CHECK (tool IN ('codex', 'claude')),
+  tool       text NOT NULL CHECK (tool IN ('codex', 'claude', 'agy')),
   ticket_id  text REFERENCES tickets DEFERRABLE INITIALLY DEFERRED,
   attempt_id text REFERENCES attempts DEFERRABLE INITIALLY DEFERRED,
   parent     text REFERENCES sessions DEFERRABLE INITIALLY DEFERRED,   -- the agent that started it

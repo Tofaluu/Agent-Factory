@@ -259,7 +259,7 @@ export interface Tokens {
   dollars: number // at the makers' API prices
   unpriced: number // tokens of models without a known price
 }
-export type Tool = 'codex' | 'claude'
+export type Tool = 'codex' | 'claude' | 'agy'
 export interface Story {
   ticket: Ticket
   attempts: Attempt[]

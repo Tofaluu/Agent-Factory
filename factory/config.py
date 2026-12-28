@@ -27,8 +27,10 @@ CLAUDE_LOGS = Path(
         "FACTORY_CLAUDE_LOGS", Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude")) / "projects"
     )
 )
+AGY_LOGS = Path(os.environ.get("FACTORY_AGY_LOGS", Path.home() / ".gemini/antigravity-cli/brain"))
 CLUSTER = Path(os.environ.get("FACTORY_CLUSTER", DATA))  # holds the private database and its password
 DB_PORT, WEB_PORT = int(os.environ.get("FACTORY_DB_PORT", 8322)), int(os.environ.get("FACTORY_PORT", 8321))
+NAMES = {"codex": "Codex", "claude": "Claude", "agy": "Antigravity"}  # the tools whose logs are read
 DEMO = "FACTORY_DEMO" in os.environ
 
 

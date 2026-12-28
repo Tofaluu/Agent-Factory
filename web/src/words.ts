@@ -44,7 +44,7 @@ export const kindWords = {
   wait: 'Waiting',
   you: 'Asking you',
 }
-export const toolWords = { codex: 'Codex', claude: 'Claude' }
+export const toolWords = { codex: 'Codex', claude: 'Claude', agy: 'Antigravity' }
 
 /** Beside a running command its name is already there. */
 export function troubleWords({ kind, name, times }: Trouble, withName = false) {

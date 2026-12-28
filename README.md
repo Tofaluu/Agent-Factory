@@ -2,7 +2,7 @@
 
 [![checks](https://github.com/Tofaluu/Agent-Factory/actions/workflows/checks.yml/badge.svg)](https://github.com/Tofaluu/Agent-Factory/actions/workflows/checks.yml)
 
-When several coding agents work at once, it is hard to see what is going on. This shows it live, from the logs that Claude Code and Codex already write: who is working on what, who is stuck, and what costs the most time and tokens.
+When several coding agents work at once, it is hard to see what is going on. This shows it live, from the logs that Claude Code, Codex and Google's Antigravity CLI already write: who is working on what, who is stuck, and what costs the most time and tokens.
 
 **[Try it in your browser](https://tofaluu.github.io/Agent-Factory/)** with made-up data, nothing to install.
 
@@ -19,10 +19,10 @@ When several coding agents work at once, it is hard to see what is going on. Thi
 With [uv](https://docs.astral.sh/uv/getting-started/installation/) on Windows, Linux or a Mac:
 
 ```
-uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.13.0/agent_factory_dashboard-0.13.0-py3-none-any.whl agent-factory
+uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.14.0/agent_factory_dashboard-0.14.0-py3-none-any.whl agent-factory
 ```
 
-It opens http://127.0.0.1:8321 and shows every project that Claude Code or Codex worked on. The first start took 42 seconds on the author's PC, and the first reading of 6 GB of logs 31 seconds.
+It opens http://127.0.0.1:8321 and shows every project that one of them worked on. The first start took 42 seconds on the author's PC, and the first reading of 6 GB of logs 31 seconds.
 
 The app keeps a private PostgreSQL database and needs no admin rights. If you have no PostgreSQL 17 or newer, it fetches the programs once (14 to 71 MB) and checks them. Everything is in one folder: `%LOCALAPPDATA%\agent-factory` on Windows, `~/.local/share/agent-factory` elsewhere.
 
@@ -67,7 +67,7 @@ more detail but are optional. If your project keeps these elsewhere, write a `se
 
 Scripts that start agents are noticed by the sessions that begin right after them, and count as waiting; name others in `launchers`. Common words for a status or a review result are understood, such as "closed", "cancelled", "changes requested" and "LGTM". Everything on Live, Time and Tokens works for any project without settings. The demo writes an example of all of it into its data folder.
 
-Keep the data folder: your own reasons and notes are only there, and so are the numbers from logs that Codex or Claude have deleted since.
+Keep the data folder: your own reasons and notes are only there, and so are the numbers from logs that the tools have deleted since.
 
 **Notify me when it is my turn** at the bottom of the page turns on Windows notifications: an agent finished its turn, or something new needs you. It waits until its helpers and background commands are done too. They come while the dashboard runs, also with the page closed. They are off until you
 click it. The first one adds an entry named AgentFactory.Dashboard to your own Windows settings (`HKCU\Software\Classes\AppUserModelId`), which Windows needs to show the name.
@@ -85,19 +85,19 @@ There are good tools that show more agents or more detail. This one is for findi
 | [ai-observer](https://github.com/tobilg/ai-observer) | Telemetry (OpenTelemetry) and session files from several tools, with costs |
 | **This one** | All agents side by side with a replay, the time split into thinking, writing, running and waiting, what is run repeatedly, why reviews send work back, and a before-and-after comparison that says when the difference could be chance |
 
-It keeps no conversation text, so the search finds names, not sentences, and it reads only Claude Code and Codex.
+It keeps no conversation text, so the search finds names, not sentences, and it reads only Claude Code, Codex and the Antigravity CLI (`agy`), not Antigravity's own editor.
 
 ## How it works
 
 ```
 Optional: GitHub, or tickets, job folders, git   ┐
-Codex's and Claude's session logs ───────────────┴─> importer ─> PostgreSQL ─> SQL ─> FastAPI ─> React
+Session logs of Codex, Claude and Antigravity ───┴─> importer ─> PostgreSQL ─> SQL ─> FastAPI ─> React
                                                      every minute                      this PC only
 ```
 
 | Where | What it does |
 |---|---|
-| `logs.py`, `codex_log.py`, `claude_log.py` | Read the session logs, each only from where the last read stopped |
+| `logs.py`, `codex_log.py`, `claude_log.py`, `agy_log.py` | Read the session logs, each only from where the last read stopped |
 | `talk.py` | Reads what an agent at work was asked, what it last said and its latest steps, for the Live page only |
 | `activity.py`, `state.py` | Turn the times into thinking, writing, running and waiting. `Session` lists everything that is kept |
 | `sessions.py`, `projects.py` | Find the ticket or project of each session |
@@ -113,21 +113,23 @@ Decisions worth knowing:
 
 - **Logs are read once.** The session logs are several GB. The importer remembers how far it got in each, so a refresh takes about a second.
 - **A project is a git repository.** Work in a folder inside it or in one of its worktrees counts for the repository. A folder without one is listed by its own name, and two with the same name get the folder above them too.
-- **Scripts are not conversations.** Sessions started with `codex exec` or `claude -p` are helpers. If the log does not tell who started them, they share one group.
+- **Scripts are not conversations.** Sessions started with `codex exec`, `claude -p` or `agy -p` are helpers. If the log does not tell who started them, they share one group.
 - **It says when it does not know.** A session belongs to a ticket if it ran in that ticket's folder, if its agent's name carries the number of the one
   ticket being worked on at that time, or if nearly all its commands used that ticket's folder. A long conversation about several tickets is divided
   by the folder it last used, which is an estimate. Folders without a ticket are listed by name, or by their heading in `STATE.md` (`US-04 · Night` names US04-lamps), and the rest is shown as "not connected".
-- **Little is stored, and only on your PC.** From session logs it keeps numbers, times, folders, model and agent names, the names of the files written and the scripts run, the last error line of a command that failed, and a few words on what the work is for: the title that Claude or Codex gave a conversation, what a helper was started with ("Review the lamps") and the first request in its instructions, the steps of an agent's own to-do list, the few words with which it describes a command, and the last sentence in which it said what it is doing. With GitHub on, also the names of branches. The rest of the conversation and the commands themselves are not kept. While an agent works, the Live page also shows what you last asked it and what it last said. That comes straight from its log and stays in memory: it is never written to the database.
+- **Little is stored, and only on your PC.** From session logs it keeps numbers, times, folders, model and agent names, the names of the files written and the scripts run, the last error line of a command that failed, and a few words on what the work is for: the title that the tool gave a conversation, what a helper was started with ("Review the lamps") and the first request in its instructions, the steps of an agent's own to-do list, the few words with which it describes a command, and the last sentence in which it said what it is doing. With GitHub on, also the names of branches. The rest of the conversation and the commands themselves are not kept. While an agent works, the Live page also shows what you last asked it and what it last said. That comes straight from its log and stays in memory: it is never written to the database.
 - **Thinking is what is left over.** The logs say when a command starts and ends. The rest of a turn, up to the next step, counts as thinking, and so do commands shorter than five seconds. The time before a file is written, or before a very long command, counts as writing.
 - **"Stuck" is a sign from the log, not a guess.** The same command failed three times in a row, or an agent that was thinking wrote nothing for ten minutes. A command that runs over ten minutes, three times longer than usual and clearly longer than ever before, is marked as slow. Codex does not say for every command whether it failed; those count as neither.
 - **A long command is followed.** Codex lets it run and asks for it again later. It counts until Codex last heard of it. Each script in a command is counted. With several in one command only the time of all together is known. It counts for one of them only if that script, run alone, takes about as long. Otherwise the app calls it a chain, or a wait when the command has a loop that waits, and does not guess which part was slow.
+- **Waiting for permission is worked out for Antigravity.** Its log does not say when it asks whether it may run something. But it moves a command to the background after a few seconds, so one that blocked it for over 30 seconds more had not been allowed to start. That time counts as waiting for you, and the Live page says so while it happens.
+- **A program left open is not work.** A command in the background, such as an editor or a server, no longer counts after two hours.
 - **Every command has a name, or its time is shown without one.** A program that the app does not know is named after what it ran (`Rscript fit.R`). Helpers that Codex writes for itself are followed to the script they run. What is left is told under **Time**.
 - **Suggested reasons are marked.** A model can read the findings once and suggest a reason for each (`suggested_causes.json` in the data folder, optional
   and not in this repository). Yours always win.
 - **One answer is enough.** When you give a finding a reason, others with the same name get it too, as long as all reasons for that name agree.
 - **"Better" needs evidence.** Compare shuffles the tickets of both periods 1,000 times and reports a difference only if fewer than 5% of the shuffles make one as large.
 - **Changing the schema is safe.** All tables except your reasons, noted changes and hidden alerts are rebuilt from the records.
-- **The forecast is simple.** Usage left comes from Codex's own logs. "Runs out" assumes that the pace of the last day goes on. Claude writes a limit down only when it is reached, so for Claude there is no percentage.
+- **The forecast is simple.** Usage left comes from Codex's own logs. "Runs out" assumes that the pace of the last day goes on. Claude writes a limit down only when it is reached, so for Claude there is no percentage. Antigravity's logs do not tell a limit at all.
 
 - **Dollars are the makers' API prices.** Each request is priced by its own model and size, with cache writes and reads apart (`factory/prices.json`, checked on 2026-12-27). With a subscription you do not pay them, but they show what weighs most. Tokens of a model without a known price are counted as missing, not guessed; add a price as `"prices"` in `settings.json`. Codex does not log a faster service tier, so its tokens count at the standard price. A separate script that shares no code with the app got the same dollars, to a tenth of a cent, for all 814 conversations it could read.
 
@@ -165,6 +167,8 @@ npm run online && uv run python -m factory demo --answers web/dist/answers.json 
 
 The Python tests start a PostgreSQL of their own, build small made-up projects and run the whole path from log file to page data. The browser tests use the online demo. Token counts were also compared with five sessions counted by hand, and another
 agent recounted tokens, turn times and reviews from the raw logs with code of its own.
+
+Made-up logs only show what the author expected. Before each release, `tests/real_logs.py` also reads 20 real logs whose right answers were written down from the logs themselves, before the app had read them, and compares every session, token, minute and review in the author's database with the last release. Real logs are private, so neither is in this repository.
 
 ## Who made it
 

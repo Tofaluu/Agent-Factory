@@ -21,6 +21,7 @@ os.environ.update(
     FACTORY_DATA=str(ROOT / "data"),
     FACTORY_CODEX_LOGS=str(ROOT / "codex"),
     FACTORY_CLAUDE_LOGS=str(ROOT / "claude"),
+    FACTORY_AGY_LOGS=str(ROOT / "agy/brain"),
     FACTORY_DATABASE_URL=cluster.fresh("factory_test"),
 )
 import psycopg.rows  # noqa: E402

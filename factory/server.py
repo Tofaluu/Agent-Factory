@@ -175,7 +175,9 @@ def now():
         "note": {k: n["text"] for k, n in notes.items()},
         "note_at": notes.get("Status", {}).get("at"),
         "hidden": hidden,
-        "searched": [str(config.CODEX_LOGS), str(config.CLAUDE_LOGS)] if empty else None,
+        "searched": [str(config.CODEX_LOGS), str(config.CLAUDE_LOGS), str(config.AGY_LOGS)]
+        if empty
+        else None,
         "project": config.REPO.name if config.REPO else None,
         "demo": config.DEMO,
         "imported_at": last,

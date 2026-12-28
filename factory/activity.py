@@ -10,6 +10,7 @@ import re
 from . import config, programs
 from .state import place_now
 
+OPEN = 7200  # seconds; longer than that nobody waits for a command in the background
 SHORT = 5  # seconds; a shorter command counts as part of the thinking around it
 LONG = 600  # characters; whoever gives a longer command was writing it
 PYTHON = re.compile(
@@ -67,6 +68,7 @@ WAITS = re.compile(
 )
 LAUNCH = re.compile(
     r"\bcodex(?:\.cmd|\.exe)?[\"']? (?:-\S+ )*exec\b|\bclaude(?:\.cmd|\.exe)?[\"']? (?:-\S+ )*(?:-p|--print)\b"
+    r"|\bagy(?:\.exe)?[\"']? (?:-\S+ )*(?:-p|--print|--prompt)\b"
 )
 LEFT = re.compile(r"\bcell ID (\w[\w:.-]*\w|\w)|\bsession_id\W{1,6}(\d+)|\bsession ID (\d+)")
 ASKED = re.compile(r"\bcell_id\W{1,6}(\w[\w:.-]*\w|\w)|\bsession_id\D{0,3}(\d+)")
@@ -296,6 +298,8 @@ def asks_for(state, at, given):
 
 def ran_behind(state, at, start, name, failed=None):
     """A command in the background ended. While nobody was at work in front of it, it is what the agent did, and what held it up."""
+    if name and at - start > OPEN:
+        return  # a program that was left open, such as an editor or a server, is not what the agent did
     if name and (run := ran(state, start, name)):
         run[1], run[3], run[4]["behind"] = at - start, failed, True
         if not state.get("turn"):
@@ -327,5 +331,7 @@ def current(state, now, patience=1200):
     if not waiting:
         return [[upto, max(now, upto + 1), "think", ""]]
     start, kind, name = max(w[:3] for w in waiting.values())
+    if now - start > state.get("patience", now):
+        kind, name = "you", ""  # it asks whether it may
     start = max(start, upto)
     return ([[upto, start, "think", ""]] if start > upto else []) + [[start, max(now, start + 1), kind, name]]

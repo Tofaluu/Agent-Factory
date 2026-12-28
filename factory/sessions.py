@@ -99,7 +99,7 @@ def collect(rows, positions, tickets, worked, branches=None):
     for tool, path, state in every_state(positions, moved):
         put_limits(rows, tool, state)
         cwd = tidy(state.get("cwd", ""))
-        if "at" not in state or not ours(cwd, state.get("root")) or unused(state):
+        if "at" not in state or logs.homeless(state) or not ours(cwd, state.get("root")) or unused(state):
             continue
         if tool == "claude" and "title" not in state:
             state["title"] = logs.titled(path)
@@ -149,7 +149,7 @@ def when(stamp):
 
 def talked_to(path, state):
     """Does a person talk to it? Not to a helper, nor to an agent from a command line."""
-    helper = state.get("child") if state["tool"] == "codex" else "subagents" in path.parts
+    helper = state.get("child") or "subagents" in path.parts
     return not helper and not by_script(path, state)
 
 
@@ -367,7 +367,7 @@ def builder(rows, session):
     if not session["ticket_id"]:
         return None
     assigned = str(rows.get("tickets")[session["ticket_id"]]["assigned"]).lower()
-    tool = next((tool for tool in ("claude", "codex") if assigned.startswith(tool)), None)
+    tool = next((tool for tool in config.NAMES if assigned.startswith(tool)), None)
     then = [
         (other["started_at"], other["id"])
         for other in rows.get("sessions").values()
@@ -378,10 +378,14 @@ def builder(rows, session):
     return max(then)[1] if then else None
 
 
+def tool_of(key):
+    return key.split(":")[0] if ":" in key else "codex"
+
+
 def started_by(rows, key, at, launched):
     """The conversation that builds the ticket, or one of the same tool that just gave such a command; without a ticket, whoever gave it."""
     lead = builder(rows, rows.get("sessions")[key])
-    same = [x for x in launched if not lead or x[1].startswith("claude:") == lead.startswith("claude:")]
+    same = [x for x in launched if not lead or tool_of(x[1]) == tool_of(lead)]
     return launcher_of(at, same) or lead
 
 

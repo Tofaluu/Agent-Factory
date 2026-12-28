@@ -76,7 +76,10 @@ class Floor:
             shown = [
                 (Path(name), state)
                 for name, (_, state) in self.logs.items()
-                if "at" in state and ours(state.get("cwd", ""), state.get("root")) and not logs.unused(state)
+                if "at" in state
+                and not logs.homeless(state)
+                and ours(state.get("cwd", ""), state.get("root"))
+                and not logs.unused(state)
             ]
         known = {row["id"]: row for row in db.execute(KNOWN, (start,))}
         rows = lanes.build(shown, known, self.usual, start, end, now)

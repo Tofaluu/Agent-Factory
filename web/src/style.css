@@ -41,6 +41,7 @@
   --youbg: light-dark(#f8e8c4, #382c13);
   --codex: light-dark(#008aa0, #2a9cae);
   --claude: light-dark(#89334c, #b4506d);
+  --agy: light-dark(#6b7420, #8f9a3a);
   --bar: light-dark(#66736b, #84918a);
   --was: light-dark(#b7c1b9, #4b5650);
 }
@@ -1559,6 +1560,10 @@ button.go:is(:hover, :active):enabled {
 }
 .stacks i.claude {
   background: var(--claude);
+}
+i.agy,
+.dot.agy {
+  background: var(--agy) !important;
 }
 i.codex,
 .dot.codex {

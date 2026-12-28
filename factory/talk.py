@@ -5,7 +5,7 @@ app depends on it."""
 import json
 import re
 
-from . import activity, helpers
+from . import activity, agy_log, helpers
 from .codex_log import failed as codex_failed
 from .codex_log import text_of
 
@@ -53,8 +53,9 @@ class Talk:
         self.ended = ""  # how its last answer ended
         self.steps = []
         self.open = {}
+        self.waiting = []  # Antigravity: the calls without an answer yet
 
-    # What is in a log, for both programs
+    # What is in a log, for every program
 
     def request(self, at, text):
         text = MINE.sub("", text)
@@ -126,6 +127,40 @@ class Talk:
         if m := LOOKS.search(given):
             return self.add(at, "read", m[1], key)
         return None if waits else self.add(at, "code", "", key)
+
+    # Antigravity
+
+    def agy(self, entry, at, state):
+        kind, text = entry.get("type"), str(entry.get("content") or "")
+        if kind == "USER_INPUT":
+            self.request(at, agy_log.request(text))
+        elif kind == "PLANNER_RESPONSE":
+            self.says(at, text)
+            self.waiting = [
+                self.agy_step(call, at, f"{at}.{i}") for i, call in enumerate(entry.get("tool_calls") or [])
+            ]
+        elif entry.get("source") == "MODEL" and self.waiting:
+            self.answer(self.waiting.pop(0), entry.get("exit_code"))
+
+    def agy_step(self, call, at, key):
+        name, given = call["name"], agy_log.given_to(call)
+        kind, names = agy_log.called(name, given)
+        about = plain(str(given.get("toolSummary") or ""), 110)
+        file = activity.base(str(given.get("Path") or given.get("AbsolutePath") or ""))
+        if kind == "write":
+            self.add(at, "write", activity.label(names), key)
+        elif name in ("read_file", "view_file"):
+            self.add(at, "read", file, key)
+        elif name in ("list_dir", "find_by_name", "grep_search"):
+            self.add(at, "read", "", key)
+        elif name == "invoke_subagent":
+            self.add(at, "helper", plain(str(given.get("Role") or ""), 110), key)
+        elif name in ("search_web", "read_url_content"):
+            self.add(at, "web", "", key)
+        elif name == "run_command":
+            ran = activity.label(names)
+            self.add(at, "own" if about else "run" if ran else "code", about or ran, key)
+        return key
 
     # Claude Code
 
@@ -222,7 +257,7 @@ def lines(talk, path, tool, state, start):
                 continue
             try:
                 entry = json.loads(line)
-                at = activity.seconds(entry["timestamp"])
+                at = activity.seconds(entry.get("timestamp") or entry["created_at"])
                 getattr(talk, tool)(entry, at, state)
             except (ValueError, KeyError, TypeError, AttributeError):
                 continue  # the first line of a window is mostly half a line

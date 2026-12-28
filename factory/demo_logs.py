@@ -1,7 +1,9 @@
-"""Writes session logs as Codex and Claude Code do, for the made-up project."""
+"""Writes session logs as Codex, Claude Code and Antigravity do, for the made-up project."""
 
 import json
 import random
+import sqlite3
+from contextlib import closing
 from datetime import timedelta
 
 FILES = ("booking.py", "fares.py", "piers.sql", "Timetable.tsx", "SeatMap.tsx")
@@ -214,3 +216,60 @@ class Claude(Log):
             self.step(max(begin, end - timedelta(seconds=40)), "run", running, None)
         else:
             self.thought(end, stop="end_turn")
+
+
+class Agy(Log):
+    """Every line is a step, and the answers come in the order of the calls."""
+
+    def put(self, at, line):
+        self.lines.append(
+            (at, {"step_index": len(self.lines), "status": "DONE", "created_at": iso(at)} | line)
+        )
+
+    def said(self, at, text="", calls=()):
+        use = {"input_tokens": self.rng.randint(1500, 9000), "output_tokens": self.rng.randint(150, 900)}
+        use |= {"cache_read_tokens": self.rng.randint(20_000, 70_000), "model": "gemini-4-hydrogen-high"}
+        line = {"source": "MODEL", "type": "PLANNER_RESPONSE", "content": text, "tool_calls": list(calls)}
+        self.put(at, line | use)
+
+    def thought(self, at):
+        """Its log dates a step when the agent began to write it, so this is when the next one begins."""
+        self.wrote = at
+
+    def call(self, at, call, kind, name):
+        given = {"Path": "src/" + name, "Content": "."} if kind == "write" else {}
+        if kind == "run":
+            given = {"CommandLine": "python tools/" + name, "toolSummary": SAID.get(name, "Run " + name)}
+        tool = "write_file" if kind == "write" else "run_command"
+        args = {key: json.dumps(value) for key, value in given.items()}
+        self.begun = at
+        self.said(self.wrote if kind == "write" else at, calls=[{"name": tool, "args": args}])
+
+    def answer(self, at, call, kind, failed, name=""):
+        told = f"Created At: {iso(self.begun)}\nCompleted At: {iso(at)}\n"
+        more = {"exit_code": int(failed)} if kind == "run" else {}
+        told += ERRORS.get(name, "") if failed else "Done"
+        self.put(self.begun, {"source": "MODEL", "type": "GENERIC", "content": told} | more)
+
+    def text(self):
+        return "".join(json.dumps(line, separators=(",", ":")) + "\n" for _, line in self.lines)
+
+    def work(self, begin, end, asked, answer="", running=None):
+        words = f"<USER_REQUEST>\n{asked}\n</USER_REQUEST>"
+        self.put(begin, {"source": "USER_EXPLICIT", "type": "USER_INPUT", "content": words})
+        self.steps(begin + timedelta(seconds=5), end - timedelta(seconds=45))
+        if running:
+            self.step(end - timedelta(seconds=40), "run", running, None)
+        else:
+            self.said(end, answer)
+
+
+def agy_index(path, talks):
+    """What Antigravity keeps beside its logs. talks: id, folder and title of each."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path)) as db:
+        columns = "conversation_id, workspace_uris, parent_conversation_id, title, agent_name"
+        db.execute(f"CREATE TABLE conversation_summaries ({columns})")
+        rows = [(name, json.dumps([folder.as_uri()]), "", title, "") for name, folder, title in talks]
+        db.executemany("INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?)", rows)
+        db.commit()

@@ -14,6 +14,7 @@ from unittest import mock
 
 from factory import (
     activity,
+    agy_log,
     claude_log,
     codex_log,
     commands,
@@ -44,6 +45,24 @@ def codex(*entries):
         line = {"timestamp": NOON % minute, "type": "event_msg", "payload": payload}
         codex_log.read(json.dumps(line, separators=(",", ":")).encode(), state)
     return state
+
+
+def agy(*steps, **who):
+    """steps: second, type, what it says, more"""
+    state = {"days": {}, "tool": "agy"} | who
+    for number, (second, kind, text, more) in enumerate(steps):
+        line = {"step_index": number, "type": kind, "content": text, "created_at": clock(second)} | more
+        agy_log.read(json.dumps(line).encode(), state)
+    return state
+
+
+def clock(second):
+    return f"2026-01-05T{12 + second // 3600}:{second // 60 % 60:02}:{second % 60:02}Z"
+
+
+def asks_to_run(command, wait=5):
+    args = {"CommandLine": json.dumps(command), "WaitMsBeforeAsync": str(wait * 1000)}
+    return {"source": "MODEL", "tool_calls": [{"name": "run_command", "args": args}]}
 
 
 def claude(*entries):
@@ -1036,6 +1055,12 @@ class Prices(unittest.TestCase):
         self.assertAlmostEqual(dollars, 0.05 * 4 + 0.2 * 5 + 0.1 * 8 + 1 * 0.2 + 0.1 * 20)
         self.assertEqual(tokens, sum(state["days"]["2026-05-01"]))
 
+    def test_antigravity_is_billed_by_the_model_without_its_effort(self):
+        use = {"input_tokens": 1_000_000, "cache_read_tokens": 2_000_000, "output_tokens": 100_000}
+        said = {"source": "MODEL", "model": "gemini-4-hydrogen-high"} | use
+        state = agy((0, "PLANNER_RESPONSE", "Hi", said))
+        self.assertAlmostEqual(prices.worth(state["bills"]["2026-01-05"][""])[0], 1.5 + 2 * 0.075 + 0.75)
+
     def test_codex_is_billed_by_the_model_of_the_turn(self):
         state = {"days": {}, "total": [0, 0, 0]}
         for model, total, size in (("gpt-6-luna", 1_000_000, 200_000), ("gpt-6.2-sol", 2_000_000, 300_000)):
@@ -1047,6 +1072,53 @@ class Prices(unittest.TestCase):
             entry = {"timestamp": "2026-05-01T12:00:00Z", "payload": {"info": info}}
             codex_log.counted(entry, state, False)
         self.assertAlmostEqual(prices.worth(state["bills"]["2026-05-01"][""])[0], 0.1 + 4)
+
+
+class Antigravity(unittest.TestCase):
+    def ran(self, took, **who):
+        done = f"Created At: {clock(10)}\nCompleted At: {clock(10 + took)}\nCommand exited with code 0."
+        steps = [
+            (0, "USER_INPUT", "<USER_REQUEST>Go on.</USER_REQUEST>", {}),
+            (0, "PLANNER_RESPONSE", "", asks_to_run("python fit.py")),
+            (10, "GENERIC", done, {"source": "MODEL", "exit_code": 0}),
+        ]
+        return [[a[1] - a[0], a[2]] for a in agy(*steps, **who)["acts"]]
+
+    def test_a_command_that_was_not_allowed_yet_waits_for_you(self):
+        """It goes to the background after five seconds, so 600 in front of the agent were not its own."""
+        self.assertEqual(self.ran(600), [[10, "think"], [595, "you"], [5, "run"]])
+        self.assertEqual(self.ran(20), [[10, "think"], [20, "run"]])
+        self.assertEqual(
+            self.ran(600, by_hand=True), [[10, "think"], [600, "run"]], "nobody answers a script"
+        )
+
+    def test_it_says_so_while_it_waits(self):
+        state = agy((0, "PLANNER_RESPONSE", "", asks_to_run("python fit.py") | {"output_tokens": 500}))
+        start = state["turn"]
+        self.assertEqual(activity.current(state, start + 44)[-1][2:4], ["run", "fit.py"])
+        self.assertEqual(activity.current(state, start + 46)[-1][2:4], ["you", ""])
+
+    def behind(self, ends):
+        task = "a-1/task-3"
+        started = f"Created At: {clock(10)}\nTool is running as a background task with task id: {task}\n"
+        over = f'sender={task} content=Task id "{task}" finished with result:\nCommand exited with code 1.'
+        return agy(
+            (0, "PLANNER_RESPONSE", "", asks_to_run("python fit.py")),
+            (10, "GENERIC", started, {"source": "MODEL", "status": "RUNNING"}),
+            (15, "PLANNER_RESPONSE", "I wait for it.", {}),
+            (ends, "SYSTEM_MESSAGE", over, {}),
+        )
+
+    def test_a_command_in_the_background(self):
+        state = self.behind(900)
+        self.assertEqual([state["runs"][0][1], state["runs"][0][3]], [890, True])
+        self.assertEqual(state["acts"][-1][1:4], [state["upto"], "run", "fit.py"])
+        self.assertEqual(sum(a[1] - a[0] for a in state["acts"]), 900)
+        self.assertEqual(state["bg"], {})
+
+    def test_a_program_that_was_left_open_is_no_work(self):
+        state = self.behind(3 * 3600)
+        self.assertLess(sum(a[1] - a[0] for a in state["acts"]), 60)
 
 
 if __name__ == "__main__":

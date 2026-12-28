@@ -50,6 +50,14 @@ def uses(key, name, **given):
     return {"type": "tool_use", "id": key, "name": name, "input": given}
 
 
+def call(name, **given):
+    return {"name": name, "args": {key: json.dumps(value) for key, value in given.items()}}
+
+
+def agy(*calls, text=""):
+    return {"source": "MODEL", "type": "PLANNER_RESPONSE", "content": text, "tool_calls": list(calls)}
+
+
 def got(key, failed=False):
     part = {
         "type": "tool_result",
@@ -181,6 +189,31 @@ class Talks(unittest.TestCase):
             log.write('{"half": ')
         self.hear("claude", [])
         self.assertEqual(self.talk.position, before, "a line that is still being written")
+
+    def test_antigravity(self):
+        """Its answers come in the order of the calls, and it wraps what a person writes."""
+        rows = [
+            {"type": "USER_INPUT", "content": "<USER_REQUEST>\nPaint the door\n</USER_REQUEST>\n<X>time</X>"},
+            agy(call("read_file", Path="C:/shop/door.md"), call("run_command", CommandLine="python fit.py")),
+            {"source": "MODEL", "type": "GENERIC", "content": "Showing lines"},
+            {"source": "MODEL", "type": "GENERIC", "content": "Command exited", "exit_code": 1},
+            agy(
+                call("run_command", CommandLine="npm test", toolSummary="Test the hinges"),
+                text="The door is red.",
+            ),
+        ]
+        seen = self.hear("agy", [{"created_at": stamp(n), "step_index": n} | r for n, r in enumerate(rows)])
+        self.assertEqual(
+            (seen["asked"]["text"], seen["said"]["text"]), ("Paint the door", "The door is red.")
+        )
+        self.assertEqual(
+            [(s["kind"], s["text"], s["failed"], s["open"]) for s in seen["steps"]],
+            [
+                ("read", "door.md", False, False),
+                ("run", "fit.py", True, False),
+                ("own", "Test the hinges", None, True),
+            ],
+        )
 
     def test_a_log_that_was_replaced_is_read_anew(self):
         self.hear("claude", claude(person("Paint the door and the wall of the shop")))

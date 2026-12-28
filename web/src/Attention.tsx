@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { put } from './data'
 import { messageFor } from './messages'
-import type { Alert, Now } from './types'
+import type { Alert, Now, Tool } from './types'
 import { ago, compact, plural, shortDay, toolWords, upper, when } from './words'
 
 const Ticket = ({ id }: { id: string }) => <a href={'#/t/' + id}>{id}</a>
@@ -32,7 +32,7 @@ function words(a: Alert) {
         why: `${a.detail ? `“${a.detail}” came back in ${a.amount} of those reviews. ` : ''}Change the approach or the ticket before another round.`,
       }
     case 'limit': {
-      const tool = toolWords[a.title as 'codex' | 'claude']
+      const tool = toolWords[a.title as Tool]
       return a.detail === 'early'
         ? {
             what: <>{tool} may run out before its limit resets</>,
@@ -79,8 +79,7 @@ function words(a: Alert) {
       return {
         what: (
           <>
-            One {toolWords[a.title as 'codex' | 'claude']} conversation re-read {compact(a.amount ?? 0)}{' '}
-            tokens this week
+            One {toolWords[a.title as Tool]} conversation re-read {compact(a.amount ?? 0)} tokens this week
           </>
         ),
         why: `It started on ${shortDay(a.detail ?? '')} and is over a quarter of all input. All of it is read again at every step, so a fresh conversation costs less.`,

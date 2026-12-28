@@ -35,8 +35,8 @@ export function LivePage({ data, again }: { data: Now; again: () => void }) {
           {live && <Yours lanes={lanes} />}
           {data.searched && (
             <p className="quiet">
-              No sessions of Claude Code or Codex{data.project && ` in ${data.project}`} yet. Looked in{' '}
-              {data.searched.join(' and ')}
+              No sessions of Claude Code, Codex or Antigravity{data.project && ` in ${data.project}`} yet.
+              Looked in {data.searched.join(', ')}
             </p>
           )}
         </div>

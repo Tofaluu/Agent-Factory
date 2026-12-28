@@ -9,7 +9,7 @@ import subprocess
 from datetime import timedelta
 
 from . import config
-from .demo_logs import Claude, Codex
+from .demo_logs import Agy, Claude, Codex, agy_index
 
 NAME = "Harbour"
 HOME = config.DATA / "demo"
@@ -254,6 +254,7 @@ class Harbour:
                 log.work(ago(begin), until, tokens, running=None if end else "check.py", says=says)
             write(HOME / f"codex/crew{number}.jsonl", log.text(), until)
         self.chat()
+        self.posters()
 
     def chat(self):
         folder = HOME / "claude" / (NAME + "-made-up")
@@ -290,6 +291,23 @@ class Harbour:
             path = folder / f"chat/subagents/agent-{number}.jsonl"
             write(path, log.text(), ago(spans[-1][1]))
             write(path.with_suffix(".meta.json"), json.dumps({"description": title}), NOW)
+
+    def posters(self):
+        """A conversation with Antigravity, which waits for an answer now."""
+        log = Agy(rng=random.Random(11))
+        for day in (9, 6, 2):
+            begin = ago(days=day)
+            log.work(
+                begin, begin + timedelta(minutes=35), "Go on with the posters.", "The next poster is ready."
+            )
+        log.work(
+            ago(44),
+            ago(16),
+            "Make a poster for each pier, with its departures this week.",
+            "All six posters are drawn. Shall the pier's photo go behind the times, or above them?",
+        )
+        write(HOME / "agy/brain/posters/.system_generated/logs/transcript.jsonl", log.text(), ago(16))
+        agy_index(HOME / "agy/conversation_summaries.db", [("posters", REPO, "Posters for the piers")])
 
     # The project's own records
 

@@ -58,6 +58,7 @@ def answered(stamp, message, line, state):
         touch(state, line)
     state["done"] = message.get("stop_reason") == "end_turn"
     if model.startswith("<"):
+        state.pop("asked", None)  # nobody works on that now
         return activity.end(state, at)  # a notice of Claude Code itself, such as a limit that was reached
     if not state.get("turn"):
         start = state.pop("asked", None) or state.get("heard", 0)

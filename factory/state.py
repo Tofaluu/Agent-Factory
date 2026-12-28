@@ -1,4 +1,4 @@
-"""What is kept of one session's log, and the small steps that both kinds of log share.
+"""What is kept of one session's log, and the small steps that all kinds of log share.
 
 Only numbers, times, folders, names, the few words of a title or plan step, and the one sentence in which the agent last
 said what it is doing are kept."""
@@ -17,7 +17,7 @@ class Session(TypedDict, total=False):
     """Kept as JSON between two reads, so times are ISO strings or seconds since 1970, and tuples are lists."""
 
     reader: str  # which version of this code read it, for which project
-    tool: str  # codex or claude
+    tool: str  # codex, claude or agy
     unread: int  # lines that could not be understood
     packed: int  # size of the compressed file that was read to its end
 
@@ -32,7 +32,7 @@ class Session(TypedDict, total=False):
     model: str
     child: bool  # another agent started it
     parent: str
-    by_hand: bool  # Codex: started from a command line
+    by_hand: bool  # Codex and Antigravity: started from a command line
     script: bool  # Claude: started from a command line or a program
     line: int  # Codex: lines read, to know where a helper's own part begins
     own: int
@@ -72,6 +72,8 @@ class Session(TypedDict, total=False):
     bg: dict[str, list]
     launched: list[int]
     report: str
+    patience: int  # Antigravity: after so many seconds a command waits for a person to allow it
+    calls: list[list]  # Antigravity: the calls without an answer yet, in their order
     plan: list[list[str]]  # its own list of steps: text, status
     note: str  # what it last said it is doing in this turn
     task: str  # what a helper of Claude was asked to do

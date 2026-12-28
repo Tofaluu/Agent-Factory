@@ -53,6 +53,7 @@ def serve():
         "FACTORY_DATA": str(HOME / "data"),
         "FACTORY_CODEX_LOGS": str(HOME / "codex"),
         "FACTORY_CLAUDE_LOGS": str(HOME / "claude"),
+        "FACTORY_AGY_LOGS": str(HOME / "agy/brain"),
         "FACTORY_DATABASE_URL": config.database("factory_demo"),
         "FACTORY_PORT": str(PORT),
         "FACTORY_DEMO": "1",

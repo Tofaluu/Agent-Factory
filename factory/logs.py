@@ -1,4 +1,4 @@
-"""Finds the session logs of Codex and Claude, and reads on in each where the last read stopped."""
+"""Finds the session logs of Codex, Claude and Antigravity, and reads on in each where the last read stopped."""
 
 import datetime as dt
 import io
@@ -8,28 +8,32 @@ from pathlib import Path
 
 import zstandard
 
-from . import claude_log, codex_log, config
+from . import agy_log, claude_log, codex_log, config
 from .projects import ours, root_of, tidy
 
-VERSION = 42  # raise it when every log should be read again from its start
+VERSION = 46  # raise it when every log should be read again from its start
 READER = " ".join([str(VERSION), config.REPO.as_posix() if config.REPO else "*", *config.PLACES["launchers"]])
 READER += " with branches" if config.PLACES["github"] else ""
-LINE = {"codex": codex_log.read, "claude": claude_log.read}
+LINE = {"codex": codex_log.read, "claude": claude_log.read, "agy": agy_log.read}
 
 
 def read_log(path, known, tool):
     """Continues where the last read stopped. State: who the session is, and its tokens per day."""
     root = {"root": known[1]["root"]} if known and known[1].get("root") else {}
 
+    beside = agy_log.who(path) if tool == "agy" else {}  # what the log itself does not tell
+
     def fresh():
-        return (0, {"days": {}, "total": [0, 0, 0], "reader": READER, "tool": tool} | root)
+        return (0, {"days": {}, "total": [0, 0, 0], "reader": READER, "tool": tool} | root | beside)
 
     position, state = known if known and known[1].get("reader") == READER else fresh()
+    news = any(state.get(key) != value for key, value in beside.items())
+    state.update(beside)
     size = path.stat().st_size
     if path.suffix == ".zst":
         return read_packed(path, size, position, state, fresh, tool)
     if size == position:
-        return position, state, False
+        return position, state, news
     if size < position:
         position, state = fresh()  # the file was replaced
     with open(path, "rb") as f:
@@ -91,6 +95,8 @@ def every_log():
     for p in config.CLAUDE_LOGS.glob("*/**/*.jsonl"):
         if wanted(p):
             yield "claude", p
+    for p in config.AGY_LOGS.glob("*/.system_generated/logs/transcript.jsonl"):
+        yield "agy", p
 
 
 started_in = {}  # a log of Claude's: where its session ran
@@ -149,8 +155,14 @@ def moment(at):
 
 def unused(s):
     return (
-        s.get("tool") == "codex" and not s["days"] and s.get("seen", 0) < time.time() - 86400
+        s.get("tool") == "codex"
+        and not any(map(any, s["days"].values()))
+        and s.get("seen", 0) < time.time() - 86400
     )  # Codex keeps empty copies of Claude's sessions
+
+
+def homeless(s):
+    return s["tool"] == "agy" and not s.get("cwd")  # its folder is written down a moment after the log begins
 
 
 def by_script(path, s):

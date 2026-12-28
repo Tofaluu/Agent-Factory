@@ -1,10 +1,12 @@
 """The dashboard without tickets: on every project of a PC, and on one folder that has nothing but session logs."""
 
+import contextlib
 import datetime as dt
 import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -105,6 +107,40 @@ def claude(cwd, tokens):
     ]
 
 
+def agy(tokens):
+    """One turn: a command that goes on behind it, and ends with an error."""
+    task = "x/task-2"
+    call = {"name": "run_command", "args": {"CommandLine": json.dumps("python tests.py")}}
+    said = {"source": "MODEL", "type": "PLANNER_RESPONSE", "model": "gemini-4-hydrogen-high"}
+    lines = [
+        (20, {"type": "USER_INPUT", "content": "<USER_REQUEST>Go on.</USER_REQUEST>"}),
+        (
+            19,
+            said | {"input_tokens": tokens, "cache_read_tokens": 5, "output_tokens": 2, "tool_calls": [call]},
+        ),
+        (
+            18,
+            {
+                "source": "MODEL",
+                "type": "GENERIC",
+                "status": "RUNNING",
+                "content": f"Created At: {stamp(18)}\nTool is running as a background task with task id: {task}\n",
+            },
+        ),
+        (17, said | {"content": "I wait for the tests."}),
+        (
+            12,
+            {
+                "source": "SYSTEM",
+                "type": "SYSTEM_MESSAGE",
+                "content": f'sender={task} content=Task id "{task}" finished with result:\nCommand exited with code 1.',
+            },
+        ),
+        (11, said | {"content": "They failed."}),
+    ]
+    return [{"step_index": n, "created_at": stamp(at)} | line for n, (at, line) in enumerate(lines)]
+
+
 class Shared(unittest.TestCase):
     def test_the_last_program_to_leave_turns_the_database_off(self):
         """The demo and the real dashboard share it: ending one must not take it from the other."""
@@ -153,6 +189,7 @@ class AnyProject(unittest.TestCase):
             "FACTORY_DATA": str(root / "data"),
             "FACTORY_CODEX_LOGS": str(root / "codex"),
             "FACTORY_CLAUDE_LOGS": str(root / "claude"),
+            "FACTORY_AGY_LOGS": str(root / "agy/brain"),
             "FACTORY_DATABASE_URL": database or cluster.fresh("factory_any"),
         }
         done = subprocess.run(
@@ -346,6 +383,41 @@ class AnyProject(unittest.TestCase):
             [("blog", "yours"), ("shop", "yours")],
         )  # one for each project
 
+    def test_antigravity(self):
+        """Its log does not say where it runs, who started it or whether a person types: a database beside it does."""
+        root = self.folder("shop")
+        typed = [{"conversationId": name} for name in ("me", "late")]
+        write(root / "agy/history.jsonl", *typed)
+        talks = {"me": ("", "New doors"), "helper": ("me", ""), "script": ("", ""), "late": None}
+        for number, name in enumerate(talks):
+            write(root / f"agy/brain/{name}/.system_generated/logs/transcript.jsonl", *agy(10**number))
+        folder = json.dumps([(root / "shop").as_uri()])
+        with contextlib.closing(sqlite3.connect(root / "agy/conversation_summaries.db")) as db:
+            db.execute(
+                "CREATE TABLE conversation_summaries (conversation_id, workspace_uris, parent_conversation_id, title, agent_name)"
+            )
+            for name, row in talks.items():
+                if row:
+                    values = (name, folder, row[0], row[1], "")
+                    db.execute("INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?)", values)
+            db.commit()
+            kept = cluster.fresh("factory_agy")
+            got = self.ask(root=root, database=kept)
+            tokens = {w["work"]: (w["tool"], w["new_input"]) for w in got["costs?days=7"]["work"]}
+            self.assertEqual(
+                tokens, {"main conversations": ("agy", 1), "work without a ticket": ("agy", 110)}
+            )
+            leads = [x for x in got["live?hours=2"]["lanes"] if x["lead"]]
+            self.assertEqual([(x["name"], x["goal"]) for x in leads], [("Antigravity", "New doors")])
+            self.assertEqual([t["state"] for t in got["now"]["turns"]], ["yours"])
+            # The program may write the row later than the log: it is found without a new line in the log.
+            db.execute(
+                "INSERT INTO conversation_summaries VALUES ('late', ?, '', 'Old doors', '')", (folder,)
+            )
+            db.commit()
+            again = self.ask(root=root, database=kept)["costs?days=7"]["work"]
+        self.assertEqual({w["work"]: w["new_input"] for w in again}["main conversations"], 1001)
+
     def test_unusual_folders(self):
         """A worktree that is removed later, two folders with one log folder, a link, a drive, and an empty copy that Codex made of a Claude session."""
         root = self.folder("shop")
@@ -418,7 +490,10 @@ class AnyProject(unittest.TestCase):
     def test_no_logs(self):
         root = self.folder()
         got = self.ask(root=root)["now"]
-        self.assertEqual((got["searched"], got["problem"]), ([str(root / "codex"), str(root / "claude")], ""))
+        self.assertEqual(
+            (got["searched"], got["problem"]),
+            ([str(root / "codex"), str(root / "claude"), str(root / "agy/brain")], ""),
+        )
         self.assertIsNone(self.ask()["now"]["searched"])
 
 

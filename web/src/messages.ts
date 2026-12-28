@@ -1,4 +1,4 @@
-import type { Alert, Ticket } from './types'
+import type { Alert, Ticket, Tool } from './types'
 import { plural, toolWords } from './words'
 
 const workerOf = (t?: Ticket) =>
@@ -48,12 +48,12 @@ Then send it for review and say what is different about the approach.`,
       }
     case 'conversation':
       return {
-        to: toolWords[a.title as 'codex' | 'claude'],
+        to: toolWords[a.title as Tool],
         text: `This conversation has become long and expensive, so I want to go on in a fresh one. Finish the step you are on and commit it. Then write down in the project's own notes what a new conversation needs: what is done, what comes next, what you learned that is written nowhere yet, and what is still running. Tell me when that is done, and give me the first message for the new conversation.`,
       }
     case 'limit':
       return {
-        to: toolWords[a.title as 'codex' | 'claude'],
+        to: toolWords[a.title as Tool],
         text:
           a.detail === 'early'
             ? `At this pace the usage limit runs out before it resets. Tell me which of the work ahead matters most, what can wait until the reset, and how you will use less: fewer agents at once, a fresh conversation, shorter outputs.`

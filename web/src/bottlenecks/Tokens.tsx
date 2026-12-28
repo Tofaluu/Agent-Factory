@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useData } from '../data'
 import { Bars, Columns, Legend, Stacks, Waiting } from '../parts'
-import type { Costs, Tokens as Used } from '../types'
+import type { Costs, Tokens as Used, Tool } from '../types'
 import { called, compact, money, percent, sessionPage, toolWords } from '../words'
 import { byDay } from './days'
 
-const tools = ['codex', 'claude'] as const
+const every: Tool[] = ['codex', 'claude', 'agy']
 
 const workWords: Record<string, string> = {
   'main conversations': 'Main conversations',
@@ -16,6 +16,8 @@ const workWords: Record<string, string> = {
   building: 'Building',
   'helping on a ticket': 'Helpers on a ticket',
 }
+
+const total = (of: number[]) => of.reduce((n, x) => n + x, 0)
 
 type Unit = 'dollars' | 'new_input'
 let chosen: Unit = 'dollars'
@@ -35,12 +37,13 @@ export function Tokens({ days, bare }: { days: number; bare: boolean }) {
     all = sum(by),
     most = <T extends Used>(rows: T[], n: number) => [...rows].sort((a, b) => b[by] - a[by]).slice(0, n),
     biggest = most(sessions, 1)[0]
+  const tools = every.filter((t) => work.some((w) => w.tool === t))
   const rows = [...new Set(work.map((w) => w.work))]
     .map((name) => ({
       name,
       of: tools.map((t) => work.find((w) => w.work === name && w.tool === t)?.[by] ?? 0),
     }))
-    .sort((a, b) => b.of[0]! + b.of[1]! - a.of[0]! - a.of[1]!)
+    .sort((a, b) => total(b.of) - total(a.of))
   if (!sum('new_input') && !sum('reused_input')) return <h1>No tokens in this time</h1>
   return (
     <>

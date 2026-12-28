@@ -17,7 +17,6 @@ WORTH = {
     "slow": "%s is taking unusually long",
     "limit": "%s is close to its usage limit",
 }
-TOOLS = {"codex": "Codex", "claude": "Claude"}
 SHOW = r"""
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 $key = 'HKCU:\Software\Classes\AppUserModelId\' + $env:TOAST_ID
@@ -83,7 +82,7 @@ def news(old, new):
     out = [
         (
             "{} finished its turn{}".format(
-                TOOLS[t["tool"]], " in " + t["folder"] if t.get("folder") else ""
+                config.NAMES[t["tool"]], " in " + t["folder"] if t.get("folder") else ""
             ),
             "It waits for your next message.",
             "/",
@@ -93,7 +92,7 @@ def news(old, new):
     ]
     for key, a in new["alerts"].items():
         if key not in old["alerts"] or a["kind"] == "limit" and a["level"] > old["alerts"][key]["level"]:
-            about = TOOLS[a["title"]] if a["kind"] == "limit" else a["about"]
+            about = config.NAMES[a["title"]] if a["kind"] == "limit" else a["about"]
             out.append(
                 (
                     WORTH[a["kind"]] % about,
