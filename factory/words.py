@@ -88,7 +88,9 @@ def about(text):
             for line in part.splitlines()
             if not FIELD.match(line)
         ]
-        said = plain(" ".join(lines))
+        said = re.sub(
+            r"(?<![\w*])\*(?=\S)([^*]+)(?<=\S)\*(?![\w*])", r"\1", plain(" ".join(lines))
+        )  # in italics
         if len(re.findall(r"\w+", said)) > 3 and not SIGNED.match(said):
             return shorter(said, 360)
     return None

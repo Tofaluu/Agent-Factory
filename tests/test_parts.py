@@ -393,6 +393,9 @@ class AnyWorkflow(unittest.TestCase):
             (None, None),
         ):  # fmt: skip
             self.assertEqual(words.about(text), said)
+        self.assertEqual(
+            words.about('*"Why so slow"*, they said of 3 * 4 * 5'), '"Why so slow", they said of 3 * 4 * 5'
+        )
         long = words.about("One sentence of some length stands here. " * 20)
         self.assertTrue(200 < len(long) <= 360 and long.endswith("here."), long)
 
