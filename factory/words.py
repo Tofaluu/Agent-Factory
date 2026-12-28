@@ -71,6 +71,11 @@ FIELD = re.compile(
 )  # a heading, a table or a line such as "- **Status:** open", which say nothing about the goal
 
 
+SIGNED = re.compile(
+    r"(?i)\W*(?:this [\w ]{2,20} (?:was|is) )?(?:posted|generated|opened|created|written|authored) (?:by|with|using)\b"
+)  # who wrote it, not what it is for
+
+
 def about(text):
     """What a ticket or pull request is for, in its own words: the first paragraph of its goal, or else its first paragraph."""
     text = re.sub(
@@ -84,7 +89,7 @@ def about(text):
             if not FIELD.match(line)
         ]
         said = plain(" ".join(lines))
-        if len(re.findall(r"\w+", said)) > 3:
+        if len(re.findall(r"\w+", said)) > 3 and not SIGNED.match(said):
             return shorter(said, 360)
     return None
 

@@ -365,6 +365,7 @@ class AnyWorkflow(unittest.TestCase):
         fields = "# C-1 Lamps\n\n- **Status:** open (soon, I hope)\n- **Assigned:** codex\n\n"
         for text, said in (
             (fields + "Some words that stand first.\n\n## Goal\n\nLamps light\nthe **whole** pier.\n\nMore.", "Lamps light the whole pier."),
+            ("This pull request was posted by a robot for Ann.\n\nThe lamps go on at dusk.", "The lamps go on at dusk."),
             (fields + "The lamps go on at dusk.", "The lamps go on at dusk."),
             (fields + '## Intention\n\nThe owner: "it is dark".\nSo add lamps.', 'The owner: "it is dark". So add lamps.'),
             ("<!-- Tell us what it does here -->\n## Summary\n\n- Adds [lamps](http://x) to `pier.py`\n- Tests them\n\n## Test", "Adds lamps to `pier.py` Tests them"),
