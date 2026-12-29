@@ -22,6 +22,7 @@
   color-scheme: dark;
   --font: 'Atkinson Hyperlegible Next', 'Segoe UI', system-ui, sans-serif;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --glow: light-dark(#316ca52e, #5590cc3d); /* a Live row whose agent just started or finished */
   --bg: light-dark(#f4f6f2, #161a18);
   --head: light-dark(#e6ebe4, #0f1211);
   --zone: light-dark(#e6ebe4, #202623);

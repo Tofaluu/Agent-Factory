@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Alerts } from '../Attention'
 import { AwayNote } from '../Away'
 import { Biggest } from '../Conclusions'
@@ -10,13 +10,16 @@ import { Hours, Replay } from './Controls'
 import { RightNow } from './RightNow'
 import { Crew } from './Crew'
 import { Sums } from './Sums'
+import { useMotion } from './motion'
 import { ticks, working } from './time'
 import { useFloor } from './useFloor'
 
 export function LivePage({ data, again }: { data: Now; again: () => void }) {
   const shown = useFloor(),
     [tip, setTip] = useState({ text: '', x: 0, y: 0 }),
+    rows = useRef<HTMLDivElement>(null),
     { floor, at, live, until } = shown
+  useMotion(rows, live)
   if (!floor) return <Waiting error={shown.error} />
   const { lanes } = floor,
     groups = [...new Set(lanes.map((lane) => lane.group))],
@@ -53,7 +56,7 @@ export function LivePage({ data, again }: { data: Now; again: () => void }) {
       <Hours shown={shown} floor={floor} lanes={lanes} />
       {lanes.length > 0 && (
         <>
-          <div className="floor">
+          <div className="floor" ref={rows}>
             {groups.map((group) => (
               <Crew key={group} lanes={lanes.filter((lane) => lane.group === group)} view={view} />
             ))}
