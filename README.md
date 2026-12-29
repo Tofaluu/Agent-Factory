@@ -39,7 +39,7 @@ If a port is taken, set `FACTORY_PORT`, also for the demo. `factory/config.py` l
 
 | Page | What it is for |
 |---|---|
-| Live | One row for each agent, with its helpers below it, a few seconds behind. Colours show thinking, writing, running and waiting. On top, one sentence for each agent at work, and whether it seems stuck. Click an agent for its last steps. Step back in time or press **Replay** to see it again. After two hours away it says what happened since |
+| Live | One row for each agent, with its helpers below it, a few seconds behind. Colours show thinking, writing, running and waiting. On top, what each agent at work was asked and is doing now, and whether it seems stuck. Click an agent for its last steps. Step back in time or press **Replay** to see it again. After two hours away it says what happened since |
 | Tickets \* | What needs you, what is under way and what is done. Each ticket has its own page with every review, what it asked for, the time and tokens it took, and whether that was more than usual |
 | Bottlenecks | The most expensive problems first, with what to do about them. Then **Time**, **Cost** (in dollars at API prices or in tokens, by model, ticket and conversation) and **Reviews** \* (why work is sent back, which problems return, which checks fail). A click on a command shows for which tickets and agents it ran, how often it failed, and how often it ran again without an edit |
 | Search | Press `/`: tickets, conversations, files, commands and the problems that reviews found, as you type. A conversation has its own page: what it ran and wrote, what it cost, and its helpers |
@@ -65,7 +65,7 @@ more detail but are optional. If your project keeps these elsewhere, write a `se
 { "tickets": "planning/issues", "jobs": "logs/agents", "notes": "STATUS.md", "worktrees": "../{project}-trees", "launchers": ["my_agents.py"] }
 ```
 
-Scripts that start agents are noticed by the sessions that begin right after them, and count as waiting; name others in `launchers`. Common words for a status or a review result are understood, such as "closed", "cancelled", "changes requested" and "LGTM". Everything on Live, Time and Tokens works for any project without settings. The demo writes an example of all of it into its data folder.
+Scripts that start agents are noticed by the sessions that begin right after them, and count as waiting; name others in `launchers`. Common words for a status or a review result are understood, such as "closed", "cancelled", "changes requested" and "LGTM". Everything on Live, Time and Cost works for any project without settings. The demo writes an example of all of it into its data folder.
 
 Keep the data folder: your own reasons and notes are only there, and so are the numbers from logs that the tools have deleted since.
 

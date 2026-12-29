@@ -19,7 +19,7 @@ export function LivePage({ data, again }: { data: Now; again: () => void }) {
     [tip, setTip] = useState({ text: '', x: 0, y: 0 }),
     rows = useRef<HTMLDivElement>(null),
     { floor, at, live, until } = shown
-  useMotion(rows, live)
+  useMotion(rows, floor?.lanes, live)
   if (!floor) return <Waiting error={shown.error} />
   const { lanes } = floor,
     groups = [...new Set(lanes.map((lane) => lane.group))],
