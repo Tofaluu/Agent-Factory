@@ -50,7 +50,6 @@ export function LivePage({ data, again }: { data: Now; again: () => void }) {
         <>
           {data.away && <AwayNote away={data.away} tickets={data.tickets} changed={again} />}
           <Alerts data={data} changed={again} />
-          <Biggest />
         </>
       )}
       <Hours shown={shown} floor={floor} lanes={lanes} />
@@ -66,6 +65,7 @@ export function LivePage({ data, again }: { data: Now; again: () => void }) {
           <Sums lanes={lanes} at={at} />
         </>
       )}
+      {!until && <Biggest />}
       {tip.text && (
         <div className="hint" style={{ left: Math.min(tip.x + 12, innerWidth - 260), top: tip.y + 16 }}>
           {tip.text}

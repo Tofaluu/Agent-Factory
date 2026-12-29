@@ -1,6 +1,6 @@
 [project]
 name = "agent-factory-dashboard"
-version = "0.15.0"
+version = "0.16.0"
 description = "See live what your Claude Code and Codex agents do, and what slows them down"
 license = "MIT"
 requires-python = ">=3.12"

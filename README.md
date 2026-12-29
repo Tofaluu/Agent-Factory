@@ -19,7 +19,7 @@ When several coding agents work at once, it is hard to see what is going on. Thi
 With [uv](https://docs.astral.sh/uv/getting-started/installation/) on Windows, Linux or a Mac:
 
 ```
-uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.15.0/agent_factory_dashboard-0.15.0-py3-none-any.whl agent-factory
+uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.16.0/agent_factory_dashboard-0.16.0-py3-none-any.whl agent-factory
 ```
 
 It opens http://127.0.0.1:8321 and shows every project that one of them worked on. The first start took 42 seconds on the author's PC, and the first reading of 6 GB of logs 31 seconds.
@@ -39,7 +39,7 @@ If a port is taken, set `FACTORY_PORT`, also for the demo. `factory/config.py` l
 
 | Page | What it is for |
 |---|---|
-| Live | One row for each agent, with its helpers below it, a few seconds behind. Colours show thinking, writing, running and waiting. On top, what each agent at work was asked and is doing now, and whether it seems stuck. Click an agent for its last steps. Step back in time or press **Replay** to see it again. After two hours away it says what happened since |
+| Live | One row for each agent, with its helpers below it, a few seconds behind. Colours show thinking, writing, running and waiting. On top, one short row for each agent at work: what it is doing, what it was asked, and whether it seems stuck. Click it for its own words and last steps. Step back in time or press **Replay** to see it again. After two hours away it says what happened since |
 | Tickets \* | What needs you, what is under way and what is done. Each ticket has its own page with every review, what it asked for, the time and tokens it took, and whether that was more than usual |
 | Bottlenecks | The most expensive problems first, with what to do about them. Then **Time**, **Cost** (in dollars at API prices or in tokens, by model, ticket and conversation) and **Reviews** \* (why work is sent back, which problems return, which checks fail). A click on a command shows for which tickets and agents it ran, how often it failed, and how often it ran again without an edit |
 | Search | Press `/`: tickets, conversations, files, commands and the problems that reviews found, as you type. A conversation has its own page: what it ran and wrote, what it cost, and its helpers |

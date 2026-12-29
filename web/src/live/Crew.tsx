@@ -60,7 +60,15 @@ function Row({ lane, view, open, onOpen }: { lane: Lane; view: View; open: boole
     begun = lane.lead || (lane.acts[0]?.[0] ?? 0) < at,
     tokens = begun ? spent(lane, at) : 0
   return (
-    <div className={'lane' + (lane.lead ? ' lead' : '') + (now && !waits ? '' : ' off')} data-row={lane.id}>
+    <div
+      className={
+        'lane' +
+        (lane.lead ? ' lead' : '') +
+        (now && !waits ? '' : ' off') +
+        (now?.[0] === 'you' ? ' asks' : '')
+      }
+      data-row={lane.id}
+    >
       <button
         type="button"
         className="lane-name"

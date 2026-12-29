@@ -20,9 +20,16 @@ test('Live says who works, on what, and who is stuck', async ({ page }) => {
   await expect(now.first()).toContainText('fix the seat map, which shows taken seats as free')
   await expect(now.first()).toContainText('May be stuck: test_seat_map.py failed')
   const codex = now.filter({ has: page.getByRole('heading', { name: /^Codex/ }) })
+  await expect(codex).toContainText('Search, photos and fares are done.')
+  // The rows can be seen without scrolling.
+  expect((await page.locator('.floor .lane').first().boundingBox())!.y).toBeLessThan(720)
+  await codex.getByRole('button').click()
   await expect(codex).toContainText('You asked“Finish the holiday timetable and the new seat map today.')
   await expect(codex).toContainText("NowSearch, photos and fares are done. I'm putting them together")
   const claude = now.filter({ has: page.getByRole('heading', { name: /^Claude/ }) })
+  await expect(claude).toContainText('You answered “yes please”')
+  await expect(claude.locator('ol')).toHaveCount(0)
+  await claude.getByRole('button').click()
   await expect(claude).toContainText(
     '“yes please”answering “Shall I show the prices on the booking page too?”',
   )
@@ -32,7 +39,7 @@ test('Live says who works, on what, and who is stuck', async ({ page }) => {
 
 test('a row opens with its goal, its step and what it did', async ({ page }) => {
   await page.goto('./')
-  const claude = page.getByRole('button', { name: /^Claude/ })
+  const claude = page.locator('.floor').getByRole('button', { name: /^Claude/ })
   await claude.click()
   await expect(claude).toHaveAttribute('aria-expanded', 'true')
   await expect(page.getByText('Season tickets and price rules')).toBeVisible()

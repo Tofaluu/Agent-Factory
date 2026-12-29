@@ -122,3 +122,11 @@ export function took(a: Attempt) {
 
 /** The first letter as a capital. */
 export const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** The first sentence, or all of a text without one. A very short start, such as "Yes.", takes the next with it. */
+export function firstSentence(text: string) {
+  const end = /[.!?…](?=["”’)]?\s)/g
+  for (let hit = end.exec(text); hit; hit = end.exec(text))
+    if (hit.index >= 15) return text.slice(0, hit.index + 1)
+  return text
+}
