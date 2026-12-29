@@ -109,7 +109,8 @@ Session logs of Codex, Claude and Antigravity ───┴─> importer ─> Pos
 | `demo_*.py`, `web/src/online.ts` | The made-up project, and the demo without a server |
 | `web/src/` | The page, in React and TypeScript |
 
-Decisions worth knowing:
+<details>
+<summary><b>Decisions worth knowing</b>: what it counts, what it stores, and when it says that it does not know</summary>
 
 - **Logs are read once.** The session logs are several GB. The importer remembers how far it got in each, so a refresh takes about a second.
 - **A project is a git repository.** Work in a folder inside it or in one of its worktrees counts for the repository. A folder without one is listed by its own name, and two with the same name get the folder above them too.
@@ -136,6 +137,8 @@ Decisions worth knowing:
 
 Limits: a turn that never wrote a result shows as running for 90 minutes. Reviews done in an app, without a result file, are
 taken from the ticket's own text; without a recorded verdict they have only a date. New findings get no suggested reason until someone gives one of that name a reason.
+
+</details>
 
 ## Would it have helped?
 
