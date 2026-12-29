@@ -113,7 +113,7 @@ def verdict(text):
             return "skipped"
         if line.startswith(SENT_BACK):
             return "changes needed"
-        if re.match(r"approved?\b|technical diff approved\b|lgtm\b|looks good to me\b", line):
+        if re.match(r"(?:i )?approved?\b|technical diff approved\b|lgtm\b|looks good to me\b", line):
             return "approved"
     return "no clear verdict" if text.strip() else None
 

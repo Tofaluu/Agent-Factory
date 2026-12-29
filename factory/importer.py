@@ -126,11 +126,12 @@ def jobs(rows, tid, folders):
     in_loops = [
         words.same_review(read(file)) for job in folders for file in job.glob("round-*-reviewer-result.txt")
     ]
+    own = [job for job in folders if (job / "prompt.txt").exists() or (job / "result.txt").exists()]
     for job in folders:
-        if (job / "prompt.txt").exists() or (job / "result.txt").exists():
-            by_hand(rows, tid, job, in_loops)
-        else:
+        if job not in own:
             loop(rows, tid, job)
+    for job in own:
+        by_hand(rows, tid, job, in_loops)
 
 
 def by_hand(rows, tid, job, in_loops):
@@ -146,6 +147,9 @@ def by_hand(rows, tid, job, in_loops):
     if not end and stopped(job / "output.txt"):
         end, source = changed(job / "output.txt"), "output.txt"
     review = words.work_of(actor) == "review" or said in ("approved", "changes needed")
+    if source == "output.txt" and (same := round_of(rows, tid, end)):
+        same["started_at"] = changed(job / "prompt.txt")
+        return  # the loop started it, and copied its answer
     attempt(
         rows,
         job.name,
@@ -157,6 +161,22 @@ def by_hand(rows, tid, job, in_loops):
         end,
         actor,
         source=job / source,
+    )
+
+
+def round_of(rows, tid, end):
+    """The review in a loop whose answer was written at the same moment as this run ended."""
+    return next(
+        (
+            a
+            for key, a in rows.get("attempts").items()
+            if a["ticket_id"] == tid
+            and key.endswith("/review")
+            and a["ended_at"]
+            and not a["started_at"]
+            and abs((a["ended_at"] - end).total_seconds()) < 2
+        ),
+        None,
     )
 
 

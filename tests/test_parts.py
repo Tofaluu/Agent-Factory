@@ -348,6 +348,7 @@ class AnyWorkflow(unittest.TestCase):
             ("**Verdict:** needs work", "changes needed"),
             ("LGTM", "approved"),
             ("Approve", "approved"),
+            ("green\nI approve the code and tests.", "approved"),
             ("I read it.", "no clear verdict"),
         ):
             self.assertEqual(words.verdict(text), said)

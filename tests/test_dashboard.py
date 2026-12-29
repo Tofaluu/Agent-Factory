@@ -1120,6 +1120,30 @@ class Dashboard(unittest.TestCase):
             os.utime(path, ns=(at, at))
             importer.run()
 
+    def test_a_review_that_a_loop_started_counts_once(self):
+        jobs = REPO / "Saved/agent_jobs"
+        run, loop = jobs / "C-003-claude-sub-1", jobs / "C-003-codex-1"
+        try:
+            write(run / "prompt.txt", "go", 29)
+            write(run / "output.txt", "Warning: sign in again.\nIt is in the ticket.", 22)
+            write(loop / "loop.json", '{"worker": "codex", "reviewer": "claude-review"}', 29)
+            write(loop / "round-2-reviewer-result.txt", "green\nI approve the code and tests.", 22)
+            importer.run()
+            found = self.story("C-003")["attempts"]
+            self.assertEqual([(a["role"], a["outcome"]) for a in found], [("review", "approved")])
+            self.assertEqual(
+                dt.datetime.fromisoformat(found[0]["started_at"]), NOW - dt.timedelta(minutes=29)
+            )
+            write(loop / "round-2-reviewer-result.txt", "approve", 25)
+            importer.run()
+            self.assertEqual(len(self.story("C-003")["attempts"]), 2, "another time, another review")
+        finally:
+            for job in (run, loop):
+                for f in job.glob("*"):
+                    f.unlink()
+                job.rmdir()
+            importer.run()
+
     def test_work_without_a_ticket_has_a_name(self):
         path = REPO / "STATE.md"
         old, at = path.read_bytes(), path.stat().st_mtime_ns
