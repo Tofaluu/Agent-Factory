@@ -752,6 +752,10 @@ class Dashboard(unittest.TestCase):
         )
         self.assertEqual(told(see(9), see(4)), {})
         self.assertEqual(told(see(A=("quiet", 0, 0)), see(3, A=("in progress", 0, 0))), {"tokens": 3})
+        old = {"seen": see() | {"at": 100}}
+        self.assertEqual(
+            visits.news(old, see(A=("done", 50, 0), B=("done", 150, 0)), 9999)["merged"], ["B"]
+        )  # A was there before this app could see it
         left = {"seen": see(A=("done", 5, 0, 0), B=("sent back", 0, 1, 50)) | {"at": 100}}
         self.assertEqual(
             visits.news(left, see(A=("done", 5, 1, 40), B=("sent back", 0, 2, 150)), 9999)["sent_back"], ["B"]
@@ -1003,6 +1007,118 @@ class Dashboard(unittest.TestCase):
             "old-US04",
         ):
             self.assertIsNone(words.called(folder, names), folder)
+
+    def test_work_that_only_its_commits_tell_of(self):
+        """The agent that git answered made the commit: what it did since its last one was for it, and so was a helper."""
+
+        def event(minutes, **payload):
+            return {"timestamp": stamp(minutes), "type": "response_item", "payload": payload}
+
+        def turn(minutes, kind):
+            return {"timestamp": stamp(minutes), "type": "event_msg", "payload": {"type": kind}}
+
+        def commit(minutes, key, subject):
+            git("commit", "-qm", subject, "--allow-empty")
+            sha = subprocess.run(
+                ["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"], capture_output=True, text=True
+            ).stdout.strip()
+            return [
+                event(minutes, type="function_call", name="x", call_id=key, arguments='{"cmd":"sh save.sh"}'),
+                event(
+                    minutes, type="function_call_output", call_id=key, output=f"ok\n[main {sha}] {subject}\n"
+                ),
+            ]
+
+        head = subprocess.run(
+            ["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True
+        ).stdout.strip()
+        files, state = [], REPO / "STATE.md"
+        known, at = state.read_bytes(), state.stat().st_mtime_ns
+        try:
+            main = meta("s-m", stamp(100), REPO, "")
+            main["payload"]["source"] = "vscode"
+            files = [
+                write(
+                    ROOT / "codex/2026/m1.jsonl",
+                    lines(
+                        main,
+                        turn(100, "task_started"),
+                        total(stamp(95), 30, 0, 1),
+                        *commit(90, "k1", "[US-07] Warm the lamps"),
+                        total(stamp(85), 50, 0, 1),
+                        *commit(80, "k2", "Tidy up"),
+                        total(stamp(75), 57, 0, 1),
+                        *commit(70, "k3", "[US-08] Lay the paths"),
+                        total(stamp(65), 60, 0, 1),
+                        turn(60, "task_complete"),
+                    ),
+                )
+            ]
+            helper = meta("s-h", stamp(75), REPO, "paths")
+            helper["payload"]["source"]["subagent"]["thread_spawn"]["parent_thread_id"] = "s-m"
+            files.append(write(ROOT / "codex/2026/m2.jsonl", lines(helper, total(stamp(74), 5, 0, 1))))
+            state.write_bytes(known + b"\n### US-07 - Lamps\n")
+            importer.run()
+            lamps, paths = self.story("US-07"), self.story("US-08")
+            self.assertEqual(
+                [lamps["ticket"][k] for k in ("title", "state", "only_commits", "assigned")],
+                ["Lamps", "done", True, "codex"],
+            )
+            self.assertEqual(
+                (lamps["ticket"]["about"], paths["ticket"]["title"]), ("Warm the lamps", "Lay the paths")
+            )
+            self.assertEqual(sum(t["seconds"] for t in lamps["time"]), 600)
+            self.assertEqual(
+                sum(t["seconds"] for t in paths["time"]), 600, "not what went into the other one"
+            )
+            self.assertEqual([sum(t["new_input"] for t in s["tokens"]) for s in (lamps, paths)], [30, 7 + 5])
+            self.assertEqual(
+                self.rows("SELECT place, new_input FROM session_days WHERE session_id = 's-m' ORDER BY 1"),
+                [("", 23), ("US-07", 30), ("US-08", 7)],
+            )
+            self.assertEqual(self.rows("SELECT ticket_id FROM sessions WHERE id = 's-h'"), [("US-08",)])
+            self.assertFalse(self.story("C-002")["ticket"]["only_commits"])
+            git("checkout", "-q", "--detach", head)
+            importer.run()
+            self.assertEqual(
+                self.story("US-07")["ticket"]["state"], "in progress", "not in the main folder yet"
+            )
+            git("checkout", "-q", "-")
+        finally:
+            for f in files:
+                f.unlink()
+            state.write_bytes(known)
+            os.utime(state, ns=(at, at))
+            git("reset", "-q", "--soft", head)
+            with psycopg.connect(config.database()) as db:
+                db.execute("DELETE FROM log_positions WHERE path = ANY(%s)", ([str(f) for f in files],))
+            subprocess.run(["git", "-C", str(REPO), "reflog", "expire", "--expire=now", "--all"], check=True)
+            importer.run()
+
+    def test_a_review_that_left_only_its_output(self):
+        path, job = REPO / "docs/tickets/C-003-x.md", REPO / "Saved/agent_jobs/C-003-claude-review-1"
+        old, at = path.read_bytes(), path.stat().st_mtime_ns
+        try:
+            write(job / "prompt.txt", "go", 9)
+            importer.run()
+            self.assertEqual(self.story("C-003")["ticket"]["running_role"], "review")
+            write(job / "output.txt", "Warning: sign in again.\napprove\n\nI wrote it into the ticket.", 2)
+            importer.run()
+            story = self.story("C-003")
+            self.assertEqual((story["ticket"]["running_role"], len(story["attempts"])), (None, 1))
+            day = (NOW - dt.timedelta(minutes=2)).astimezone().date()
+            path.write_bytes(old + f"\n### Review (claude-review, {day})\n\n**approve**\n".encode())
+            importer.run()
+            found = self.story("C-003")["attempts"]
+            self.assertEqual([(a["outcome"], a["day_only"]) for a in found], [("approved", False)])
+            self.assertEqual(dt.datetime.fromisoformat(found[0]["ended_at"]), NOW - dt.timedelta(minutes=2))
+        finally:
+            for f in job.glob("*"):
+                f.unlink()
+            job.rmdir()
+            path.write_bytes(old)
+            os.utime(path, ns=(at, at))
+            importer.run()
 
     def test_work_without_a_ticket_has_a_name(self):
         path = REPO / "STATE.md"
@@ -1782,6 +1898,7 @@ class Dashboard(unittest.TestCase):
         def tickets(day, counts):
             return [
                 {
+                    "only_commits": False,
                     "first_review": day.date(),
                     "at_once": n == 1,
                     "reviews": n,
@@ -1803,6 +1920,7 @@ class Dashboard(unittest.TestCase):
         def row(n, new, done=True, reviews=1, seconds=60):
             return {
                 "id": "T-%d" % n,
+                "only_commits": False,
                 "done": done,
                 "new_input": new,
                 "reviews": reviews,

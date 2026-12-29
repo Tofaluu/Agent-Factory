@@ -54,6 +54,8 @@ class Session(TypedDict, total=False):
     folders: dict[str, int]
     files: dict[str, int]
     on: list  # the ticket or folder it last used, commands since
+    cut: int  # when it last made a commit
+    loose: dict[str, list[int]]  # tokens by day since then, for no ticket or folder
 
     # What it does; see activity.py
     seen: int  # the last entry
@@ -114,7 +116,9 @@ def add(state, day, new, reused, output):
             spent[-1][1] += new
         else:
             spent.append([minute, new])
-    if place := place_now(state):
+    if not (place := place_now(state)):
+        places.append(state.setdefault("loose", {}).setdefault(day, [0, 0, 0]))
+    else:
         places.append(state.setdefault("parts", {}).setdefault(day, {}).setdefault(place, [0, 0, 0]))
     for d in places:
         d[0] += new
@@ -134,6 +138,10 @@ def place_now(state):
     if on := state.get("on"):
         return on[0]
     return BRANCH + state["branch"] if state.get("branch") else ""
+
+
+COMMIT = "commit "  # and one that is what was done for a commit
+MADE = re.compile(r"(?m)^\[(?:[\w/.#-]+|detached HEAD)(?: \(root-commit\))? ([0-9a-f]{7,40})\] ")
 
 
 def on_branch(state, head):

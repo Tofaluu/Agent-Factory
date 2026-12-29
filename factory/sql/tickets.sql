@@ -23,7 +23,7 @@ WITH last_verdict AS (
 ), history AS (
   SELECT ticket_id, min(at) AS first_commit, max(at) FILTER (WHERE is_merge) AS merged_at FROM commits GROUP BY ticket_id
 )
-SELECT t.id, t.title, CASE WHEN t.source LIKE 'https://%%' THEN t.source END AS link, t.status, t.main_status,
+SELECT t.id, t.title, CASE WHEN t.source LIKE 'https://%%' THEN t.source END AS link, t.source = 'commits' AS only_commits, t.status, t.main_status,
   CASE WHEN %(id)s::text IS NOT NULL OR t.status NOT LIKE 'done%%' THEN t.about END AS about, t.waits, t.assigned, t.reviewer, work.last_seen, history.first_commit, history.merged_at,
   coalesce(reviews.reviews, 0) AS reviews, coalesce(reviews.sent_back, 0) AS sent_back, reviews.sent_back_at,
   running.id AS running_id, running.role AS running_role, running.actor AS running_actor, running.started_at AS running_since,

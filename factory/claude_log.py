@@ -134,6 +134,8 @@ def heard(entry, content, state):
     answers = [part for part in parts if part.get("type") == "tool_result"]
     if answers:
         ended = [activity.returned(state, at, p.get("tool_use_id"), *failed(p)) for p in answers]
+        for part in answers:
+            activity.committed(state, at, text_of(part.get("content")))
         if any(p.get("tool_use_id") == state.get("report", "") for p in answers):
             state["done"] = (
                 True  # a helper handed in its report: that is its last step, whatever it left running
@@ -156,6 +158,12 @@ def heard(entry, content, state):
         activity.end(state, at)
     elif by_a_person and not text.startswith(("<command-", "<local-command", "<bash-")):
         state["asked"] = at
+
+
+def text_of(content):
+    if isinstance(content, list):
+        return "\n".join(str(part.get("text") or "") for part in content if isinstance(part, dict))
+    return str(content or "")
 
 
 def failed(answer):

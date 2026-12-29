@@ -25,6 +25,7 @@ export interface Ticket {
   id: string
   title: string
   link: string | null // on GitHub
+  only_commits: boolean // it has no file, so nothing else is known of it
   status: string
   main_status: string | null
   about: string | null // what it is for, in its own words

@@ -18,6 +18,7 @@ from . import config, pulls, schema, sessions, words
 from .rows import Rows
 
 UTC = dt.UTC
+ONLY_COMMITS = "commits"  # the source of a ticket that has no file
 TABLES = (
     "tickets",
     "attempts",
@@ -137,7 +138,13 @@ def by_hand(rows, tid, job, in_loops):
     actor, text = JOB.match(job.name)[2], said_in(job / "result.txt")
     if words.same_review(text) and words.same_review(text) in in_loops:
         return  # the same review, also filed under its loop
-    said = words.verdict(text)
+    said, end, source = (
+        words.verdict(text),
+        changed(job / "result.txt"),
+        "result.txt" if text else "prompt.txt",
+    )
+    if not end and stopped(job / "output.txt"):
+        end, source = changed(job / "output.txt"), "output.txt"
     review = words.work_of(actor) == "review" or said in ("approved", "changes needed")
     attempt(
         rows,
@@ -147,9 +154,17 @@ def by_hand(rows, tid, job, in_loops):
         text,
         "handed over" if text and not review else said,
         changed(job / "prompt.txt"),
-        changed(job / "result.txt"),
+        end,
         actor,
-        source=job / ("result.txt" if text else "prompt.txt"),
+        source=job / source,
+    )
+
+
+def stopped(output):
+    """Without a result file: did the agent say its last word? Some tools write their answer only there."""
+    return output.exists() and (
+        words.verdict(said_in(output)) in ("approved", "changes needed")
+        or time.time() - output.stat().st_mtime > 600
     )
 
 
@@ -321,6 +336,10 @@ def written_reviews(rows, tid, text):
                 rows.get("attempts")[same["id"]]["actor"] = (
                     who  # a loop keeps only the name of its last reviewer; the ticket says who it was
                 )
+        elif same := output_of(rows, tid, said, day, maker):
+            attempt(
+                rows, key, tid, "review", body, said, same["started_at"], same["ended_at"], who, source=source
+            )
         elif said:
             missing.append((who, day, body, said, [], key))
     merges = [
@@ -334,25 +353,33 @@ def written_reviews(rows, tid, text):
         attempt(rows, key, tid, "review", body, said, at, at, who, source=source, day_only=True)
 
 
+def output_of(rows, tid, said, day, maker):
+    """The run that a review in the ticket's text came from, when it left no result file: then its times are known."""
+    runs = rows.get("attempts")
+    for key, a in sorted(
+        runs.items(), key=lambda run: run[1]["started_at"].timestamp() if run[1]["started_at"] else 0
+    ):
+        if (
+            a["ticket_id"] == tid
+            and a["role"] == "review"
+            and a["source"].endswith("output.txt")
+            and maker
+            and words.maker(a["actor"]) == maker
+            and abs((a["day"] - day).days) < 2
+            and words.verdict(said_in(Path(a["source"]))) in (said, "no clear verdict")
+        ):
+            return runs.pop(key)
+    return None
+
+
 def written_key(tid, who, day, body):
     return f"{tid}/written/{hashlib.sha256((who + str(day) + words.plain(body)[:200]).encode()).hexdigest()[:10]}"  # stays the same when other reviews are added
 
 
-def git(rows, tickets):
-    """Commits whose subject starts with a ticket's id. Returns every ticket's commit times."""
-    if not tickets or not (config.REPO / ".git").exists():
-        return {}
+def told_by_git(*asked):
     try:
-        out = subprocess.run(
-            [
-                "git",
-                "--no-optional-locks",
-                "-C",
-                str(config.REPO),
-                "log",
-                "--all",
-                "--format=%h%x09%ct%x09%s",
-            ],
+        return subprocess.run(
+            ["git", "--no-optional-locks", "-C", str(config.REPO), "log", *asked],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -362,24 +389,61 @@ def git(rows, tickets):
         ).stdout
     except (OSError, subprocess.CalledProcessError):
         logging.getLogger("factory").warning("git told nothing about %s", config.REPO)
-        return {}
-    worked = {}
-    for line in out.splitlines():
+        return ""
+
+
+def git(rows, tickets):
+    """Commits whose subject starts with a ticket's id. Returns every ticket's commit times, and the tickets of the
+    commits that belong to no ticket's file: some work is never written down anywhere else."""
+    if not tickets or not (config.REPO / ".git").exists():
+        return {}, {}
+    worked, others = {}, {}
+    for line in told_by_git("--all", "--format=%h%x09%ct%x09%s").splitlines():
         sha, at, subject = line.split("\t", 2)
         if not (m := re.match(r"\[([A-Z]+-\d+)\] ?(.*)", subject)):
             continue
         worked.setdefault(m[1], []).append(int(at))
-        if m[1] in tickets:
-            rows.put(
-                "commits",
-                (m[1], sha),
-                sha=sha,
-                ticket_id=m[1],
-                at=dt.datetime.fromtimestamp(int(at), UTC),
-                subject=m[2],
-                is_merge=m[2] == "Merge",
-            )
-    return worked
+        if m[1] not in tickets:
+            others[sha[:7]] = m[1]
+        rows.put(
+            "commits",
+            (m[1], sha),
+            sha=sha,
+            ticket_id=m[1],
+            at=dt.datetime.fromtimestamp(int(at), UTC),
+            subject=m[2],
+            is_merge=m[2] == "Merge",
+        )
+    if others:
+        only_commits(rows, set(others.values()))
+    return worked, others
+
+
+def only_commits(rows, ids):
+    """Tickets without a file. The orchestrator's notes may have a name for them; otherwise the first commit has."""
+    names = words.headings(read(config.REPO / config.PLACES["notes"]))
+    here = {m[1] for m in re.finditer(r"(?m)^\[([A-Z]+-\d+)\]", told_by_git("--format=%s"))}
+    first = {}
+    for c in sorted(rows.get("commits").values(), key=lambda c: c["at"]):
+        if c["ticket_id"] in ids and not c["is_merge"]:
+            first.setdefault(c["ticket_id"], c["subject"])
+    for tid in ids:
+        name, said = names.get(tid.replace("-", "")), first.get(tid) or tid
+        rows.put(
+            "tickets",
+            tid,
+            id=tid,
+            title=name or said,
+            status="done" if tid in here else "in progress",
+            main_status=None,
+            about=said if name else None,
+            waits=None,
+            assigned=None,
+            mine=True,
+            reviewer=None,
+            source=ONLY_COMMITS,
+            file_changed=None,
+        )
 
 
 def orchestrator_note(rows):
@@ -437,7 +501,7 @@ def collect(positions, yours):
         if (m := JOB.match(job.name)) and job.is_dir():
             folders.setdefault(m[1], []).append(job)
     texts = {tid: ticket(rows, tid, path) for tid, path in tickets.items()}
-    worked = git(rows, tickets)
+    worked, others = git(rows, tickets)
     for tid, text in texts.items():
         jobs(rows, tid, folders.get(tid, []))
         recorded_verdicts(rows, tid)
@@ -446,7 +510,9 @@ def collect(positions, yours):
         orchestrator_note(rows)
     from_github, branches = pulls.fill(rows, attempt, worked)
     suggestions(rows, yours)
-    moved = sessions.collect(rows, positions, {*tickets, *from_github}, worked, branches)
+    moved = sessions.collect(
+        rows, positions, {*tickets, *from_github, *others.values()}, worked, branches, others
+    )
     if tickets:
         folder_names(rows, tickets)
     return rows, moved

@@ -23,6 +23,7 @@ function week(at: number) {
   return d.getTime()
 }
 const weekWords = (at: number) => {
+  if (at < DAY * 7) return 'Done, date unknown'
   const ago = Math.round((week(Date.now()) - at) / DAY / 7)
   return ago === 0
     ? 'Done this week'

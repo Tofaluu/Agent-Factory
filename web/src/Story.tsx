@@ -97,7 +97,20 @@ export function StoryPage({ id }: { id: string }) {
       at: a.ended_at ?? a.started_at ?? '',
       item: <Turn key={a.id} a={a} number={reviews.indexOf(a) + 1} changed={again} />,
     })),
-    ...(first
+    ...(t.only_commits
+      ? commits.map((c) => ({
+          at: c.at,
+          item: (
+            <li key={c.sha} className="good">
+              <h3>Committed</h3>
+              <p className="by">
+                {when(c.at)}, {c.subject}
+              </p>
+            </li>
+          ),
+        }))
+      : []),
+    ...(first && !t.only_commits
       ? [
           {
             at: first.at,
@@ -138,10 +151,16 @@ export function StoryPage({ id }: { id: string }) {
     <>
       {error && <Waiting error={error} />}
       <p className="quiet">
-        {t.id}, built by {t.assigned?.replace(/^-$/, '') || 'nobody yet'}, reviewed by{' '}
-        {by.length
-          ? by.map(([name, n]) => (by.length > 1 ? `${name} (${n})` : name)).join(', ')
-          : t.reviewer?.replace(/^-$/, '') || 'nobody yet'}
+        {t.only_commits ? (
+          t.id + (t.assigned ? ', built by ' + t.assigned : '')
+        ) : (
+          <>
+            {t.id}, built by {t.assigned?.replace(/^-$/, '') || 'nobody yet'}, reviewed by{' '}
+            {by.length
+              ? by.map(([name, n]) => (by.length > 1 ? `${name} (${n})` : name)).join(', ')
+              : t.reviewer?.replace(/^-$/, '') || 'nobody yet'}
+          </>
+        )}
         {t.link && (
           <>
             . <a href={t.link}>Open on GitHub</a>
@@ -155,7 +174,9 @@ export function StoryPage({ id }: { id: string }) {
           ? `Reviewed ${plural(reviews.length, 'time')}, ${back ? 'sent back ' + plural(back, 'time') : 'never sent back'}.`
           : inReviews > 0
             ? 'Reviewed, but the result is not recorded.'
-            : 'No review result is recorded.'}
+            : t.only_commits
+              ? 'It has no ticket file, so only its commits are known.'
+              : 'No review result is recorded.'}
         {merged && first && ` First recorded ${when(first.at)}, merged ${when(merged.at)}.`}
       </p>
       {t.about && (

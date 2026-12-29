@@ -8,7 +8,7 @@ import datetime as dt
 import re
 
 from . import config, programs
-from .state import place_now
+from .state import COMMIT, MADE, place_now
 
 OPEN = 7200  # seconds; longer than that nobody waits for a command in the background
 SHORT = 5  # seconds; a shorter command counts as part of the thinking around it
@@ -273,6 +273,31 @@ def returned(state, at, key, failed=None, error=None):
         put(state, state["upto"], start, "think")
         put(state, start, at, kind, name)
     return start, name
+
+
+def committed(state, at, answer):
+    """Git answers "[main 1a2b3c4] Fix the lamp" to whoever made a commit. What this agent did since its last one, for
+    no ticket's folder, was for this one. Whether that commit names a ticket is seen later, see sessions.py."""
+    if not (made := MADE.findall(answer)):
+        return
+    if state.get("turn") and not state.get("open"):
+        put(
+            state, state["upto"], at, "think"
+        )  # a quick commit is no act of its own, so nothing ended here yet
+    name, since = COMMIT + made[-1][:7], state.get("cut", 0)
+    for act in reversed(state.get("acts", ())):
+        if act[0] < since:
+            break
+        act[4] = act[4] or name
+    for day, some in state.pop("loose", {}).items():
+        part = state.setdefault("parts", {}).setdefault(day, {}).setdefault(name, [0, 0, 0])
+        part[:] = [a + b for a, b in zip(part, some, strict=True)]
+    for places in state.get("bills", {}).values():
+        if "" in places:
+            mine = places.setdefault(name, {})
+            for kind, some in places.pop("").items():
+                mine[kind] = [a + b for a, b in zip(mine.get(kind, [0] * 5), some, strict=True)]
+    state["cut"] = at
 
 
 def left_running(state, at, start, name, answer):

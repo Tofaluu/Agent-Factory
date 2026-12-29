@@ -135,6 +135,7 @@ def answered(got, state, at):
         activity.left_running(state, at, asked[3] or asked[0], asked[2], answer)
     wrong = failed(answer)
     activity.returned(state, at, key, wrong, activity.error_of(answer) if wrong else None)
+    activity.committed(state, at, answer)
 
 
 def text_of(output):

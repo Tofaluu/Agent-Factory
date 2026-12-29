@@ -19,7 +19,7 @@ When several coding agents work at once, it is hard to see what is going on. Thi
 With [uv](https://docs.astral.sh/uv/getting-started/installation/) on Windows, Linux or a Mac:
 
 ```
-uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.14.0/agent_factory_dashboard-0.14.0-py3-none-any.whl agent-factory
+uvx --from https://github.com/Tofaluu/Agent-Factory/releases/download/v0.15.0/agent_factory_dashboard-0.15.0-py3-none-any.whl agent-factory
 ```
 
 It opens http://127.0.0.1:8321 and shows every project that one of them worked on. The first start took 42 seconds on the author's PC, and the first reading of 6 GB of logs 31 seconds.
@@ -122,6 +122,7 @@ Decisions worth knowing:
 - **"Stuck" is a sign from the log, not a guess.** The same command failed three times in a row, or an agent that was thinking wrote nothing for ten minutes. A command that runs over ten minutes, three times longer than usual and clearly longer than ever before, is marked as slow. Codex does not say for every command whether it failed; those count as neither.
 - **A long command is followed.** Codex lets it run and asks for it again later. It counts until Codex last heard of it. Each script in a command is counted. With several in one command only the time of all together is known. It counts for one of them only if that script, run alone, takes about as long. Otherwise the app calls it a chain, or a wait when the command has a loop that waits, and does not guess which part was slow.
 - **Waiting for permission is worked out for Antigravity.** Its log does not say when it asks whether it may run something. But it moves a command to the background after a few seconds, so one that blocked it for over 30 seconds more had not been allowed to start. That time counts as waiting for you, and the Live page says so while it happens.
+- **Work without a ticket file still counts.** In a project with ticket files, a commit such as `[US-70] Light the rooms` makes US-70 a ticket too. Git's answer in the log tells which agent made the commit; what that agent did since its commit before, outside other tickets' folders, counts for it, and so do the helpers it started then. Such work has no recorded reviews, so Compare leaves it out.
 - **A program left open is not work.** A command in the background, such as an editor or a server, no longer counts after two hours.
 - **Every command has a name, or its time is shown without one.** A program that the app does not know is named after what it ran (`Rscript fit.R`). Helpers that Codex writes for itself are followed to the script they run. What is left is told under **Time**.
 - **Suggested reasons are marked.** A model can read the findings once and suggest a reason for each (`suggested_causes.json` in the data folder, optional

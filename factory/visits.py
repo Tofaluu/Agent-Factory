@@ -26,7 +26,7 @@ def picture(tickets, tokens, imported):
         "tickets": {
             t["id"]: [
                 t["state"],
-                int(t["merged_at"].timestamp()) if t["merged_at"] else 0,
+                int(at.timestamp()) if (at := t["merged_at"] or t["only_commits"] and t["last_seen"]) else 0,
                 t["sent_back"],
                 int(t["sent_back_at"].timestamp()) if t["sent_back_at"] else 0,
             ]
@@ -82,6 +82,8 @@ def told(then, after, seen):
     for tid, (state, merged, back, *sent_at) in after["tickets"].items():
         if tid not in seen["tickets"]:
             continue
+        if tid not in then["tickets"] and 0 < merged <= then["at"]:
+            continue  # this app only did not know it yet
         was, was_merged, was_back = then["tickets"].get(tid, ("not started", 0, 0))[:3]
         waits = state == seen["tickets"][tid][0] == "needs you"  # not when it was answered since
         what = (

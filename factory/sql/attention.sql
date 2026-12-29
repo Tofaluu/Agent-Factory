@@ -1,7 +1,7 @@
 -- What deserves a look now. level says how bad it is; an alert the reader hid comes back when its level rises.
 WITH verdicts AS (SELECT * FROM attempts WHERE role = 'review' AND outcome IN ('approved', 'changes needed')),
 last_verdict AS (SELECT DISTINCT ON (ticket_id) ticket_id, outcome, ended_at FROM verdicts ORDER BY ticket_id, ended_at DESC, id DESC),
-unfinished AS (SELECT id, title FROM tickets WHERE mine AND status NOT LIKE 'done%%' AND status !~* 'superseded|shelved'),
+unfinished AS (SELECT id, title FROM tickets WHERE mine AND source <> 'commits' AND status NOT LIKE 'done%%' AND status !~* 'superseded|shelved'),
 seen AS (SELECT ticket_id, max(at) AS at FROM (SELECT ticket_id, at FROM commits UNION ALL SELECT ticket_id, coalesce(ended_at, started_at) FROM attempts
     UNION ALL SELECT id, file_changed FROM tickets) x GROUP BY ticket_id),
 topics AS (SELECT DISTINCT ON (ticket_id) ticket_id, topic, reviews FROM (
@@ -23,7 +23,7 @@ alerts AS (
     WHERE l.ended_at < now() - interval '2 hours' AND seen.at > now() - interval '3 days'
   UNION ALL
   SELECT 'slow', a.ticket_id, t.title, 1, a.role, round(usual.minutes)::bigint, a.started_at FROM attempts a JOIN tickets t ON t.id = a.ticket_id JOIN usual ON usual.role = a.role
-    WHERE a.ended_at IS NULL AND a.started_at > now() - interval '90 minutes' AND now() - a.started_at > greatest(20, 3 * usual.minutes) * interval '1 minute'
+    WHERE a.ended_at IS NULL AND t.status NOT LIKE 'done%%' AND a.started_at > now() - interval '90 minutes' AND now() - a.started_at > greatest(20, 3 * usual.minutes) * interval '1 minute'
   UNION ALL
   SELECT 'quiet', NULL, string_agg(u.id, ', ' ORDER BY seen.at DESC), count(*), NULL, NULL, min(seen.at) FROM unfinished u JOIN tickets t USING (id) JOIN seen ON seen.ticket_id = u.id
     WHERE seen.at < now() - interval '3 days' AND NOT (t.status LIKE 'open%%' AND NOT EXISTS (SELECT 1 FROM verdicts v WHERE v.ticket_id = u.id)) AND t.status NOT LIKE 'blocked: needs owner%%' HAVING count(*) > 0

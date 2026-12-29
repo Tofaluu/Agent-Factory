@@ -41,6 +41,7 @@ def measures(tickets, before, after):
             else None
         )
 
+    tickets = [t for t in tickets if not t["only_commits"]]  # nobody recorded a review or a merge of those
     out = []
     for key, day, value, sum_up, good in (
         ("at_once", lambda t: t["first_review"], lambda t: 1 if t["at_once"] else 0, mean, "more"),
@@ -88,7 +89,9 @@ def tenths(mine, others):
 def cost(tickets, tid, tokens):
     """One sentence on what a ticket took beside the finished ones, or None. tokens: its own, by kind of work."""
     mine = next(t for t in tickets if t["id"] == tid)
-    finished = [t for t in tickets if t["done"] and t["id"] != tid]
+    finished = [
+        t for t in tickets if t["done"] and t["id"] != tid and t["only_commits"] == mine["only_commits"]
+    ]
 
     def rank(key):
         return tenths(mine[key], [t[key] for t in finished if t[key]])

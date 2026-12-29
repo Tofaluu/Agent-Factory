@@ -185,6 +185,7 @@ def returned(entry, at, text, state):
     code = entry.get("exit_code")
     failed = None if code is None or behind else code != 0
     start = activity.returned(state, ended, key, failed, activity.error_of(text) if failed else None)
+    activity.committed(state, ended, text)
     task = TASK.search(text[:1000])
     if behind and task and start:
         timer = re.search(r"Timer: (\d+)s", text[:1000])
@@ -211,6 +212,7 @@ def told(at, text, state):
 
 
 def over(state, at, task, text):
+    activity.committed(state, at, text)
     if ran := state.get("bg", {}).pop(task, None):
         code = re.search(r"exited with code (-?\d+)", text[:1500])
         activity.ran_behind(state, at, *ran[:2], failed=code[1] != "0" if code else None)

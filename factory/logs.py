@@ -11,7 +11,7 @@ import zstandard
 from . import agy_log, claude_log, codex_log, config
 from .projects import ours, root_of, tidy
 
-VERSION = 46  # raise it when every log should be read again from its start
+VERSION = 48  # raise it when every log should be read again from its start
 READER = " ".join([str(VERSION), config.REPO.as_posix() if config.REPO else "*", *config.PLACES["launchers"]])
 READER += " with branches" if config.PLACES["github"] else ""
 LINE = {"codex": codex_log.read, "claude": claude_log.read, "agy": agy_log.read}

@@ -9,7 +9,7 @@ from . import config, logs, prices
 from .logs import by_script, key_of, launcher_of, moment, parent_of, unused
 from .programs import ANY
 from .projects import at_top, called, inside_tree, ours, root_of, ticket_in, tidy
-from .state import BRANCH
+from .state import BRANCH, COMMIT
 from .words import work_of
 
 NEAR = 120  # seconds between a job's start and its session's
@@ -27,9 +27,11 @@ class Matcher:
     """A session belongs to a ticket if it ran in the ticket's worktree, or if its agent's name ends in the ticket's
     number and only one ticket with that number was being worked on. The rest is shared or not matched, and says so."""
 
-    def __init__(self, tickets, attempts, worked, branches=None):
+    def __init__(self, tickets, attempts, worked, branches=None, commits=None):
         self.tickets, self.worked, self.numbers, self.starts = tickets, worked, {}, {}
         self.branches = branches or {}
+        self.commits = commits or {}  # of the tickets that only commits tell of
+        self.codes = {t.replace("-", ""): t for t in self.commits.values()}
         for ticket in tickets:
             self.numbers.setdefault(ticket.split("-")[1].lstrip("0"), set()).add(ticket)
         for key, attempt in attempts.items():
@@ -46,7 +48,7 @@ class Matcher:
         codex = state["tool"] == "codex"
         main = talked_to and not inside_tree(cwd) and (codex or at_top(cwd))
         if not main and (found := place_of(state, self.tickets, agent)):
-            place, how = found
+            place, how = self.named(found[0]), found[1]
             known = place in self.tickets
             return Match(how, place if known else None, None if known else place, work=work_from(agent))
         if self.branches and not talked_to and len(only := self.pulls(state)) == 1:
@@ -62,12 +64,20 @@ class Matcher:
     def place(self, name, at):
         """The ticket or folder of a place. A branch stands for its first pull request that was not closed yet; a
         branch without one, such as main, for nothing."""
+        if name.startswith(COMMIT):
+            return self.commits.get(name.removeprefix(COMMIT), "")
         if not name.startswith(BRANCH):
+            name = self.named(name)
             return name if name in self.tickets or not re.match(r"PR-\d+$", name) else ""
         for closed, ticket in self.branches.get(name.removeprefix(BRANCH), ()):
             if not closed or closed >= at:
                 return ticket
         return ""
+
+    def named(self, folder):
+        """US04-lamps is a folder of US-04, when only commits tell of that ticket."""
+        m = re.match(r"([A-Za-z]+)-?(\d+)(?=-|$)", folder)
+        return self.codes.get((m[1] + m[2]).upper(), folder) if m else folder
 
     def pulls(self, state):
         """All tickets that its work belongs to."""
@@ -92,9 +102,9 @@ class Matcher:
         return Match("could be " + ", ".join(sorted(close or alike))) if alike else Match()
 
 
-def collect(rows, positions, tickets, worked, branches=None):
+def collect(rows, positions, tickets, worked, branches=None, commits=None):
     """Reads what is new in all logs and fills the tables about sessions. Returns the logs that moved on."""
-    matcher = Matcher(tickets, rows.get("attempts"), worked, branches)
+    matcher = Matcher(tickets, rows.get("attempts"), worked, branches, commits)
     names, moved, launched, scripts, states = logs.thread_names(), {}, [], [], []
     for tool, path, state in every_state(positions, moved):
         put_limits(rows, tool, state)
@@ -119,12 +129,37 @@ def collect(rows, positions, tickets, worked, branches=None):
     sessions = rows.get("sessions")
     for key, at in scripts:
         sessions[key]["parent"] = started_by(rows, key, at, launched)
+    for_commits(rows, set((commits or {}).values()))
     projects = {} if tickets else called({row["folder"] for row in sessions.values()})
     for row in sessions.values():
         if row["parent"] not in sessions:
             row["parent"] = None
         row["folder"] = projects.get(row["folder"], row["folder"])
     return moved
+
+
+def for_commits(rows, only):
+    """Tickets that only commits tell of: a helper worked on what the agent that started it committed next, and the tool
+    of who made the commit built it."""
+    if not only:
+        return
+    acts, sessions = {}, rows.get("sessions")
+    for act in rows.get("activity").values():
+        acts.setdefault(act["session_id"], []).append((act["started_at"], act["place"]))
+    makers = {
+        place: sessions[key]["tool"] for key, mine in acts.items() for _, place in mine if place in only
+    }
+    for ticket, tool in makers.items():
+        rows.get("tickets")[ticket]["assigned"] = tool
+    for mine in acts.values():
+        mine.sort()
+    for row in sessions.values():
+        if row["ticket_id"] or row["folder"] or row["work"] == "coordinate" or row["parent"] not in acts:
+            continue
+        mine = acts[row["parent"]]
+        i = bisect.bisect_right(mine, (row["started_at"], "~")) - 1
+        if mine[max(i, 0)][1] in only:
+            row["ticket_id"], row["matched_by"] = mine[max(i, 0)][1], "helped with what was committed next"
 
 
 def every_state(positions, moved):
