@@ -4,7 +4,7 @@
 
 When several coding agents work at once, it is hard to see what is going on. This shows it live, from the logs that Claude Code, Codex and Google's Antigravity CLI already write: who is working on what, who is stuck, and what costs the most time and tokens.
 
-**[Try it in your browser](https://tofaluu.github.io/Agent-Factory/)** with made-up data, nothing to install.
+**[Try it in your browser](https://tofaluu.github.io/agent-factory/)** with made-up data, nothing to install.
 
 ![Replay of two hours of agents at work, then the time, token and review pages, with made-up data](docs/live.gif)
 
