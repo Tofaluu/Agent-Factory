@@ -1,3 +1,4 @@
+import { LENGTH, play } from './play'
 import type { Compared, Floor, Lane, Now } from './types'
 
 /** The online demo has no server. It answers from one file with the answers of a made-up project, moved in time so that
@@ -53,15 +54,19 @@ export async function answer(path: string, options?: RequestInit): Promise<unkno
   if (name === '/api/now') return { ...(paths[name] as Now), imported_at: new Date().toISOString() }
   if (name === '/api/live') {
     const now = Math.floor(Date.now() / 1000),
-      until = Math.min(Number(asked.get('end')) || now, now)
-    return clip(
+      until = Math.min(Number(asked.get('end')) || now, now),
+      // The scene plays from its start again and again, and everything before it moves along.
+      seconds = until === now ? (now - at - moved) % LENGTH : 0,
+      begin = until === now ? now - seconds : at + moved
+    const floor = clip(
       paths[name] as Floor,
       at,
-      moved,
+      begin - at,
       until - Number(asked.get('hours')) * 3600,
       until,
       until === now,
     )
+    return until === now ? play(floor, begin, seconds) : floor
   }
   if (name === '/api/compare') {
     const back = ['before_from', 'before_to', 'after_from', 'after_to'].map((key) =>

@@ -3,6 +3,7 @@ import { Alerts } from '../Attention'
 import { AwayNote } from '../Away'
 import { Biggest } from '../Conclusions'
 import { Waiting } from '../parts'
+import { CODE, ONLINE } from '../online'
 import { Usage } from '../Side'
 import type { Floor, Lane, Now } from '../types'
 import { clock, plural } from '../words'
@@ -32,6 +33,12 @@ export function LivePage({ data, again }: { data: Now; again: () => void }) {
     }
   return (
     <>
+      {ONLINE && (
+        <p className="welcome">
+          Agent Factory shows what your AI coding agents are doing. The agents here are made up.{' '}
+          <a href={CODE}>Get it on GitHub</a>
+        </p>
+      )}
       <div className="top">
         <div>
           <Headline lanes={lanes} at={at} live={live} />

@@ -866,6 +866,10 @@ progress {
   background: none;
   box-shadow: inset 0 0 0 2px var(--ask);
 }
+.welcome {
+  color: var(--soft);
+  margin: 0 0 14px;
+}
 .top {
   display: flex;
   flex-wrap: wrap;

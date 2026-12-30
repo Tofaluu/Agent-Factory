@@ -183,3 +183,19 @@ test('a ticket says what it is for and what it needs', async ({ page }) => {
   await expect(page.getByText('One page for all piers, or a page for each pier?')).toBeVisible()
   await expect(page.getByRole('button', { name: /^Copy a message for/ })).toBeVisible()
 })
+
+test('the demo says what it is, and its agents go on working', async ({ page }) => {
+  await page.clock.install()
+  await page.goto('./')
+  await expect(page.getByRole('link', { name: 'Get it on GitHub' })).toBeVisible()
+  const now = page.locator('.right-now > li')
+  await expect(page.getByText('May be stuck')).toBeVisible()
+  await page.clock.runFor(24_000)
+  await expect(page.getByText('May be stuck')).toHaveCount(0)
+  await expect(now.filter({ hasText: 'Fixed: taken seats show as taken.' })).toHaveCount(1)
+  await page.clock.runFor(22_000)
+  await expect(now.filter({ hasText: 'Waiting for you' })).toContainText('Claude')
+  await expect(now.filter({ hasText: 'Just started' })).toContainText('Reviewer')
+  await page.clock.runFor(30_000)
+  await expect(page.getByText('May be stuck')).toBeVisible() // from the start again
+})
